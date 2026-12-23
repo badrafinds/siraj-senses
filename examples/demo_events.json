@@ -1,0 +1,2 @@
+[{"modality":"vision","label":"invoice","confidence":0.94,"bbox":[0.1,0.1,0.9,0.9],"source":"demo"},
+{"modality":"ocr","label":"text","confidence":0.98,"text":"Total 4,900 DZD","bbox":[0.2,0.7,0.6,0.8],"source":"demo"}]

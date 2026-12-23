@@ -1,0 +1,23 @@
+[build-system]
+requires=["setuptools>=68"]
+build-backend="setuptools.build_meta"
+[project]
+name="siraj-senses"
+version="0.1.0"
+description="Local-first multimodal perception layer for AI agents: eyes, ears, mouth, and a fusion brain."
+readme="README.md"
+license={text="MIT"}
+requires-python=">=3.10"
+authors=[{name="Badra Siraj"}]
+dependencies=[]
+[project.optional-dependencies]
+vision=["ultralytics"]
+ocr=["paddleocr"]
+ears=["openai-whisper","silero-vad"]
+mouth=["piper-tts"]
+voice-clone=[]
+all=["ultralytics","paddleocr","openai-whisper","silero-vad","piper-tts"]
+[project.scripts]
+siraj-senses="siraj_senses.cli:main"
+[tool.setuptools.packages.find]
+where=["src"]
