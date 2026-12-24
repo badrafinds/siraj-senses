@@ -1,5 +1,7 @@
 """Siraj Senses: eyes, ears, mouth, fusion brain for AI agents."""
-__version__="0.1.0"
+__version__="0.2.0"
 from .events import SenseEvent, Modality
 from .fusion import fuse
-__all__=["SenseEvent","Modality","fuse","__version__"]
+from .journal import EventJournal
+from .tools import tool_schemas, dispatch
+__all__=["SenseEvent","Modality","fuse","EventJournal","tool_schemas","dispatch","__version__"]

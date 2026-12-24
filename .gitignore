@@ -5,3 +5,5 @@ models/
 *.pt
 *.onnx
 .env
+*.db
+*.jsonl

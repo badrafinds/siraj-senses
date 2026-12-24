@@ -44,6 +44,9 @@ git clone https://github.com/badrafinds/siraj-senses
 cd siraj-senses
 PYTHONPATH=src python -m siraj_senses.cli doctor   # audited adapters + install state
 PYTHONPATH=src python -m siraj_senses.cli demo     # fusion brain, no models needed
+PYTHONPATH=src python -m siraj_senses.cli tools    # MCP-shaped agent tool schemas
+PYTHONPATH=src python -m siraj_senses.cli journal record examples/demo_events.json --session first
+PYTHONPATH=src python -m siraj_senses.cli journal replay first   # re-fuse stored senses
 python -m unittest discover -s tests -v
 pip install -e ".[ears]"                            # add a sense when ready
 ```
@@ -63,6 +66,10 @@ Installing an adapter means accepting its license (note YOLO AGPL and
 Piper GPL obligations before commercial redistribution).
 
 ## Status
-v0.1.0 — fusion core, registry, safety gates, CLI, localhost API, tests, CI.
+v0.2.0 — fusion core, registry, safety gates, CLI, localhost API, SQLite
+event journal + replay, MCP-shaped tool schema/dispatch (look/listen/speak/
+fuse/doctor/replay; speak gated on Piper voice-license check), OCR boxes
+normalized into YOLO's coordinate space via a stdlib image-header parser,
+20 tests, CI.
 Adapters are lazy and honest: a missing model raises an install hint, never
 a fake result. Roadmap: [ROADMAP.md](ROADMAP.md).

@@ -1,0 +1,106 @@
+"""Agent tool schema (MCP-shaped) + dispatcher.
+
+Any MCP client can list these tools verbatim; dispatch() runs them
+in-process. Honest by construction: a missing model returns an
+install hint, never a fabricated sense result. Speaking requires
+the caller to confirm the Piper voice's MODEL_CARD license was
+checked (per-voice licenses vary — see docs/AUDIT.md).
+"""
+import importlib.util
+from .adapters import InstallHint
+from .events import SenseEvent
+from .fusion import fuse
+from .registry import ADAPTERS
+
+_MODULES = {"yolo": "ultralytics", "paddleocr": "paddleocr",
+            "whisper": "whisper", "silero-vad": "silero_vad",
+            "piper": "piper", "cosyvoice": "cosyvoice"}
+
+def tool_schemas():
+    return [
+        {"name": "senses_look", "description":
+         "See an image: YOLO object detection + PaddleOCR text, fused so "
+         "each text is grounded on the object it sits on.",
+         "inputSchema": {"type": "object", "required": ["image_path"],
+          "properties": {"image_path": {"type": "string"}}}},
+        {"name": "senses_listen", "description":
+         "Hear audio: Silero VAD (ONNX) voice windows + Whisper "
+         "transcript segments, VAD-confirmed on one timeline.",
+         "inputSchema": {"type": "object", "required": ["audio_path"],
+          "properties": {"audio_path": {"type": "string"},
+                         "language": {"type": "string"}}}},
+        {"name": "senses_speak", "description":
+         "Speak text offline with a local Piper voice to a WAV file. "
+         "license_checked must be true: you read the voice MODEL_CARD.",
+         "inputSchema": {"type": "object",
+          "required": ["text", "voice_path", "out_wav", "license_checked"],
+          "properties": {"text": {"type": "string"},
+                         "voice_path": {"type": "string"},
+                         "out_wav": {"type": "string"},
+                         "license_checked": {"type": "boolean"}}}},
+        {"name": "senses_fuse", "description":
+         "Fuse raw sense events (vision/ocr/speech/voice_activity) "
+         "into a grounded timeline. No models needed.",
+         "inputSchema": {"type": "object", "required": ["events"],
+          "properties": {"events": {"type": "array", "items": {"type": "object"}},
+                         "min_confidence": {"type": "number"}}}},
+        {"name": "senses_doctor", "description":
+         "Audited adapter registry: audit verdict, license, install "
+         "state and caution for every upstream sense.",
+         "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "senses_replay", "description":
+         "Replay a journaled session through the fusion brain.",
+         "inputSchema": {"type": "object", "required": ["session"],
+          "properties": {"session": {"type": "string"},
+                         "journal_path": {"type": "string"}}}},
+    ]
+
+def _doctor():
+    return {"adapters": [
+        {"name": a.name, "sense": a.sense, "repo": a.repo,
+         "license": a.license, "audit": a.audit, "install": a.install,
+         "caution": a.caution,
+         "installed": importlib.util.find_spec(_MODULES[a.name]) is not None}
+        for a in ADAPTERS]}
+
+def dispatch(name, args=None, senses=None):
+    """Run one tool. Returns a JSON-able dict; errors are data, not fakes."""
+    args = args or {}
+    try:
+        if name == "senses_doctor":
+            return _doctor()
+        if name == "senses_fuse":
+            events = [SenseEvent.from_dict(d) for d in args["events"]]
+            return fuse(events, float(args.get("min_confidence", 0.25)))
+        if name == "senses_look":
+            from .pipeline import Senses
+            return (senses or Senses()).look(args["image_path"])
+        if name == "senses_listen":
+            from .pipeline import Senses
+            return (senses or Senses()).listen(args["audio_path"],
+                                               args.get("language"))
+        if name == "senses_speak":
+            if args.get("license_checked") is not True:
+                return {"error": "license_not_checked",
+                        "hint": "read the Piper voice MODEL_CARD first "
+                                "(per-voice licenses vary; some exclude "
+                                "commercial synthesis), then pass "
+                                "license_checked=true"}
+            from .adapters.mouth import PiperMouth
+            out = PiperMouth(args["voice_path"]).speak_to_wav(
+                args["text"], args["out_wav"])
+            return {"wav": out, "engine": "piper (offline, local)"}
+        if name == "senses_replay":
+            from .journal import EventJournal
+            j = EventJournal(args.get("journal_path",
+                                      "siraj-senses-journal.db"))
+            try:
+                return j.replay(args["session"])
+            finally:
+                j.close()
+        return {"error": "unknown_tool", "hint": f"no tool named {name!r}",
+                "tools": [t["name"] for t in tool_schemas()]}
+    except InstallHint as e:
+        return {"error": "missing_dependency", "hint": str(e)}
+    except (KeyError, ValueError) as e:
+        return {"error": "bad_request", "hint": str(e)}

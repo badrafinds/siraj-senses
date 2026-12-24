@@ -1,0 +1,80 @@
+"""Event journal: every sense event, persisted and replayable.
+
+SQLite (stdlib), one row per SenseEvent, grouped by session. Replay
+re-runs the fusion brain over a stored session, so an agent can ask
+"what did I see/hear then?" and get the same grounded timeline —
+no model re-run, no invented memory.
+"""
+import json, sqlite3, threading, time, uuid
+from .events import SenseEvent
+from .fusion import fuse
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS events(
+  rowid INTEGER PRIMARY KEY AUTOINCREMENT,
+  session TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  modality TEXT NOT NULL,
+  label TEXT NOT NULL,
+  confidence REAL NOT NULL,
+  ts REAL NOT NULL,
+  payload TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_events_session ON events(session, rowid);
+CREATE INDEX IF NOT EXISTS idx_events_modality ON events(modality, ts);
+"""
+
+class EventJournal:
+    def __init__(self, path="siraj-senses-journal.db"):
+        self.path = str(path)
+        self._lock = threading.Lock()
+        self._db = sqlite3.connect(self.path, check_same_thread=False)
+        self._db.executescript(_SCHEMA)
+        self._db.commit()
+
+    def record(self, events, session=None):
+        """Store events under a session id (generated if not given)."""
+        session = session or f"s-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:6]}"
+        rows = [(session, e.id, e.modality.value, e.label, e.confidence, e.ts,
+                 json.dumps(e.to_dict())) for e in events]
+        with self._lock:
+            self._db.executemany(
+                "INSERT INTO events(session,event_id,modality,label,confidence,ts,payload)"
+                " VALUES(?,?,?,?,?,?,?)", rows)
+            self._db.commit()
+        return {"session": session, "recorded": len(rows)}
+
+    def sessions(self):
+        cur = self._db.execute(
+            "SELECT session, COUNT(*), MIN(ts), MAX(ts) FROM events"
+            " GROUP BY session ORDER BY MIN(ts)")
+        return [{"session": s, "events": n, "first_ts": a, "last_ts": b}
+                for s, n, a, b in cur.fetchall()]
+
+    def events(self, session=None, modality=None, since=None, limit=1000):
+        q, args = "SELECT payload FROM events WHERE 1=1", []
+        if session: q += " AND session=?"; args.append(session)
+        if modality: q += " AND modality=?"; args.append(str(modality))
+        if since is not None: q += " AND ts>=?"; args.append(float(since))
+        q += " ORDER BY rowid LIMIT ?"; args.append(int(limit))
+        return [SenseEvent.from_dict(json.loads(r[0]))
+                for r in self._db.execute(q, args).fetchall()]
+
+    def replay(self, session, min_confidence=0.25):
+        """Re-fuse a stored session: same brain, same answer, any time."""
+        ev = self.events(session=session)
+        if not ev:
+            raise KeyError(f"unknown or empty session: {session}")
+        out = fuse(ev, min_confidence=min_confidence)
+        out["session"] = session
+        return out
+
+    def export_jsonl(self, path, session=None):
+        ev = self.events(session=session, limit=10**9)
+        with open(path, "w", encoding="utf-8") as f:
+            for e in ev:
+                f.write(json.dumps(e.to_dict()) + "\n")
+        return {"exported": len(ev), "path": str(path)}
+
+    def close(self):
+        with self._lock:
+            self._db.close()

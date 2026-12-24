@@ -12,10 +12,12 @@ def _contains(outer,inner):
     return outer[0]<=inner[0] and outer[1]<=inner[1] and outer[2]>=inner[2] and outer[3]>=inner[3]
 def fuse(events:list[SenseEvent], min_confidence:float=0.25)->dict:
     ev=[e for e in events if e.confidence>=min_confidence]
-    objects=[e for e in ev if e.modality==Modality.VISION and e.bbox]
+    _norm=lambda e: e.bbox and all(0.0<=v<=1.0 for v in e.bbox)
+    objects=[e for e in ev if e.modality==Modality.VISION and _norm(e)]
     texts=[e for e in ev if e.modality==Modality.OCR and e.bbox]
+    groundable=[t for t in texts if _norm(t)]  # pixel boxes never ground wrong
     links=[]
-    for t in texts:
+    for t in groundable:
         best=None
         for o in objects:
             score=1.0 if _contains(o.bbox,t.bbox) else _iou(o.bbox,t.bbox)

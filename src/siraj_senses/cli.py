@@ -1,29 +1,72 @@
 import argparse, json, sys
-from .registry import ADAPTERS
-from .events import SenseEvent
+from .events import SenseEvent, Modality
 from .fusion import fuse
+
+def _print(obj): print(json.dumps(obj, indent=2))
+
 def main(argv=None):
-    p=argparse.ArgumentParser(prog="siraj-senses",description="Eyes, ears, mouth, fusion brain for AI agents.")
-    sub=p.add_subparsers(dest="cmd",required=True)
-    sub.add_parser("doctor",help="show audited adapters + install state")
-    f=sub.add_parser("fuse",help="fuse a JSON list of sense events"); f.add_argument("file")
-    sub.add_parser("demo",help="run the fusion brain on built-in sample events")
-    a=p.parse_args(argv)
-    if a.cmd=="doctor":
-        import importlib.util
-        mods={"yolo":"ultralytics","paddleocr":"paddleocr","whisper":"whisper","silero-vad":"silero_vad","piper":"piper","cosyvoice":"cosyvoice"}
-        for ad in ADAPTERS:
-            installed=importlib.util.find_spec(mods[ad.name]) is not None
-            print(f"{ad.sense:5} {ad.name:10} audit={ad.audit:28} installed={installed}  {ad.install}")
+    p = argparse.ArgumentParser(prog="siraj-senses",
+        description="Eyes, ears, mouth, fusion brain for AI agents.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("doctor", help="audited adapters + install state")
+    f = sub.add_parser("fuse", help="fuse a JSON list of sense events")
+    f.add_argument("file")
+    sub.add_parser("demo", help="fusion brain on built-in sample events")
+    sub.add_parser("tools", help="print MCP-shaped agent tool schemas (JSON)")
+    t = sub.add_parser("tool", help="run one agent tool: tool NAME '{json args}'")
+    t.add_argument("name"); t.add_argument("args", nargs="?", default="{}")
+    j = sub.add_parser("journal", help="event journal: record / sessions / replay")
+    jsub = j.add_subparsers(dest="jcmd", required=True)
+    jr = jsub.add_parser("record", help="record a JSON event list")
+    jr.add_argument("file"); jr.add_argument("--db", default="siraj-senses-journal.db")
+    jr.add_argument("--session")
+    js = jsub.add_parser("sessions", help="list journaled sessions")
+    js.add_argument("--db", default="siraj-senses-journal.db")
+    jp = jsub.add_parser("replay", help="re-fuse a journaled session")
+    jp.add_argument("session"); jp.add_argument("--db", default="siraj-senses-journal.db")
+    sv = sub.add_parser("serve", help="localhost-only HTTP API (POST /fuse)")
+    sv.add_argument("--host", default="127.0.0.1"); sv.add_argument("--port", type=int, default=8765)
+    a = p.parse_args(argv)
+
+    if a.cmd == "doctor":
+        from .tools import dispatch
+        for ad in dispatch("senses_doctor")["adapters"]:
+            print(f"{ad['sense']:5} {ad['name']:10} audit={ad['audit']:28} "
+                  f"installed={ad['installed']}  {ad['install']}")
         return 0
-    if a.cmd=="fuse":
-        events=[SenseEvent.from_dict(d) for d in json.load(open(a.file))]
-        print(json.dumps(fuse(events),indent=2)); return 0
-    if a.cmd=="demo":
-        from .events import Modality
-        events=[SenseEvent(Modality.VISION,"invoice",0.94,bbox=(0.1,0.1,0.9,0.9),source="demo"),
-                SenseEvent(Modality.OCR,"text",0.98,text="Total 4,900 DZD",bbox=(0.2,0.7,0.6,0.8),source="demo"),
-                SenseEvent(Modality.VOICE_ACTIVITY,"voice",1.0,start=0.0,end=2.5,source="demo"),
-                SenseEvent(Modality.SPEECH,"speech",1.0,text="Read the total please",start=0.1,end=2.4,source="demo")]
-        print(json.dumps(fuse(events),indent=2)); return 0
-if __name__=="__main__": sys.exit(main())
+    if a.cmd == "fuse":
+        with open(a.file) as fh:
+            events = [SenseEvent.from_dict(d) for d in json.load(fh)]
+        _print(fuse(events)); return 0
+    if a.cmd == "demo":
+        events = [SenseEvent(Modality.VISION, "invoice", 0.94, bbox=(0.1,0.1,0.9,0.9), source="demo"),
+                  SenseEvent(Modality.OCR, "text", 0.98, text="Total 4,900 DZD", bbox=(0.2,0.7,0.6,0.8), source="demo"),
+                  SenseEvent(Modality.VOICE_ACTIVITY, "voice", 1.0, start=0.0, end=2.5, source="demo"),
+                  SenseEvent(Modality.SPEECH, "speech", 1.0, text="Read the total please", start=0.1, end=2.4, source="demo")]
+        _print(fuse(events)); return 0
+    if a.cmd == "tools":
+        from .tools import tool_schemas
+        _print({"tools": tool_schemas()}); return 0
+    if a.cmd == "tool":
+        from .tools import dispatch
+        _print(dispatch(a.name, json.loads(a.args))); return 0
+    if a.cmd == "journal":
+        from .journal import EventJournal
+        journal = EventJournal(a.db)
+        try:
+            if a.jcmd == "record":
+                with open(a.file) as fh:
+                    events = [SenseEvent.from_dict(d) for d in json.load(fh)]
+                _print(journal.record(events, session=a.session))
+            elif a.jcmd == "sessions":
+                _print({"sessions": journal.sessions()})
+            elif a.jcmd == "replay":
+                _print(journal.replay(a.session))
+        finally:
+            journal.close()
+        return 0
+    if a.cmd == "serve":
+        from .server import serve
+        print(f"siraj-senses API on http://{a.host}:{a.port} (localhost only)")
+        serve(a.host, a.port); return 0
+if __name__ == "__main__": sys.exit(main())
