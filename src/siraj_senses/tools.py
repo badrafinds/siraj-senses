@@ -37,7 +37,15 @@ def tool_schemas():
           "properties": {"text": {"type": "string"},
                          "voice_path": {"type": "string"},
                          "out_wav": {"type": "string"},
-                         "license_checked": {"type": "boolean"}}}},
+                         "license_checked": {"type": "boolean"},
+                         "commercial": {"type": "boolean"}}}},
+        {"name": "senses_voices", "description":
+         "Discover local Piper voices under dirs: language, sample rate, "
+         "and each voice's MODEL_CARD license verdict (commercial "
+         "allowed / excluded / unknown). No models needed.",
+         "inputSchema": {"type": "object", "required": ["dirs"],
+          "properties": {"dirs": {"type": "array",
+                                  "items": {"type": "string"}}}}},
         {"name": "senses_fuse", "description":
          "Fuse raw sense events (vision/ocr/speech/voice_activity) "
          "into a grounded timeline. No models needed.",
@@ -87,9 +95,20 @@ def dispatch(name, args=None, senses=None):
                                 "commercial synthesis), then pass "
                                 "license_checked=true"}
             from .adapters.mouth import PiperMouth
-            out = PiperMouth(args["voice_path"]).speak_to_wav(
-                args["text"], args["out_wav"])
-            return {"wav": out, "engine": "piper (offline, local)"}
+            from .voices import LicenseError
+            try:
+                out = PiperMouth(args["voice_path"]).speak_to_wav(
+                    args["text"], args["out_wav"],
+                    commercial=args.get("commercial") is True)
+            except LicenseError as e:
+                return {"error": "license_refused", "hint": str(e)}
+            except FileNotFoundError as e:
+                return {"error": "voice_not_found", "hint": str(e)}
+            return {**out, "engine": "piper (offline, local)"}
+        if name == "senses_voices":
+            from .voices import discover_voices
+            return {"voices": [v.to_dict()
+                               for v in discover_voices(args["dirs"])]}
         if name == "senses_replay":
             from .journal import EventJournal
             j = EventJournal(args.get("journal_path",

@@ -24,6 +24,8 @@ def main(argv=None):
     js.add_argument("--db", default="siraj-senses-journal.db")
     jp = jsub.add_parser("replay", help="re-fuse a journaled session")
     jp.add_argument("session"); jp.add_argument("--db", default="siraj-senses-journal.db")
+    vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
+    vc.add_argument("dirs", nargs="+")
     sv = sub.add_parser("serve", help="localhost-only HTTP API (POST /fuse)")
     sv.add_argument("--host", default="127.0.0.1"); sv.add_argument("--port", type=int, default=8765)
     a = p.parse_args(argv)
@@ -64,6 +66,16 @@ def main(argv=None):
                 _print(journal.replay(a.session))
         finally:
             journal.close()
+        return 0
+    if a.cmd == "voices":
+        from .voices import discover_voices
+        voices = discover_voices(a.dirs)
+        for v in voices:
+            verdict = {True: "commercial OK", False: "NON-COMMERCIAL",
+                       None: "license UNKNOWN"}[v.commercial]
+            print(f"{v.name:28} {v.language or '?':8} {v.sample_rate or '?'}Hz  "
+                  f"{v.license_name:16} {verdict}")
+        if not voices: print("no Piper voices (.onnx) found under:", *a.dirs)
         return 0
     if a.cmd == "serve":
         from .server import serve

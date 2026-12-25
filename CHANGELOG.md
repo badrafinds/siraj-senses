@@ -1,4 +1,18 @@
 # Changelog
+## 2026-12-25 — v0.3.0 (daily evolution #2)
+- **Piper voice manager** (`voices.py`): discovers local voices
+  (`.onnx` + `.onnx.json` config + `MODEL_CARD`, real Piper layout),
+  parses language/sample-rate/speakers, and classifies each voice's own
+  license — commercial allowed / excluded / unknown, with the deciding
+  MODEL_CARD line kept as evidence. Non-commercial wording anywhere in
+  the card wins over permissive mentions; unknown is never guessed.
+- **License enforced, not claimed**: `PiperMouth.speak_to_wav(...,
+  commercial=True)` and `senses_speak` now read the card and refuse
+  non-commercial or unknown-license voices *before* Piper loads —
+  `license_checked=true` alone no longer opens the gate. New
+  `senses_voices` tool + CLI `voices DIR...` verdict table.
+- Tests 20 -> 28 (real on-disk voice fixtures, gate-order proof).
+  No new dependencies.
 ## 2026-12-24 — v0.2.0 (daily evolution #1)
 - **Event journal + replay** (`journal.py`): SQLite store for every
   SenseEvent, sessions, modality/time queries, JSONL export, and replay
