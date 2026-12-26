@@ -21,6 +21,8 @@ events = [
 
 out = fuse(events)
 print("grounding:", out["grounding_links"])
+print("corroboration:", out["corroboration"])
 print("summary:  ", out["summary"])
 assert out["grounding_links"][0]["on_object"] == "invoice"
+assert out["summary"]["corroborated_claims"] == 2  # text-on-object + speech-is-voice
 print("OK: OCR text grounded on the invoice object")

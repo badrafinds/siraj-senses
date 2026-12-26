@@ -66,8 +66,10 @@ def tool_schemas():
                          "journal_path": {"type": "string"},
                          "session": {"type": "string"}}}},
         {"name": "senses_fuse", "description":
-         "Fuse raw sense events (vision/ocr/speech/voice_activity) "
-         "into a grounded timeline. No models needed.",
+         "Fuse raw sense events (vision/ocr/speech/voice_activity/text) "
+         "into a grounded timeline with corroboration claims: where "
+         "independent senses agree, scored by discounted noisy-OR "
+         "(same sense repeated never inflates). No models needed.",
          "inputSchema": {"type": "object", "required": ["events"],
           "properties": {"events": {"type": "array", "items": {"type": "object"}},
                          "min_confidence": {"type": "number"}}}},

@@ -1,5 +1,14 @@
 # Changelog
 ## Unreleased
+- **Corroboration-weighted fusion** (`fusion.py`): where independent
+  senses agree — OCR text on a detected object, speech inside a VAD
+  window, seen/heard text literally in a read document, same text seen
+  and heard — `fuse()` now emits ranked `corroboration` claims scored
+  by discounted noisy-OR over modalities (link weight discounts
+  partial overlap; only the strongest event per modality counts, so
+  repeating one sense never inflates a claim). Summary gains
+  `corroborated_claims` / `strongest_claim`. A transparent routing
+  heuristic, explicitly not a calibrated probability. Tests 59 -> 68.
 - **VAD errors are data, not tracebacks**: `senses_vad` / `cli vad` on a
   missing file now returns `audio_not_found`, on a non-WAV file
   `audio_unreadable` with an install hint (exit 1, clean JSON) —

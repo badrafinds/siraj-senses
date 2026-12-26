@@ -86,9 +86,13 @@ Piper GPL obligations before commercial redistribution).
 
 ## Why this is more than the sum
 
-- **Cross-modal grounding:** OCR text linked to the detected object it
-  sits on; speech segments confirmed against voice-activity windows;
-  one timeline, journaled in SQLite and replayable.
+- **Cross-modal grounding + corroboration:** OCR text linked to the
+  detected object it sits on; speech confirmed against voice-activity
+  windows; text seen/heard matched against read documents. Where
+  independent senses agree, fusion emits a corroboration claim scored
+  by discounted noisy-OR over modalities — the same sense repeated
+  never inflates a claim, so an agent can route on *agreement*, not
+  just raw confidence. One timeline, journaled in SQLite, replayable.
 - **Safety the upstreams lack:** voice-cloning consent gate (CosyVoice
   has none), localhost-only serving (Piper upstream binds 0.0.0.0
   unauthenticated), per-voice MODEL_CARD license enforcement before
@@ -132,7 +136,7 @@ synthesis with non-commercial or unknown-license voices, MarkItDown
 document reading proven end-to-end on committed HTML/DOCX/PDF fixtures
 (local files only, cloud/LLM off, size-capped) and wired into
 journal/fusion/replay, stdlib energy-VAD fallback, measured CPU
-benchmarks, runnable examples, 59 tests, CI (incl. a documents job
+benchmarks, runnable examples, 68 tests, CI (incl. a documents job
 where the real conversion tests run, not skip).
 
 If this is useful to your agent, a star helps other builders find it. ⭐
