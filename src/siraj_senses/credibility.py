@@ -1,0 +1,216 @@
+"""Journal-driven source credibility: senses earn (or lose) trust.
+
+Fusion so far judges every session cold: an OCR engine that has
+misread the last forty invoice totals gets the same vote as one that
+has never disagreed with anyone. The journal already remembers every
+session, so credibility can be *learned from replay*: corroboration
+claims are agreement evidence for their sources, conflict claims are
+disagreement evidence, and explicit verified/refuted outcomes (a human
+or agent checked) are ground truth.
+
+Invented combination, discount-only Beta credibility:
+
+- Beta prior (2, 2): one success is a mean of 0.6, not 1.0; one
+  failure barely moves anything. Cold start is shrinkage, not trust
+  and not suspicion -- a new source's discount is exactly 1.0.
+- **Discount-only.** History can take trust away, never manufacture
+  it: a source with a perfect record keeps discount 1.0 (its raw
+  confidence stands), it never gets boosted above what it claimed.
+  Agreement history is not calibration, so boosting would be faking.
+  A repeat offender's effective confidence is scaled toward a 0.4
+  floor -- muted, never silenced, so it can recover.
+- **Independence guard.** Agreement only counts when at least two
+  distinct sources *and* two modalities support the claim. The same
+  source agreeing with itself (or a correlated bloc sharing one
+  source label) earns nothing -- the truth-discovery trap where an
+  agreeing-but-wrong bloc ranks itself most reliable.
+- **Per-session cap.** One session can credit or debit a source at
+  most 1.0, however many claims it contains, so one busy (or farmed)
+  session cannot manufacture a reputation.
+- **Decay.** Evidence weighs 0.5 ** (age_days / half_life_days), so
+  last quarter's behaviour fades and a fixed/swapped model re-earns
+  standing instead of carrying a life sentence.
+- **Asymmetric outcomes.** A refuted outcome debits twice a verified
+  one credits: being caught wrong costs more than being right pays,
+  the same cost asymmetry trust routing already uses for stakes.
+
+A conflict debits every source in it, because fusion does not know
+which side was wrong; the innocent side's agreement history offsets
+the debit over time, the guilty side's does not. Scores are a
+routing heuristic, not calibrated probabilities.
+"""
+import time
+
+PRIOR = 2.0          # Beta(2, 2): shrinkage for cold starts
+DISCOUNT_FLOOR = 0.4  # worst offender is muted, never silenced
+REFUTED_WEIGHT = 2.0  # caught wrong costs 2x being right
+SESSION_CAP = 1.0     # max credit/debit per source per session
+
+
+def credibility_discount(agreements, conflicts, prior=PRIOR):
+    """Discount in [DISCOUNT_FLOOR, 1.0] from weighted evidence.
+
+    ``agreements``/``conflicts`` are decay-weighted evidence totals.
+    No evidence -> 1.0 (cold start is neutral). Mean at or above the
+    prior -> 1.0 (discount-only: history never boosts). Below it,
+    the penalty grows with both how bad the mean is and how much
+    evidence backs it (shrinkage), toward the floor.
+    """
+    if agreements < 0 or conflicts < 0:
+        raise ValueError("credibility evidence must be >= 0")
+    if prior <= 0:
+        raise ValueError("credibility prior must be positive")
+    evidence = agreements + conflicts
+    if evidence == 0:
+        return 1.0
+    mean = (prior + agreements) / (2 * prior + evidence)
+    if mean >= 0.5:
+        return 1.0
+    shrinkage = evidence / (evidence + 2 * prior)
+    penalty = (1.0 - DISCOUNT_FLOOR) * shrinkage * (0.5 - mean) * 2
+    return round(max(DISCOUNT_FLOOR, 1.0 - penalty), 4)
+
+
+def _decay(ts, now, half_life_days):
+    if half_life_days is None:
+        return 1.0
+    age_days = max(0.0, (now - ts) / 86400.0)
+    return 0.5 ** (age_days / half_life_days)
+
+
+def _validate_half_life(half_life_days):
+    if half_life_days is not None and half_life_days <= 0:
+        raise ValueError("half_life_days must be positive or None")
+
+
+def _report(totals):
+    sources = []
+    for source, t in totals.items():
+        agreements, conflicts = t["agreements"], t["conflicts"]
+        evidence = agreements + conflicts
+        discount = credibility_discount(agreements, conflicts)
+        sources.append({
+            "source": source,
+            "agreements": round(agreements, 4),
+            "conflicts": round(conflicts, 4),
+            "evidence": round(evidence, 4),
+            "mean": round((PRIOR + agreements)
+                          / (2 * PRIOR + evidence), 4),
+            "discount": discount,
+            "standing": ("no_history" if evidence < 0.5 else
+                         "discounted" if discount < 1.0 else
+                         "undiscounted"),
+            "sessions": t["sessions"],
+            "outcomes": t["outcomes"],
+            "last_seen": t["last_seen"],
+        })
+    sources.sort(key=lambda s: (s["discount"], s["source"]))
+    return sources
+
+
+def credibility_from_sessions(sessions, outcomes=(),
+                              half_life_days=30.0, now=None):
+    """Learn per-source credibility by replaying journaled sessions.
+
+    ``sessions`` is an iterable of event lists (one per journal
+    session, any order). ``outcomes`` is an iterable of dicts
+    {source, verified, weight, ts} from explicit verification.
+    Returns {"sources": [...], "discounts": {source: discount},
+    "half_life_days": ...} ready to pass to ``fuse(credibility=)``.
+    """
+    _validate_half_life(half_life_days)
+    sessions = [list(s) for s in sessions]
+    outcomes = list(outcomes)
+    if now is None:
+        stamps = [e.ts for s in sessions for e in s]
+        stamps += [o.get("ts") or 0 for o in outcomes]
+        now = max(stamps) if stamps else time.time()
+    from .fusion import fuse  # late: fusion never imports this module
+    totals = {}
+
+    def slot(source):
+        return totals.setdefault(source, {
+            "agreements": 0.0, "conflicts": 0.0, "sessions": 0,
+            "outcomes": 0, "last_seen": None})
+
+    for events in sessions:
+        if not events:
+            continue
+        by_id = {e.id: e for e in events}
+        for e in events:
+            t = slot(e.source)
+            t["last_seen"] = max(t["last_seen"] or 0, e.ts)
+        seen_sources = {e.source for e in events}
+        for source in seen_sources:
+            slot(source)["sessions"] += 1
+        fused = fuse(events)
+        credit, debit = {}, {}
+        for claim in fused["corroboration"]:
+            support = [by_id[i] for i in claim["events"] if i in by_id]
+            sources = {e.source for e in support}
+            modalities = {e.modality for e in support}
+            if len(sources) < 2 or len(modalities) < 2:
+                continue  # self-agreement earns nothing
+            ts = max(e.ts for e in support)
+            weight = _decay(ts, now, half_life_days) * claim["score"]
+            for source in sources:
+                credit[source] = credit.get(source, 0.0) + weight
+        for conflict in fused["conflicts"]:
+            support = [by_id[i] for i in conflict["events"]
+                       if i in by_id]
+            if not support:
+                continue
+            ts = max(e.ts for e in support)
+            weight = (_decay(ts, now, half_life_days)
+                      * conflict["severity"])
+            for source in {e.source for e in support}:
+                debit[source] = debit.get(source, 0.0) + weight
+        for source, amount in credit.items():
+            slot(source)["agreements"] += min(SESSION_CAP, amount)
+        for source, amount in debit.items():
+            slot(source)["conflicts"] += min(SESSION_CAP, amount)
+
+    for outcome in outcomes:
+        source = outcome["source"]
+        weight = float(outcome.get("weight", 1.0))
+        if not 0 < weight <= 5:
+            raise ValueError("outcome weight must be in (0, 5]")
+        ts = outcome.get("ts") or now
+        amount = weight * _decay(ts, now, half_life_days)
+        t = slot(source)
+        t["outcomes"] += 1
+        t["last_seen"] = max(t["last_seen"] or 0, ts)
+        if outcome["verified"]:
+            t["agreements"] += amount
+        else:
+            t["conflicts"] += amount * REFUTED_WEIGHT
+
+    sources = _report(totals)
+    return {"sources": sources,
+            "discounts": {s["source"]: s["discount"] for s in sources},
+            "half_life_days": half_life_days}
+
+
+def validate_discounts(credibility):
+    """Normalize a fuse(credibility=) argument or raise ValueError.
+
+    Accepts {source: discount} or a credibility_from_sessions()
+    report. Discounts outside (0, 1] are rejected, never clamped
+    silently: a discount above 1 would manufacture trust.
+    """
+    if credibility is None:
+        return {}
+    if isinstance(credibility, dict) and "discounts" in credibility:
+        credibility = credibility["discounts"]
+    if not isinstance(credibility, dict):
+        raise ValueError("credibility must be a {source: discount} "
+                         "mapping or a credibility report")
+    out = {}
+    for source, discount in credibility.items():
+        discount = float(discount)
+        if not 0 < discount <= 1.0:
+            raise ValueError(
+                f"credibility discount for {source!r} must be in "
+                f"(0, 1], got {discount} (history never boosts)")
+        out[str(source)] = discount
+    return out

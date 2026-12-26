@@ -93,7 +93,8 @@ def tool_schemas():
          "inputSchema": {"type": "object", "required": ["events"],
           "properties": {"events": {"type": "array", "items": {"type": "object"}},
                          "min_confidence": {"type": "number"},
-                         "stakes": {"type": "string"}}}},
+                         "stakes": {"type": "string"},
+                         "credibility": {"type": "object"}}}},
         {"name": "senses_turn_check", "description":
          "Semantic turn-taking: given a partial transcript and how "
          "long the speaker has been silent (ms), decide commit vs "
@@ -110,6 +111,28 @@ def tool_schemas():
          "Audited adapter registry: audit verdict, license, install "
          "state and caution for every upstream sense.",
          "inputSchema": {"type": "object", "properties": {}}},
+        {"name": "senses_credibility", "description":
+         "Per-source credibility learned from the journal: replaying "
+         "every session, corroboration credits a source, conflicts "
+         "debit it, verified/refuted outcomes count as ground truth "
+         "(refuted 2x). Discount-only Beta with shrinkage, decay "
+         "(half_life_days) and a self-agreement guard: history can "
+         "mute a repeat offender toward 0.4, never boost anyone. "
+         "Pass discounts to senses_fuse credibility.",
+         "inputSchema": {"type": "object",
+          "properties": {"journal_path": {"type": "string"},
+                         "half_life_days": {"type": "number"}}}},
+        {"name": "senses_record_outcome", "description":
+         "Record explicit verification of a source's claim in the "
+         "journal (verified=true/false, optional weight/note) so "
+         "credibility learning gets ground truth, not just agreement.",
+         "inputSchema": {"type": "object",
+          "required": ["source", "verified"],
+          "properties": {"source": {"type": "string"},
+                         "verified": {"type": "boolean"},
+                         "weight": {"type": "number"},
+                         "note": {"type": "string"},
+                         "journal_path": {"type": "string"}}}},
         {"name": "senses_replay", "description":
          "Replay a journaled session through the fusion brain.",
          "inputSchema": {"type": "object", "required": ["session"],
@@ -233,9 +256,12 @@ def dispatch(name, args=None, senses=None):
             events = [SenseEvent.from_dict(d) for d in args["events"]]
             try:
                 return fuse(events, float(args.get("min_confidence", 0.25)),
-                            args.get("stakes", "normal"))
+                            args.get("stakes", "normal"),
+                            credibility=args.get("credibility"))
             except ValueError as e:
-                return {"error": "bad_stakes", "hint": str(e)}
+                kind = ("bad_credibility" if "credibility" in str(e)
+                        else "bad_stakes")
+                return {"error": kind, "hint": str(e)}
         if name == "senses_look":
             from .pipeline import Senses
             return (senses or Senses()).look(args["image_path"])
@@ -265,6 +291,27 @@ def dispatch(name, args=None, senses=None):
             from .voices import discover_voices
             return {"voices": [v.to_dict()
                                for v in discover_voices(args["dirs"])]}
+        if name in ("senses_credibility", "senses_record_outcome"):
+            from .journal import EventJournal
+            j = EventJournal(args.get("journal_path",
+                                      "siraj-senses-journal.db"))
+            try:
+                if name == "senses_credibility":
+                    half = args.get("half_life_days", 30.0)
+                    return j.credibility(
+                        half_life_days=None if half is None
+                        else float(half))
+                if not isinstance(args["verified"], bool):
+                    return {"error": "bad_request",
+                            "hint": "verified must be true or false"}
+                return j.record_outcome(
+                    args["source"], args["verified"],
+                    float(args.get("weight", 1.0)),
+                    str(args.get("note", "")))
+            except ValueError as e:
+                return {"error": "bad_request", "hint": str(e)}
+            finally:
+                j.close()
         if name == "senses_replay":
             from .journal import EventJournal
             j = EventJournal(args.get("journal_path",

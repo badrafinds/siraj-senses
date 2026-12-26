@@ -21,6 +21,13 @@ CREATE TABLE IF NOT EXISTS events(
   payload TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_events_session ON events(session, rowid);
 CREATE INDEX IF NOT EXISTS idx_events_modality ON events(modality, ts);
+CREATE TABLE IF NOT EXISTS outcomes(
+  rowid INTEGER PRIMARY KEY AUTOINCREMENT,
+  source TEXT NOT NULL,
+  verified INTEGER NOT NULL,
+  weight REAL NOT NULL,
+  ts REAL NOT NULL,
+  note TEXT NOT NULL DEFAULT '');
 """
 
 class EventJournal:
@@ -67,6 +74,44 @@ class EventJournal:
         out = fuse(ev, min_confidence=min_confidence)
         out["session"] = session
         return out
+
+    def record_outcome(self, source, verified, weight=1.0, note=""):
+        """Record explicit verification of a source's claim.
+
+        Ground truth for credibility learning: verified credits the
+        source, refuted debits it twice as much (credibility.py).
+        """
+        if not str(source).strip():
+            raise ValueError("outcome source must be non-empty")
+        if not 0 < float(weight) <= 5:
+            raise ValueError("outcome weight must be in (0, 5]")
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO outcomes(source,verified,weight,ts,note)"
+                " VALUES(?,?,?,?,?)",
+                (str(source), 1 if verified else 0, float(weight),
+                 time.time(), str(note)))
+            self._db.commit()
+        return {"source": str(source), "verified": bool(verified),
+                "weight": float(weight), "recorded": True}
+
+    def outcomes(self):
+        cur = self._db.execute(
+            "SELECT source,verified,weight,ts,note FROM outcomes"
+            " ORDER BY rowid")
+        return [{"source": s, "verified": bool(v), "weight": w,
+                 "ts": ts, "note": n} for s, v, w, ts, n in cur]
+
+    def credibility(self, half_life_days=30.0, now=None):
+        """Per-source credibility learned from every journaled
+        session plus recorded outcomes (see credibility.py).
+        Pass the result straight to fuse(credibility=...)."""
+        from .credibility import credibility_from_sessions
+        grouped = [self.events(session=row["session"], limit=10**9)
+                   for row in self.sessions()]
+        return credibility_from_sessions(
+            grouped, outcomes=self.outcomes(),
+            half_life_days=half_life_days, now=now)
 
     def export_jsonl(self, path, session=None):
         ev = self.events(session=session, limit=10**9)

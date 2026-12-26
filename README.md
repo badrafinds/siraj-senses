@@ -67,6 +67,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/04_streaming_ears.py](examples/04_streaming_ears.py) — streaming VAD: utterances close live, chunk-size independent, zero dependencies
 - [examples/05_turn_taking.py](examples/05_turn_taking.py) — semantic turn-taking: commit fast when finished, wait through thinking pauses
 - [examples/06_numeric_conflicts.py](examples/06_numeric_conflicts.py) — numeric slot conflicts: senses reading different numbers, separators never guessed
+- [examples/07_credibility.py](examples/07_credibility.py) — journal-driven credibility: a repeat-offender sense gets discounted, history never boosts
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -131,7 +132,18 @@ Piper GPL obligations before commercial redistribution).
   corroboration clearing a cost-derived bar scaled by stakes
   (`low`/`normal`/`high`/`critical`), a severe touching conflict
   blocks it, the middle band verifies instead of guessing. One
-  timeline, journaled in SQLite, replayable.
+  timeline, journaled in SQLite, replayable. And the journal
+  **learns credibility**: replaying history, corroboration credits a
+  source, conflicts debit it, verified/refuted outcomes count as
+  ground truth (refuted costs 2x) — discount-only Beta with
+  shrinkage, 30-day decay, a per-session anti-farming cap and a
+  self-agreement guard, so a sense that keeps misreading totals is
+  muted toward 0.4 and its next claim verifies instead of
+  accepting, while a perfect record never boosts anyone above
+  their own claimed confidence and a new source starts neutral
+  (`journal.credibility()` -> `fuse(credibility=...)`, tools
+  `senses_credibility` / `senses_record_outcome`, CLI
+  `journal credibility|outcome`).
 - **Safety the upstreams lack:** voice-cloning consent gate (CosyVoice
   has none), localhost-only serving (Piper upstream binds 0.0.0.0
   unauthenticated), per-voice MODEL_CARD license enforcement before
@@ -143,7 +155,7 @@ Piper GPL obligations before commercial redistribution).
 - **Local-first, zero core dependencies:** the fusion core is pure
   stdlib; heavy models are lazy optional adapters.
 - **Agent-native:** MCP tool schema + dispatcher + stdio server
-  (`senses_look/listen/stream_listen/turn_check/speak/voices/read_document/vad/fuse/doctor/replay`).
+  (`senses_look/listen/stream_listen/turn_check/speak/voices/read_document/vad/fuse/doctor/credibility/record_outcome/replay`).
 - **Evolves daily:** a scheduled task noticeably develops, enhances and
   upgrades this repo every day, with maintenance every 6 hours — see
   [docs/DAILY-EVOLUTION.md](docs/DAILY-EVOLUTION.md),
@@ -179,7 +191,7 @@ document reading proven end-to-end on committed HTML/DOCX/PDF fixtures
 journal/fusion/replay, stdlib energy-VAD fallback, measured CPU
 benchmarks, runnable examples, CI (incl. a documents job
 where the real conversion tests run, not skip). Unreleased on main:
-trust routing, live trust guard, semantic turn-taking and numeric
-slot conflicts — 155 tests.
+trust routing, live trust guard, semantic turn-taking, numeric
+slot conflicts and journal-driven credibility — 174 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

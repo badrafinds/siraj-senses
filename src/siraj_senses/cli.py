@@ -19,7 +19,7 @@ def main(argv=None):
     sub.add_parser("mcp", help="MCP stdio server (JSON-RPC 2.0 on stdin/stdout)")
     t = sub.add_parser("tool", help="run one agent tool: tool NAME '{json args}'")
     t.add_argument("name"); t.add_argument("args", nargs="?", default="{}")
-    j = sub.add_parser("journal", help="event journal: record / sessions / replay")
+    j = sub.add_parser("journal", help="event journal: record / sessions / replay / credibility / outcome")
     jsub = j.add_subparsers(dest="jcmd", required=True)
     jr = jsub.add_parser("record", help="record a JSON event list")
     jr.add_argument("file"); jr.add_argument("--db", default="siraj-senses-journal.db")
@@ -28,6 +28,13 @@ def main(argv=None):
     js.add_argument("--db", default="siraj-senses-journal.db")
     jp = jsub.add_parser("replay", help="re-fuse a journaled session")
     jp.add_argument("session"); jp.add_argument("--db", default="siraj-senses-journal.db")
+    jc = jsub.add_parser("credibility", help="per-source credibility learned from the journal")
+    jc.add_argument("--db", default="siraj-senses-journal.db")
+    jc.add_argument("--half-life-days", type=float, default=30.0)
+    jo = jsub.add_parser("outcome", help="record verified/refuted ground truth for a source")
+    jo.add_argument("source"); jo.add_argument("verdict", choices=["verified", "refuted"])
+    jo.add_argument("--db", default="siraj-senses-journal.db")
+    jo.add_argument("--weight", type=float, default=1.0); jo.add_argument("--note", default="")
     rd = sub.add_parser("read", help="read a local document as Markdown (MarkItDown, local only)")
     rd.add_argument("file"); rd.add_argument("--max-bytes", type=int, default=25*1024*1024)
     rd.add_argument("--db", help="journal the document event into this SQLite db")
@@ -96,6 +103,12 @@ def main(argv=None):
                 _print({"sessions": journal.sessions()})
             elif a.jcmd == "replay":
                 _print(journal.replay(a.session))
+            elif a.jcmd == "credibility":
+                _print(journal.credibility(half_life_days=a.half_life_days))
+            elif a.jcmd == "outcome":
+                _print(journal.record_outcome(
+                    a.source, a.verdict == "verified",
+                    weight=a.weight, note=a.note))
         finally:
             journal.close()
         return 0

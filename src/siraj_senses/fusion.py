@@ -16,6 +16,7 @@ This is a transparent heuristic for ranking/routing, not a calibrated
 probability: upstream confidences are not calibrated against each other.
 """
 from .conflicts import find_conflicts
+from .credibility import validate_discounts
 from .routing import route_claims
 from .events import SenseEvent, Modality
 
@@ -34,7 +35,7 @@ def _contains(outer, inner):
             and outer[2] >= inner[2] and outer[3] >= inner[3])
 
 
-def corroboration_score(support):
+def corroboration_score(support, credibility=None):
     """Discounted noisy-OR over independent modalities.
 
     ``support`` is a list of ``(event, link_weight)`` pairs, weight in
@@ -43,9 +44,13 @@ def corroboration_score(support):
     ``(score, modalities)``; a single modality scores exactly its own
     discounted confidence — corroboration never invents strength.
     """
+    discounts = validate_discounts(credibility)
     best = {}
     for event, weight in support:
-        effective = event.confidence * max(0.0, min(1.0, weight))
+        # Learned credibility (credibility.py) discounts a repeat
+        # offender's effective confidence; it never boosts (<= 1).
+        effective = (event.confidence * max(0.0, min(1.0, weight))
+                     * discounts.get(event.source, 1.0))
         modality = event.modality.value
         if effective > best.get(modality, 0.0):
             best[modality] = effective
@@ -55,8 +60,8 @@ def corroboration_score(support):
     return round(1.0 - remaining, 4), sorted(best)
 
 
-def _claim(kind, text, support):
-    score, modalities = corroboration_score(support)
+def _claim(kind, text, support, credibility=None):
+    score, modalities = corroboration_score(support, credibility)
     return {"kind": kind, "claim": text, "score": score,
             "modalities": modalities,
             "events": [e.id for e, _ in support],
@@ -64,7 +69,12 @@ def _claim(kind, text, support):
 
 
 def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
-         stakes="normal") -> dict:
+         stakes="normal", credibility=None) -> dict:
+    """Fuse events; ``credibility`` optionally discounts sources by
+    learned history ({source: discount in (0, 1]} or a
+    credibility_from_sessions() report) so a repeat offender's
+    claims score lower and routing verifies instead of accepting."""
+    discounts = validate_discounts(credibility)
     ev = [e for e in events if e.confidence >= min_confidence]
     _norm = lambda e: e.bbox and all(0.0 <= v <= 1.0 for v in e.bbox)
     objects = [e for e in ev if e.modality == Modality.VISION and _norm(e)]
@@ -85,7 +95,7 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
             claims.append(_claim(
                 "text_on_object",
                 f"{t.text!r} is printed on {best[0].label!r}",
-                [(t, 1.0), (best[0], best[1])]))
+                [(t, 1.0), (best[0], best[1])], discounts))
     speech = [e for e in ev if e.modality == Modality.SPEECH]
     vad = [e for e in ev if e.modality == Modality.VOICE_ACTIVITY]
     for s in speech:
@@ -97,7 +107,7 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
             claims.append(_claim(
                 "speech_is_voice",
                 f"speech {s.text!r} is real voice activity",
-                [(s, 1.0), (confirming[0], 1.0)]))
+                [(s, 1.0), (confirming[0], 1.0)], discounts))
     documents = [e for e in ev if e.modality == Modality.TEXT]
     # Cross-modal: OCR/speech text that literally appears in a read
     # document is grounded in that document (exact normalized match,
@@ -116,7 +126,7 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
                 claims.append(_claim(
                     "text_in_document",
                     f"{e.text!r} appears in {d.meta.get('path') or d.label!r}",
-                    [(e, 1.0), (d, 1.0)]))
+                    [(e, 1.0), (d, 1.0)], discounts))
     # Two senses producing the same text independently (seen + heard).
     heard = {_norm_text(s.text): s for s in speech if len(_norm_text(s.text)) >= 4}
     for t in texts:
@@ -125,7 +135,7 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
             claims.append(_claim(
                 "seen_and_heard",
                 f"{t.text!r} was both seen and heard",
-                [(t, 1.0), (match, 1.0)]))
+                [(t, 1.0), (match, 1.0)], discounts))
     # Merge duplicate claims (same kind + text): keep the strongest,
     # unioning support so extra independent senses still count once.
     merged = {}
@@ -144,6 +154,9 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
             "corroboration": corroboration,
             "conflicts": conflicts,
             "routing": routing,
+            "credibility_applied": {src: d for src, d in
+                                    sorted(discounts.items())
+                                    if d < 1.0},
             "summary": {"objects": len(objects), "texts": len(texts),
                         "speech_segments": len(speech),
                         "documents": len(documents),

@@ -1,5 +1,27 @@
 # Changelog
 ## Unreleased
+- **Journal-driven source credibility** (`credibility.py`): fusion no
+  longer judges every session cold. Replaying the journal,
+  corroboration claims credit their sources, conflict claims debit
+  them, and explicit verified/refuted outcomes (`journal
+  outcome`, tool `senses_record_outcome`, new `outcomes` table)
+  count as ground truth with refuted costing 2x. Invented
+  combination: discount-only Beta(2,2) credibility -- shrinkage
+  keeps cold start neutral (discount exactly 1.0), a perfect record
+  never boosts a source above its own claimed confidence
+  (agreement history is not calibration), a repeat offender is
+  muted toward a 0.4 floor but never silenced. Guards: agreement
+  counts only across >=2 distinct sources and modalities
+  (self-agreement / correlated-bloc earns nothing), per-session
+  credit/debit capped at 1.0 (one busy or farmed session cannot
+  manufacture reputation), evidence decays with a 30-day half-life
+  so a fixed model re-earns standing. A conflict debits both sides
+  (fusion cannot know who was wrong; agreement history offsets the
+  innocent). Wired `fuse(credibility=...)` (discount >1 rejected,
+  never clamped; `credibility_applied` in output), journal
+  `credibility()`, tools `senses_credibility` /
+  `senses_record_outcome` (13 tools), CLI `journal
+  credibility|outcome`, example 07. Tests 155 -> 174.
 - **Maintenance: error paths are data, never tracebacks or silence.**
   `dispatch()` names missing required arguments from the published
   schema (was a bare `"'text'"` KeyError hint), rejects non-object

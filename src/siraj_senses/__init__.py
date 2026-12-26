@@ -8,5 +8,6 @@ from .tools import tool_schemas, dispatch
 from .streaming import StreamingVad, SpeechSegment, listen_stream, guard_transcript, repetition_report
 from .turntaking import assess_turn, completeness
 from .conflicts import find_conflicts, extract_numeric_slots, number_candidates
+from .credibility import credibility_from_sessions, credibility_discount
 from .voices import discover_voices, inspect_voice, check_voice, LicenseError
-__all__=["SenseEvent","Modality","fuse","route_claim","route_claims","evaluate_routing","accept_bar","EventJournal","tool_schemas","dispatch","discover_voices","inspect_voice","check_voice","LicenseError","StreamingVad","SpeechSegment","listen_stream","guard_transcript","repetition_report","assess_turn","completeness","find_conflicts","extract_numeric_slots","number_candidates","__version__"]
+__all__=["SenseEvent","Modality","fuse","route_claim","route_claims","evaluate_routing","accept_bar","EventJournal","tool_schemas","dispatch","discover_voices","inspect_voice","check_voice","LicenseError","StreamingVad","SpeechSegment","listen_stream","guard_transcript","repetition_report","assess_turn","completeness","find_conflicts","extract_numeric_slots","number_candidates","credibility_from_sessions","credibility_discount","__version__"]
