@@ -30,6 +30,8 @@ for item in listen_stream(chunks, sample_rate=rate, transcriber=transcriber):
     else:
         for event in item["events"]:
             print(f"[{event.start:5.2f}s -> {event.end:5.2f}s] {event.text}")
+        print(f"  guard: {item['guard']['decision']} "
+              f"({'; '.join(item['guard']['reasons'])})")
 
 assert segments == 1, segments
 print("OK: streaming VAD closed the utterance live, chunk-size independent")

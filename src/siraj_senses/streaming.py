@@ -24,6 +24,7 @@ hint — a segment is never dressed up as a fake transcript.
 """
 import io
 import math
+import re
 import struct
 import wave
 from collections import deque
@@ -195,28 +196,154 @@ class StreamingVad:
             meta={"threshold_rms": round(self.threshold_rms, 4)})
 
 
-def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None):
+_TOKEN = re.compile(r"[a-z0-9']+")
+
+def repetition_report(text):
+    """Deterministic ASR loop detector (no model, no guessing).
+
+    Encoder-decoder ASR fed silence/noise can fall back on its
+    language-model prior and loop a phrase ("thanks for watching"
+    x38). VAD gating stops most of it; this catches what slips
+    through, from the text alone: a long transcript whose tokens
+    are mostly repeats, or one trigram recurring again and again.
+    Short/natural repetition ("very very good") never flags:
+    at least 12 tokens are required. ``loop_strength`` in 0..1 is
+    a routing heuristic, not a probability.
+    """
+    tokens = _TOKEN.findall(str(text).lower())
+    n = len(tokens)
+    unique_ratio = round(len(set(tokens)) / n, 4) if n else None
+    trigrams = [tuple(tokens[i:i + 3]) for i in range(max(0, n - 2))]
+    worst, worst_count = None, 0
+    for tri in set(trigrams):
+        c = trigrams.count(tri)
+        if c > worst_count:
+            worst, worst_count = tri, c
+    loop = bool(n >= 12 and (unique_ratio <= 0.35 or worst_count >= 3))
+    strength = 0.0
+    if loop:
+        strength = round(max(1.0 - unique_ratio,
+                             min(1.0, worst_count / 4.0)), 4)
+    return {"tokens": n, "unique_ratio": unique_ratio,
+            "worst_trigram": " ".join(worst) if worst and worst_count > 1 else None,
+            "worst_trigram_count": worst_count,
+            "loop": loop, "loop_strength": strength}
+
+
+def guard_transcript(segment, events, stakes="normal"):
+    """Live trust decision for one closed utterance, as it closes.
+
+    Invented combination: the segment's own VAD window corroborates
+    (or contradicts) its transcript through the fusion brain --
+    corroboration + conflicts + stakes routing -- and the
+    repetition-loop detector above can veto acceptance even when
+    VAD and ASR agree, because a looped hallucination over real
+    noise agrees with VAD by construction. Decision is the worst
+    of the parts: accept only when every claim accepts and no
+    loop/empty transcript; verify on any conflict, loop, missed
+    words, or single weak claim; abstain when claims are too weak
+    to spend verification on. Never edits the transcript: the
+    agent sees the words plus why not to trust them yet.
+    """
+    from .fusion import fuse
+    speech = [e for e in events if e.modality == Modality.SPEECH]
+    fused = fuse([segment.to_event(), *events], stakes=stakes)
+    transcript = " ".join(e.text for e in speech if e.text)
+    repetition = repetition_report(transcript)
+    conflicts = list(fused["conflicts"])
+    reasons = []
+    if repetition["loop"]:
+        conf = max((e.confidence for e in speech), default=0.0)
+        conflicts.insert(0, {
+            "kind": "repetition_loop",
+            "claim": (f"transcript loops {repetition['worst_trigram']!r} "
+                      f"x{repetition['worst_trigram_count']} "
+                      f"(unique_ratio={repetition['unique_ratio']})"),
+            "severity": round(conf * repetition["loop_strength"], 4),
+            "modalities": ["speech"],
+            "events": [e.id for e in speech],
+            "action": "verify_before_acting"})
+        reasons.append("repetition loop: possible ASR hallucination")
+    routing = fused["routing"]
+    # VAD confirms someone spoke, not that the words are right, so
+    # its lift on transcript trust is capped: it can close at most
+    # 20% of the remaining doubt (0.25 * vad_confidence 0.8). Raw
+    # corroboration score alone would let a 0.3-confidence mumble
+    # "accept" on VAD strength -- that conflation is the bug this
+    # cap exists to prevent.
+    speech_conf = max((e.confidence for e in speech), default=0.0)
+    effective = round(speech_conf + (1.0 - speech_conf) * 0.2, 4) \
+        if speech else 0.0
+    from .routing import _bar_for, VERIFY_FRACTION
+    bar = _bar_for(stakes)
+    if not speech or not transcript.strip():
+        decision = "verify"
+        reasons.append("voice activity closed with no transcript: "
+                       "words may have been missed")
+    elif repetition["loop"] or conflicts:
+        decision = "verify"
+        if conflicts and not repetition["loop"]:
+            reasons.append(f"{len(conflicts)} conflict(s), worst "
+                           f"{conflicts[0]['kind']}")
+    elif (routing and all(r["decision"] == "accept" for r in routing)
+          and effective >= bar):
+        decision = "accept"
+        reasons.append(f"VAD corroborates, capped trust {effective} "
+                       f">= bar {bar}")
+    elif effective >= bar * VERIFY_FRACTION:
+        decision = "verify"
+        reasons.append(f"capped trust {effective} in abstention band "
+                       f"for bar {bar}")
+    elif routing:
+        decision = "abstain"
+        reasons.append(f"capped trust {effective} below verify floor")
+    else:
+        decision = "verify"
+        reasons.append("transcript with no corroborating claim")
+    return {"decision": decision, "stakes": stakes,
+            "start": round(segment.start, 3),
+            "end": round(segment.end, 3),
+            "transcript": transcript, "reasons": reasons,
+            "speech_confidence": speech_conf,
+            "effective_score": effective, "bar": bar,
+            "repetition": repetition,
+            "corroboration": fused["corroboration"],
+            "conflicts": conflicts, "routing": routing}
+
+
+
+def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
+                  stakes="normal"):
     """Yield utterances from a PCM chunk iterator as each one closes.
 
     Yields {"type": "segment", "segment": SpeechSegment, "event": ...}
     and, when `transcriber(segment) -> list[SenseEvent]` is given,
     follows it with {"type": "transcript", "segment": ..., "events":
-    [...]} whose timestamps sit on the stream timeline.
+    [...], "guard": {...}} whose timestamps sit on the stream
+    timeline. ``guard`` is the live trust decision for that
+    utterance (accept/verify/abstain at ``stakes``; see
+    guard_transcript) -- computed as the utterance closes, so a
+    conversational agent can ask "say that again?" immediately
+    instead of acting on a hallucinated loop.
     """
+    from .routing import _bar_for
+    _bar_for(stakes)  # bad stakes = ValueError, never silent
     vad = vad or StreamingVad(sample_rate=sample_rate)
     for chunk in chunks:
         for segment in vad.feed(chunk):
-            yield from _emit(segment, transcriber)
+            yield from _emit(segment, transcriber, stakes)
     for segment in vad.flush():
-        yield from _emit(segment, transcriber)
+        yield from _emit(segment, transcriber, stakes)
 
 
-def _emit(segment, transcriber):
+def _emit(segment, transcriber, stakes="normal"):
     yield {"type": "segment", "segment": segment,
            "event": segment.to_event()}
     if transcriber is not None:
+        events = transcriber(segment)
         yield {"type": "transcript", "segment": segment,
-               "events": transcriber(segment)}
+               "events": events,
+               "guard": guard_transcript(segment, events, stakes)}
 
 
 def whisper_transcriber(model="base", language=None):

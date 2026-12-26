@@ -47,7 +47,8 @@ class Senses:
         return self._fuse(events, session=session)
 
     def listen_stream_file(self, audio_path, chunk_ms=100,
-                           transcribe=False, language=None, session=None):
+                           transcribe=False, language=None, session=None,
+                           stakes="normal"):
         """Replay a WAV as a live stream: utterances close as the
         speaker pauses, each optionally Whisper-transcribed on the
         spot. Missing Whisper = segments + install hint, never a
@@ -55,7 +56,7 @@ class Senses:
         from .adapters import InstallHint
         from .streaming import listen_stream, wav_chunks, whisper_transcriber
         rate, chunks = wav_chunks(audio_path, chunk_ms)
-        segments, events, hint = [], [], None
+        segments, events, guards, hint = [], [], [], None
         transcriber = None
         if transcribe:
             import importlib.util
@@ -66,16 +67,19 @@ class Senses:
                 transcriber = whisper_transcriber(language=language)
         try:
             for item in listen_stream(chunks, sample_rate=rate,
-                                      transcriber=transcriber):
+                                      transcriber=transcriber,
+                                      stakes=stakes):
                 if item["type"] == "segment":
                     segments.append(item["segment"].summary())
                     events.append(item["event"])
                 else:
                     events += item["events"]
+                    guards.append(item["guard"])
         except InstallHint as e:
             hint = str(e)
         out = {"sample_rate": rate, "chunk_ms": chunk_ms,
-               "segments": segments, "transcribed": transcribe and hint is None,
+               "segments": segments, "guards": guards,
+               "transcribed": transcribe and hint is None,
                "fusion": self._fuse(events, session=session)}
         if hint:
             out["hint"] = hint

@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Live trust guard for streaming ears** (`guard_transcript()` /
+  `repetition_report()` in `streaming.py`): every utterance now
+  closes with an accept/verify/abstain decision at the caller's
+  stakes, not just words. The segment's VAD window corroborates or
+  contradicts its transcript through fusion (corroboration +
+  conflicts + routing), a deterministic repetition-loop detector
+  (long transcript, mostly repeated tokens / one trigram recurring)
+  vetoes acceptance even when VAD agrees -- the looped-hallucination
+  case -- and VAD's lift on transcript trust is capped (it confirms
+  someone spoke, not the wording), so a low-confidence mumble cannot
+  accept on VAD strength. Empty transcript over voice = verify.
+  Wired into `listen_stream` (`guard` per transcript), pipeline
+  (`guards`), tool `senses_stream_listen` (`stakes` arg, bad stakes
+  = error data), CLI `stream --stakes`, example 04. Tests 108 -> 117.
+- **PyPI publish workflow** (`.github/workflows/publish.yml`):
+  Trusted Publishing via OIDC on GitHub Release only, build and
+  publish jobs split so only publish holds `id-token: write`, no
+  token stored. Not yet published: needs the one-time PyPI pending
+  publisher (steps in the workflow header); until then PyPI
+  rejects the token and nothing uploads. No listing claimed.
 - **Trust routing** (`routing.py`): selective prediction over fused
   claims. Every corroboration claim routes to `accept` / `verify` /
   `abstain`: accept needs >= 2 independent senses clearing a

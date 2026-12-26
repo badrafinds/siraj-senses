@@ -93,7 +93,13 @@ Piper GPL obligations before commercial redistribution).
   noise floor, pre-roll so Whisper hears the first syllable, hangover
   so a breath does not split a sentence, monologue cut at a cap.
   `senses_stream_listen` over MCP, `stream` on the CLI, results
-  identical whatever chunk size the audio arrives in.
+  identical whatever chunk size the audio arrives in. Each closed
+  utterance carries a **live trust guard**: accept/verify/abstain
+  at your stakes, from VAD corroboration + conflicts + a
+  repetition-loop veto (the Whisper-on-silence hallucination shape)
+  with VAD's lift capped -- it confirms someone spoke, not the
+  wording -- so a voice agent can ask "say that again?" the moment
+  an utterance closes instead of acting on a loop.
 - **Cross-modal grounding + corroboration:** OCR text linked to the
   detected object it sits on; speech confirmed against voice-activity
   windows; text seen/heard matched against read documents. Where
@@ -153,7 +159,7 @@ synthesis with non-commercial or unknown-license voices, MarkItDown
 document reading proven end-to-end on committed HTML/DOCX/PDF fixtures
 (local files only, cloud/LLM off, size-capped) and wired into
 journal/fusion/replay, stdlib energy-VAD fallback, measured CPU
-benchmarks, runnable examples, 108 tests, CI (incl. a documents job
+benchmarks, runnable examples, 117 tests, CI (incl. a documents job
 where the real conversion tests run, not skip).
 
 If this is useful to your agent, a star helps other builders find it. ⭐

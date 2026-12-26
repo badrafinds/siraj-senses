@@ -69,13 +69,17 @@ def tool_schemas():
          "Streaming ears: replay a 16-bit WAV as a live PCM stream; "
          "utterances close as the speaker pauses (adaptive noise "
          "floor, pre-roll, hangover). transcribe=true runs Whisper "
-         "per closed segment; missing Whisper returns the real "
-         "segments plus an install hint, never a fake transcript.",
+         "per closed segment, each with a live trust guard "
+         "(accept/verify/abstain at stakes; VAD corroboration + "
+         "conflicts + ASR repetition-loop veto); missing Whisper "
+         "returns the real segments plus an install hint, never a "
+         "fake transcript.",
          "inputSchema": {"type": "object", "required": ["audio_path"],
           "properties": {"audio_path": {"type": "string"},
                          "chunk_ms": {"type": "integer"},
                          "transcribe": {"type": "boolean"},
                          "language": {"type": "string"},
+                         "stakes": {"type": "string"},
                          "journal_path": {"type": "string"},
                          "session": {"type": "string"}}}},
         {"name": "senses_fuse", "description":
@@ -145,11 +149,16 @@ def dispatch(name, args=None, senses=None):
                     chunk_ms=int(args.get("chunk_ms", 100)),
                     transcribe=args.get("transcribe") is True,
                     language=args.get("language"),
-                    session=args.get("session"))
+                    session=args.get("session"),
+                    stakes=args.get("stakes", "normal"))
             except FileNotFoundError:
                 return {"error": "audio_not_found",
                         "hint": f"no such audio file: {args['audio_path']}"}
-            except (ValueError, EOFError) as e:
+            except ValueError as e:
+                if "stakes" in str(e):
+                    return {"error": "bad_stakes", "hint": str(e)}
+                return {"error": "audio_unreadable", "hint": str(e)}
+            except EOFError as e:
                 return {"error": "audio_unreadable", "hint": str(e)}
             finally:
                 if journal is not None:

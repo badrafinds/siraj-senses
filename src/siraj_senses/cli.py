@@ -40,6 +40,8 @@ def main(argv=None):
     st.add_argument("--transcribe", action="store_true",
                     help="Whisper-transcribe each utterance as it closes")
     st.add_argument("--language")
+    st.add_argument("--stakes", default="normal",
+                    help="trust-guard stakes: low/normal/high/critical")
     vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
     vc.add_argument("dirs", nargs="+")
     sv = sub.add_parser("serve", help="localhost-only HTTP API (POST /fuse)")
@@ -129,7 +131,8 @@ def main(argv=None):
         events = []
         try:
             for item in listen_stream(chunks, sample_rate=rate,
-                                      transcriber=transcriber):
+                                      transcriber=transcriber,
+                                      stakes=a.stakes):
                 seg = item["segment"]
                 if item["type"] == "segment":
                     events.append(item["event"])
@@ -141,6 +144,9 @@ def main(argv=None):
                     for e in item["events"]:
                         print(f"[{e.start:6.2f}s -> {e.end:6.2f}s] {e.text}",
                               flush=True)
+                    g = item["guard"]
+                    print(f"  guard: {g['decision']} "
+                          f"({'; '.join(g['reasons'])})", flush=True)
         except InstallHint as e:
             print(f"[no transcript: {e}]", file=sys.stderr)
         _print({"segments": sum(1 for e in events
