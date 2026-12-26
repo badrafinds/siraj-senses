@@ -75,7 +75,15 @@ def main(argv=None):
         return serve_stdio()
     if a.cmd == "tool":
         from .tools import dispatch
-        _print(dispatch(a.name, json.loads(a.args))); return 0
+        try:
+            tool_args = json.loads(a.args)
+        except json.JSONDecodeError as e:
+            _print({"error": "bad_json",
+                    "hint": f"tool args must be a JSON object: {e}"})
+            return 1
+        out = dispatch(a.name, tool_args)
+        _print(out)
+        return 1 if "error" in out else 0
     if a.cmd == "journal":
         from .journal import EventJournal
         journal = EventJournal(a.db)

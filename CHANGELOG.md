@@ -1,5 +1,14 @@
 # Changelog
 ## Unreleased
+- **Maintenance: error paths are data, never tracebacks or silence.**
+  `dispatch()` names missing required arguments from the published
+  schema (was a bare `"'text'"` KeyError hint), rejects non-object
+  args and non-list `senses_fuse` events with a clear hint; CLI
+  `tool` with malformed JSON prints `bad_json` and exits 1 (was a
+  traceback), and exits 1 on any tool error. `route_claims()`
+  validates stakes even with zero claims, so a typo'd stakes value
+  can no longer pass silently when fusion finds nothing to route.
+  README status test count corrected (133 -> 155). Tests 151 -> 155.
 - **Numeric slot conflicts** (`find_conflicts()` /
   `extract_numeric_slots()` / `number_candidates()` in
   `conflicts.py`): two senses reading different numbers for the

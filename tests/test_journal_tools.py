@@ -110,5 +110,22 @@ class Tools(unittest.TestCase):
         self.assertIn(r["error"], ("missing_dependency", "bad_request"))
     def test_unknown_tool(self):
         self.assertEqual(dispatch("senses_smell")["error"], "unknown_tool")
+    def test_missing_required_arg_is_named(self):
+        r = dispatch("senses_turn_check", {"transcript": "hi"})
+        self.assertEqual(r["error"], "bad_request")
+        self.assertIn("missing required argument(s): text", r["hint"])
+        r = dispatch("senses_vad", {})
+        self.assertIn("audio_path", r["hint"])
+    def test_non_object_args_and_events_are_bad_request(self):
+        self.assertEqual(dispatch("senses_doctor", [1])["error"],
+                         "bad_request")
+        r = dispatch("senses_fuse", {"events": "nope"})
+        self.assertEqual(r["error"], "bad_request")
+        self.assertIn("list of event objects", r["hint"])
+    def test_cli_tool_bad_json_is_error_data_not_traceback(self):
+        from siraj_senses.cli import main as cli_main
+        self.assertEqual(cli_main(["tool", "senses_doctor", "not json"]), 1)
+        self.assertEqual(cli_main(["tool", "senses_doctor", "{}"]), 0)
+        self.assertEqual(cli_main(["tool", "senses_smell", "{}"]), 1)
 
 if __name__ == "__main__": unittest.main()

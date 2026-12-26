@@ -127,7 +127,26 @@ def _doctor():
 
 def dispatch(name, args=None, senses=None):
     """Run one tool. Returns a JSON-able dict; errors are data, not fakes."""
-    args = args or {}
+    if args is None:
+        args = {}
+    if not isinstance(args, dict):
+        return {"error": "bad_request",
+                "hint": f"{name} args must be a JSON object, "
+                        f"got {type(args).__name__}"}
+    # Missing required args are named up front (from the published
+    # schema) instead of surfacing as a bare KeyError hint like
+    # "'text'". license_checked is exempt: the speak gate owns it
+    # and answers license_not_checked, which says more.
+    for schema in tool_schemas():
+        if schema["name"] == name:
+            missing = [k for k in
+                       schema["inputSchema"].get("required", [])
+                       if k not in args and k != "license_checked"]
+            if missing:
+                return {"error": "bad_request",
+                        "hint": f"{name} missing required argument(s): "
+                                + ", ".join(missing)}
+            break
     try:
         if name == "senses_turn_check":
             from .turntaking import assess_turn
@@ -206,6 +225,11 @@ def dispatch(name, args=None, senses=None):
                 if journal is not None:
                     journal.close()
         if name == "senses_fuse":
+            if not isinstance(args["events"], list) or not all(
+                    isinstance(d, dict) for d in args["events"]):
+                return {"error": "bad_request",
+                        "hint": "senses_fuse events must be a list of "
+                                "event objects"}
             events = [SenseEvent.from_dict(d) for d in args["events"]]
             try:
                 return fuse(events, float(args.get("min_confidence", 0.25)),

@@ -101,6 +101,13 @@ class FuseIntegration(unittest.TestCase):
         bad = dispatch("senses_fuse", {"events": raw, "stakes": "nope"})
         self.assertEqual(bad["error"], "bad_stakes")
 
+    def test_bad_stakes_never_silent_even_with_no_claims(self):
+        with self.assertRaises(ValueError):
+            route_claims([], stakes="nope")
+        self.assertEqual(route_claims([], stakes="high"), [])
+        bad = dispatch("senses_fuse", {"events": [], "stakes": "nope"})
+        self.assertEqual(bad["error"], "bad_stakes")
+
 
 if __name__ == "__main__":
     unittest.main()

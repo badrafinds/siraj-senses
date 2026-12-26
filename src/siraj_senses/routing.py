@@ -99,7 +99,12 @@ def route_claim(claim, conflicts=(), stakes="normal"):
 
 
 def route_claims(claims, conflicts=(), stakes="normal"):
-    """Route every claim; returns decisions in claim order."""
+    """Route every claim; returns decisions in claim order.
+
+    Stakes are validated even when there are no claims: a typo'd
+    stakes value must never pass silently just because fusion found
+    nothing to route (same rule as the streaming trust guard)."""
+    _bar_for(stakes)
     return [route_claim(c, conflicts, stakes) for c in claims]
 
 
