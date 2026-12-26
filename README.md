@@ -65,6 +65,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/02_read_and_replay.py](examples/02_read_and_replay.py) — read a DOCX, journal, replay (`[documents]` extra)
 - [examples/03_mcp_client.py](examples/03_mcp_client.py) — MCP handshake + `senses_vad` over stdio, zero dependencies
 - [examples/04_streaming_ears.py](examples/04_streaming_ears.py) — streaming VAD: utterances close live, chunk-size independent, zero dependencies
+- [examples/05_turn_taking.py](examples/05_turn_taking.py) — semantic turn-taking: commit fast when finished, wait through thinking pauses
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -99,7 +100,16 @@ Piper GPL obligations before commercial redistribution).
   repetition-loop veto (the Whisper-on-silence hallucination shape)
   with VAD's lift capped -- it confirms someone spoke, not the
   wording -- so a voice agent can ask "say that again?" the moment
-  an utterance closes instead of acting on a loop.
+  an utterance closes instead of acting on a loop. And **semantic
+  turn-taking** (`assess_turn()`, tool `senses_turn_check`, CLI
+  `turn`): a fixed silence threshold either cuts off thinking
+  pauses or makes every turn sluggish, so the partial transcript
+  sets the silence bar — finished commits at 250 ms, dangling /
+  filler / backchannel ("uh-huh" does not steal the turn) waits
+  1600 ms, uncertain takes 800 ms, `eagerness` scales the ladder.
+  Deterministic stdlib cues with named reasons, no model; English
+  cues only, and non-Latin text returns `uncertain` instead of
+  guessing — the language-bias failure of semantic VAD, refused.
 - **Cross-modal grounding + corroboration:** OCR text linked to the
   detected object it sits on; speech confirmed against voice-activity
   windows; text seen/heard matched against read documents. Where
@@ -125,7 +135,7 @@ Piper GPL obligations before commercial redistribution).
 - **Local-first, zero core dependencies:** the fusion core is pure
   stdlib; heavy models are lazy optional adapters.
 - **Agent-native:** MCP tool schema + dispatcher + stdio server
-  (`senses_look/listen/stream_listen/speak/voices/read_document/vad/fuse/doctor/replay`).
+  (`senses_look/listen/stream_listen/turn_check/speak/voices/read_document/vad/fuse/doctor/replay`).
 - **Evolves daily:** a scheduled task noticeably develops, enhances and
   upgrades this repo every day, with maintenance every 6 hours — see
   [docs/DAILY-EVOLUTION.md](docs/DAILY-EVOLUTION.md),
@@ -159,7 +169,7 @@ synthesis with non-commercial or unknown-license voices, MarkItDown
 document reading proven end-to-end on committed HTML/DOCX/PDF fixtures
 (local files only, cloud/LLM off, size-capped) and wired into
 journal/fusion/replay, stdlib energy-VAD fallback, measured CPU
-benchmarks, runnable examples, 117 tests, CI (incl. a documents job
+benchmarks, runnable examples, 133 tests, CI (incl. a documents job
 where the real conversion tests run, not skip).
 
 If this is useful to your agent, a star helps other builders find it. ⭐

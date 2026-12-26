@@ -42,6 +42,9 @@ def main(argv=None):
     st.add_argument("--language")
     st.add_argument("--stakes", default="normal",
                     help="trust-guard stakes: low/normal/high/critical")
+    tn = sub.add_parser("turn", help="semantic turn-taking: commit or wait, from partial transcript + silence")
+    tn.add_argument("text"); tn.add_argument("--silence-ms", type=int, default=0)
+    tn.add_argument("--eagerness", default="normal", help="low/normal/high")
     vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
     vc.add_argument("dirs", nargs="+")
     sv = sub.add_parser("serve", help="localhost-only HTTP API (POST /fuse)")
@@ -152,6 +155,13 @@ def main(argv=None):
         _print({"segments": sum(1 for e in events
                                  if e.modality == Modality.VOICE_ACTIVITY),
                 "fusion": fuse(events)})
+        return 0
+    if a.cmd == "turn":
+        from .turntaking import assess_turn
+        try:
+            _print(assess_turn(a.text, a.silence_ms, a.eagerness))
+        except ValueError as e:
+            _print({"error": "bad_eagerness", "hint": str(e)}); return 1
         return 0
     if a.cmd == "voices":
         from .voices import discover_voices

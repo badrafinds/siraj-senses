@@ -94,6 +94,18 @@ def tool_schemas():
           "properties": {"events": {"type": "array", "items": {"type": "object"}},
                          "min_confidence": {"type": "number"},
                          "stakes": {"type": "string"}}}},
+        {"name": "senses_turn_check", "description":
+         "Semantic turn-taking: given a partial transcript and how "
+         "long the speaker has been silent (ms), decide commit vs "
+         "wait. Finished transcript commits after 250 ms silence, "
+         "dangling/filler/backchannel waits 1600 ms, uncertain "
+         "800 ms; eagerness low/normal/high scales the ladder. "
+         "English cues, stdlib, no model; non-Latin text returns "
+         "uncertain instead of guessing.",
+         "inputSchema": {"type": "object", "required": ["text"],
+          "properties": {"text": {"type": "string"},
+                         "silence_ms": {"type": "integer"},
+                         "eagerness": {"type": "string"}}}},
         {"name": "senses_doctor", "description":
          "Audited adapter registry: audit verdict, license, install "
          "state and caution for every upstream sense.",
@@ -117,6 +129,14 @@ def dispatch(name, args=None, senses=None):
     """Run one tool. Returns a JSON-able dict; errors are data, not fakes."""
     args = args or {}
     try:
+        if name == "senses_turn_check":
+            from .turntaking import assess_turn
+            try:
+                return assess_turn(args["text"],
+                                   int(args.get("silence_ms", 0)),
+                                   args.get("eagerness", "normal"))
+            except ValueError as e:
+                return {"error": "bad_eagerness", "hint": str(e)}
         if name == "senses_doctor":
             return _doctor()
         if name == "senses_vad":

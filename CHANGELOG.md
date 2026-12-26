@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Semantic turn-taking** (`turntaking.py`): fixed silence
+  thresholds either cut off thinking pauses or make every turn
+  sluggish, so `assess_turn()` reads the partial transcript --
+  terminal punctuation / closing words commit after 250 ms of
+  silence, dangling conjunction/preposition/auxiliary, trailing
+  filler, comma, ellipsis or unbalanced quote waits 1600 ms,
+  uncertain takes the classic 800 ms, `eagerness`
+  (low/normal/high) scales the ladder. A lone backchannel
+  ("uh-huh") is flagged and does not steal the turn; an
+  abbreviation period ("Dr.") is uncertain, not complete; object
+  pronouns ("send it") are not dangling. Deterministic stdlib
+  cues, every verdict carries its reasons, scores are a heuristic
+  not a probability. English cues only: non-Latin text returns
+  `uncertain`/`language_not_covered` instead of guessing (the
+  documented language-bias failure of semantic VAD). Wired as
+  tool `senses_turn_check` (bad eagerness = error data), CLI
+  `turn`, example 05. Tests 117 -> 133.
 - **Live trust guard for streaming ears** (`guard_transcript()` /
   `repetition_report()` in `streaming.py`): every utterance now
   closes with an accept/verify/abstain decision at the caller's
