@@ -54,7 +54,17 @@ def tool_schemas():
          "enabled, audio/images refused, size-capped.",
          "inputSchema": {"type": "object", "required": ["document_path"],
           "properties": {"document_path": {"type": "string"},
-                         "max_bytes": {"type": "integer"}}}},
+                         "max_bytes": {"type": "integer"},
+                         "journal_path": {"type": "string"},
+                         "session": {"type": "string"}}}},
+        {"name": "senses_vad", "description":
+         "Voice-activity windows in a WAV file: Silero VAD (ONNX) when "
+         "installed, otherwise an honest stdlib energy VAD fallback "
+         "(event source says which ran). No transcript.",
+         "inputSchema": {"type": "object", "required": ["audio_path"],
+          "properties": {"audio_path": {"type": "string"},
+                         "journal_path": {"type": "string"},
+                         "session": {"type": "string"}}}},
         {"name": "senses_fuse", "description":
          "Fuse raw sense events (vision/ocr/speech/voice_activity) "
          "into a grounded timeline. No models needed.",
@@ -86,16 +96,40 @@ def dispatch(name, args=None, senses=None):
     try:
         if name == "senses_doctor":
             return _doctor()
-        if name == "senses_read_document":
-            from .adapters.documents import DocumentRefused, MarkItDownReader
+        if name == "senses_vad":
+            from .pipeline import Senses
+            journal = None
+            if args.get("journal_path"):
+                from .journal import EventJournal
+                journal = EventJournal(args["journal_path"])
             try:
-                return MarkItDownReader().read(
-                    args["document_path"],
-                    int(args.get("max_bytes", 25 * 1024 * 1024)))
+                return (senses or Senses(journal=journal)).vad_segments(
+                    args["audio_path"], session=args.get("session"))
+            finally:
+                if journal is not None:
+                    journal.close()
+        if name == "senses_read_document":
+            from .adapters.documents import DocumentRefused
+            from .pipeline import Senses
+            journal = None
+            if args.get("journal_path"):
+                from .journal import EventJournal
+                journal = EventJournal(args["journal_path"])
+            try:
+                reader = senses or Senses(journal=journal)
+                if journal is not None and senses is not None:
+                    reader.journal = journal
+                return reader.read_document(
+                    args["document_path"], session=args.get("session"),
+                    max_bytes=int(args.get("max_bytes",
+                                           25 * 1024 * 1024)))
             except DocumentRefused as e:
                 return {"error": "document_refused", "hint": str(e)}
             except FileNotFoundError as e:
                 return {"error": "document_not_found", "hint": str(e)}
+            finally:
+                if journal is not None:
+                    journal.close()
         if name == "senses_fuse":
             events = [SenseEvent.from_dict(d) for d in args["events"]]
             return fuse(events, float(args.get("min_confidence", 0.25)))

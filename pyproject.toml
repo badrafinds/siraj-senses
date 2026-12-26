@@ -1,24 +1,50 @@
 [build-system]
-requires=["setuptools>=68"]
-build-backend="setuptools.build_meta"
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name="siraj-senses"
-version="0.5.0"
-description="Local-first multimodal perception layer for AI agents: eyes, ears, mouth, and a fusion brain."
-readme="README.md"
-license={text="MIT"}
-requires-python=">=3.10"
-authors=[{name="Badra Siraj"}]
-dependencies=[]
+name = "siraj-senses"
+version = "0.6.0"
+description = "Local-first multimodal perception for AI agents: eyes, ears, mouth, document reading and a fusion brain — every upstream source-audited, safety-gated, served over MCP."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Badra Siraj" }]
+keywords = ["ai-agents", "multimodal", "mcp", "local-first", "computer-vision",
+            "speech-recognition", "text-to-speech", "ocr", "whisper", "yolo",
+            "document-processing", "markdown", "vad"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "Topic :: Text Processing :: Markup :: Markdown",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/badrafinds/siraj-senses"
+Repository = "https://github.com/badrafinds/siraj-senses"
+Changelog = "https://github.com/badrafinds/siraj-senses/blob/main/CHANGELOG.md"
+Issues = "https://github.com/badrafinds/siraj-senses/issues"
+
 [project.optional-dependencies]
-vision=["ultralytics"]
-ocr=["paddleocr"]
-ears=["openai-whisper","silero-vad"]
-mouth=["piper-tts"]
-documents=["markitdown[pdf,docx,pptx,xlsx]"]
-voice-clone=[]
-all=["ultralytics","paddleocr","openai-whisper","silero-vad","piper-tts","markitdown[pdf,docx,pptx,xlsx]"]
+vision = ["ultralytics"]
+ocr = ["paddleocr"]
+ears = ["openai-whisper", "silero-vad"]
+mouth = ["piper-tts"]
+documents = ["markitdown[pdf,docx,pptx,xlsx]"]
+voice-clone = []
+all = ["ultralytics", "paddleocr", "openai-whisper", "silero-vad",
+       "piper-tts", "markitdown[pdf,docx,pptx,xlsx]"]
+
 [project.scripts]
-siraj-senses="siraj_senses.cli:main"
+siraj-senses = "siraj_senses.cli:main"
+
 [tool.setuptools.packages.find]
-where=["src"]
+where = ["src"]

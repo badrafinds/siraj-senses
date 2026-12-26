@@ -7,3 +7,6 @@ models/
 .env
 *.db
 *.jsonl
+*.egg-info/
+build/
+dist/

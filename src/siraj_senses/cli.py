@@ -6,7 +6,10 @@ def _print(obj): print(json.dumps(obj, indent=2))
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="siraj-senses",
-        description="Eyes, ears, mouth, fusion brain for AI agents.")
+        description="Eyes, ears, mouth, documents, fusion brain for AI agents.")
+    from . import __version__
+    p.add_argument("--version", action="version",
+                   version=f"siraj-senses {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("doctor", help="audited adapters + install state")
     f = sub.add_parser("fuse", help="fuse a JSON list of sense events")
@@ -27,6 +30,11 @@ def main(argv=None):
     jp.add_argument("session"); jp.add_argument("--db", default="siraj-senses-journal.db")
     rd = sub.add_parser("read", help="read a local document as Markdown (MarkItDown, local only)")
     rd.add_argument("file"); rd.add_argument("--max-bytes", type=int, default=25*1024*1024)
+    rd.add_argument("--db", help="journal the document event into this SQLite db")
+    rd.add_argument("--session", help="journal session id (with --db)")
+    rd.add_argument("--json", action="store_true", help="print full JSON (markdown + fusion + journal)")
+    vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
+    vd.add_argument("file"); vd.add_argument("--db"); vd.add_argument("--session")
     vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
     vc.add_argument("dirs", nargs="+")
     sv = sub.add_parser("serve", help="localhost-only HTTP API (POST /fuse)")
@@ -75,11 +83,25 @@ def main(argv=None):
         return 0
     if a.cmd == "read":
         from .tools import dispatch
-        out = dispatch("senses_read_document",
-                       {"document_path": a.file, "max_bytes": a.max_bytes})
-        if "markdown" in out: print(out["markdown"])
+        args = {"document_path": a.file, "max_bytes": a.max_bytes}
+        if a.db: args["journal_path"] = a.db
+        if a.session: args["session"] = a.session
+        out = dispatch("senses_read_document", args)
+        if "markdown" in out and not a.json:
+            print(out["markdown"])
+            if "journal" in out:
+                print(f"[journaled: session={out['journal']['session']} "
+                      f"events={out['journal']['recorded']}]", file=sys.stderr)
         else: _print(out)
         return 0 if "markdown" in out else 1
+    if a.cmd == "vad":
+        from .tools import dispatch
+        args = {"audio_path": a.file}
+        if a.db: args["journal_path"] = a.db
+        if a.session: args["session"] = a.session
+        out = dispatch("senses_vad", args)
+        _print(out)
+        return 0 if "error" not in out else 1
     if a.cmd == "voices":
         from .voices import discover_voices
         voices = discover_voices(a.dirs)

@@ -1,16 +1,21 @@
 # Roadmap
 - [x] Complete YOLO + PaddleOCR audits (2026-12-24); eyes adapters end-to-end
       incl. OCR pixel->normalized boxes so grounding shares YOLO's space
-- [ ] Real image/audio fixtures + adapter integration tests
+- [x] Real fixtures + adapter integration tests (2026-12-26, v0.6.0:
+      committed HTML/DOCX/PDF/WAV fixtures, real conversion in CI;
+      image fixture + YOLO/PaddleOCR integration still open)
 - [ ] Streaming VAD -> Whisper live conversation loop
 - [ ] CosyVoice inference wiring behind consent gate
 - [x] Event journal (SQLite) + replay (2026-12-24, v0.2.0)
 - [x] Agent tool schema (MCP) exposing look/listen/speak/fuse/doctor/replay (2026-12-24, v0.2.0)
-- [ ] Benchmarks: latency per sense on CPU
+- [x] Benchmarks: latency per sense on CPU (2026-12-26, v0.6.0,
+      docs/BENCHMARKS.md; model-backed senses when installed)
 - [x] Piper voice manager: discover voices, parse MODEL_CARD, enforce
       license (2026-12-25, v0.3.0)
 - [x] MCP stdio server wrapping tools.dispatch (JSON-RPC)
       (2026-12-26, v0.4.0)
 - [x] Document-reading sense: MarkItDown local-only adapter, audited
       + gated (2026-12-26, v0.5.0)
-- [ ] Document events into journal/fusion sessions (read -> fuse -> replay)
+- [x] Document events into journal/fusion sessions (read -> fuse ->
+      replay) (2026-12-26, v0.6.0)
+- [ ] PyPI publish (pip install siraj-senses)

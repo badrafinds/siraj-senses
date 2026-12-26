@@ -28,8 +28,25 @@ def fuse(events:list[SenseEvent], min_confidence:float=0.25)->dict:
     vad=[e for e in ev if e.modality==Modality.VOICE_ACTIVITY]
     for s in speech:
         s.meta["vad_confirmed"]=any(v.start is not None and s.start is not None and v.start<=s.start and (v.end or 0)>=(s.end or 0) for v in vad) if vad else None
+    documents=[e for e in ev if e.modality==Modality.TEXT]
+    # Cross-modal: OCR/speech text that literally appears in a read
+    # document is grounded in that document (exact normalized match,
+    # never fuzzy-invented).
+    _norm_text=lambda s:" ".join(str(s).lower().split()).strip(" .")
+    doc_links=[]
+    for e in texts+speech:
+        needle=_norm_text(e.text)
+        if len(needle)<4: continue
+        for d in documents:
+            if needle in _norm_text(d.text):
+                doc_links.append({"event":e.id,"modality":e.modality.value,
+                                  "text":e.text,"document_event":d.id,
+                                  "document":d.meta.get("path") or d.label})
     timeline=sorted(ev,key=lambda e:(e.start if e.start is not None else 0,e.ts))
     return {"events":[e.to_dict() for e in timeline],"grounding_links":links,
+            "document_links":doc_links,
             "summary":{"objects":len(objects),"texts":len(texts),"speech_segments":len(speech),
+                       "documents":len(documents),
                        "transcript":" ".join(s.text for s in speech if s.text),
-                       "read_text":" ".join(t.text for t in texts if t.text)}}
+                       "read_text":" ".join(t.text for t in texts if t.text),
+                       "document_text":"\n\n".join(d.text for d in documents if d.text)}}
