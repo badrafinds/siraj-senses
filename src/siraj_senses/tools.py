@@ -105,6 +105,12 @@ def dispatch(name, args=None, senses=None):
             try:
                 return (senses or Senses(journal=journal)).vad_segments(
                     args["audio_path"], session=args.get("session"))
+            except FileNotFoundError:
+                return {"error": "audio_not_found",
+                        "hint": f"no such audio file: {args['audio_path']}"}
+            except (ValueError, EOFError) as e:
+                # not a WAV / wrong PCM width (adapter raises ValueError)
+                return {"error": "audio_unreadable", "hint": str(e)}
             finally:
                 if journal is not None:
                     journal.close()

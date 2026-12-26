@@ -65,6 +65,15 @@ class EnergyVadTests(unittest.TestCase):
         self.assertEqual(len(out["events"]), 1)
         self.assertEqual(out["events"][0]["modality"], "voice_activity")
 
+    def test_vad_missing_file_is_error_data_not_traceback(self):
+        out = dispatch("senses_vad", {"audio_path": "/no/such/call.wav"})
+        self.assertEqual(out["error"], "audio_not_found")
+
+    def test_vad_non_wav_file_is_error_data_not_traceback(self):
+        out = dispatch("senses_vad",
+                       {"audio_path": str(FIXTURES / "invoice.html")})
+        self.assertEqual(out["error"], "audio_unreadable")
+
 
 class DocumentFusionTests(unittest.TestCase):
     def test_read_journal_fuse_replay(self):

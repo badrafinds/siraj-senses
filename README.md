@@ -132,7 +132,7 @@ synthesis with non-commercial or unknown-license voices, MarkItDown
 document reading proven end-to-end on committed HTML/DOCX/PDF fixtures
 (local files only, cloud/LLM off, size-capped) and wired into
 journal/fusion/replay, stdlib energy-VAD fallback, measured CPU
-benchmarks, runnable examples, 57 tests, CI (incl. a documents job
+benchmarks, runnable examples, 59 tests, CI (incl. a documents job
 where the real conversion tests run, not skip).
 
 If this is useful to your agent, a star helps other builders find it. ⭐

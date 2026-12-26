@@ -39,10 +39,16 @@ class EnergyVad:
         self.min_rms = min_rms
 
     def segments(self, audio_path):
-        with wave.open(str(audio_path), "rb") as w:
-            channels, width, rate, n = (w.getnchannels(), w.getsampwidth(),
-                                        w.getframerate(), w.getnframes())
-            raw = w.readframes(n)
+        try:
+            with wave.open(str(audio_path), "rb") as w:
+                channels, width, rate, n = (w.getnchannels(),
+                                            w.getsampwidth(),
+                                            w.getframerate(), w.getnframes())
+                raw = w.readframes(n)
+        except wave.Error as e:
+            raise ValueError(
+                f"energy VAD needs a WAV file ({e}); "
+                "install silero-vad for other formats") from e
         if width != 2:
             raise ValueError(
                 f"energy VAD needs 16-bit PCM WAV, got sampwidth={width}; "
