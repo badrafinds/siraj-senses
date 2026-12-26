@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Numeric slot agreement** (`fusion.py`): agreement is now a claim
+  routing can accept, not just the absence of a conflict. Independent
+  senses agreeing on a labelled slot (OCR "Total 50" + speech "fifty")
+  emit `numeric_slot_agreement` scored by discounted noisy-OR, with
+  invented guards from consensus-agreement research: agreement needs
+  >=2 modalities AND >=2 sources (correlated witnesses are one
+  witness repeated); shared ambiguity is not agreement -- "1,234"
+  seen and read, both unsure between 1234 and 1.234, verifies and
+  claims no value (`readings` listed, `value: null`); each supporter
+  is discounted by 1/len(candidates), so one-sided ambiguity
+  ("one fifty" vs OCR 150) scores below exact agreement with the
+  alternative named; near agreement (1000 vs 1001) claims a
+  `value_range`, never a picked value, and verifies; a third sense
+  objecting still blocks acceptance via the touching conflict.
+  Example 10. Tests 202 -> 217.
 - **Spoken number words** (`conflicts.py`): ASR writes "fifty", OCR
   writes "15" -- now the same labelled slot. English cardinal
   grammar (units/teens/tens/hundred/scales/point/minus, "a hundred",

@@ -14,8 +14,22 @@ Only the strongest event per modality counts, so the same sense repeated
 never inflates a claim — agreement must come from a different sense.
 This is a transparent heuristic for ranking/routing, not a calibrated
 probability: upstream confidences are not calibrated against each other.
+
+Numeric slot agreement is corroboration's other mirror (conflicts.py
+flags senses reading *different* numbers for one labelled slot; until
+now agreement only meant "no conflict", which routing cannot act on).
+Consensus-agreement research (multi-model OCR consensus entropy) says
+agreement is evidence only from *independent* witnesses -- correlated
+witnesses agreeing is one witness repeated -- so a numeric claim
+needs >=2 modalities AND >=2 sources. Invented guard on top: shared
+ambiguity is not agreement. "1,234" seen and "one fifty"-style
+candidate sets that merely *overlap* on one reading still carry the
+other reading, so each supporter's link weight is discounted by
+1/len(candidates) (and halved again for a merely near, rounded match
+instead of an exact one). Two senses both unsure between 1234 and
+1.234 therefore verify; they never accept a value neither pinned.
 """
-from .conflicts import find_conflicts
+from .conflicts import extract_numeric_slots, find_conflicts
 from .credibility import validate_discounts
 from .routing import route_claims
 from .events import SenseEvent, Modality
@@ -66,6 +80,164 @@ def _claim(kind, text, support, credibility=None):
             "modalities": modalities,
             "events": [e.id for e, _ in support],
             "independent_senses": len(modalities)}
+
+
+def _close(a, b):
+    return (abs(a - b) <= 0.01
+            or abs(a - b) <= 0.001 * max(abs(a), abs(b)))
+
+
+def _fmt_value(v):
+    return int(v) if float(v) == int(v) else v
+
+
+def _numeric_claims(ev, discounts):
+    """Labelled-slot numeric agreement as routable claims.
+
+    Hypothesis-driven: every candidate reading of every observation
+    is tried as the agreed value; supporters are observations (one
+    per event, strongest weight) whose candidate set contains that
+    reading within tolerance and whose unit is compatible. The best
+    hypothesis per slot wins, its supporters are consumed, and the
+    search repeats -- so two different corroborated totals in one
+    session both claim, but no observation corroborates twice.
+    """
+    pool = [e for e in ev if e.text and e.modality in
+            (Modality.OCR, Modality.TEXT, Modality.SPEECH)]
+    by_slot = {}
+    seen = set()
+    for e in pool:
+        for slot in extract_numeric_slots(
+                e.text, (e.meta or {}).get("slot")):
+            key = (e.id, slot["slot"], tuple(slot["candidates"]),
+                   slot["unit"])
+            if key in seen:
+                continue
+            seen.add(key)
+            by_slot.setdefault(slot["slot"], []).append((e, slot))
+    claims = []
+    for slot_name, observations in sorted(by_slot.items()):
+        remaining = list(observations)
+        while remaining:
+            best = None
+            units = sorted({s["unit"] for _, s in remaining
+                            if s["unit"]}) + [None]
+            for _, seed in remaining:
+                for value in seed["candidates"]:
+                    for unit in units:
+                        support = {}
+                        for e, s in remaining:
+                            if unit is None and s["unit"] is not None:
+                                continue
+                            if unit is not None and s["unit"] not in (
+                                    unit, None):
+                                continue
+                            diffs = [abs(c - value)
+                                     for c in s["candidates"]
+                                     if _close(c, value)]
+                            if not diffs:
+                                continue
+                            exact = min(diffs) == 0
+                            # Shared ambiguity is not agreement:
+                            # an observation still carrying another
+                            # reading supports this one only in
+                            # proportion to its specificity.
+                            weight = (1.0 / len(s["candidates"])
+                                      * (1.0 if exact else 0.5))
+                            if (e.id not in support
+                                    or weight > support[e.id][1]):
+                                support[e.id] = (e, weight, s, exact)
+                        supporters = list(support.values())
+                        if not all(x for *_, x in supporters):
+                            # Near agreement pins no exact value, so
+                            # every supporter is discounted -- the
+                            # seed matching its own hypothesis is
+                            # not exactness evidence.
+                            supporters = [(e, w * 0.5, s, x)
+                                          for e, w, s, x in supporters]
+                        modalities = {e.modality.value
+                                      for e, *_ in supporters}
+                        sources = {e.source for e, *_ in supporters}
+                        if len(modalities) < 2 or len(sources) < 2:
+                            continue  # correlated witnesses: no claim
+                        score, _ = corroboration_score(
+                            [(e, w) for e, w, _, _ in supporters],
+                            discounts)
+                        alternatives = sorted({
+                            c for _, _, s, _ in supporters
+                            for c in s["candidates"]
+                            if not _close(c, value)})
+                        rank = (score, len(modalities),
+                                -len(alternatives))
+                        if best is None or rank > best[0]:
+                            best = (rank, value, unit, supporters,
+                                    score, alternatives)
+            if best is None:
+                break
+            _, value, unit, supporters, score, alternatives = best
+            exact = all(x for *_, x in supporters)
+            modalities = sorted({e.modality.value
+                                 for e, *_ in supporters})
+            # A value is only claimed when a supporter pins it: one
+            # unambiguous exact reading. Shared ambiguity (every
+            # supporter still carrying another reading) and near
+            # agreement (1000 vs 1001) claim no single value --
+            # picking the seed's reading would be a silent guess.
+            pinned = any(len(s["candidates"]) == 1 and x
+                         for _, _, s, x in supporters)
+            matched = [min(s["candidates"],
+                           key=lambda c: abs(c - value))
+                       for _, _, s, _ in supporters]
+            readings = sorted({_fmt_value(value)} | {
+                _fmt_value(a) for a in alternatives})
+            unit_text = f" {unit}" if unit else ""
+            if alternatives and not pinned:
+                claim_text = (f"{slot_name} ambiguous between "
+                              + " / ".join(str(r) for r in readings)
+                              + f"{unit_text}, agreed by "
+                              + " + ".join(modalities)
+                              + " -- shared ambiguity, verify")
+                claimed, value_range = None, None
+            elif not exact:
+                lo, hi = min(matched), max(matched)
+                claim_text = (f"{slot_name} near {_fmt_value(lo)}"
+                              f"-{_fmt_value(hi)}{unit_text} agreed by "
+                              + " + ".join(modalities)
+                              + " (near/rounded agreement)")
+                claimed = None
+                value_range = [_fmt_value(lo), _fmt_value(hi)]
+            else:
+                claim_text = (f"{slot_name} = {_fmt_value(value)}"
+                              f"{unit_text} agreed by "
+                              + " + ".join(modalities))
+                if alternatives:
+                    claim_text += (" (ambiguous: also reads "
+                                   + ", ".join(str(_fmt_value(a))
+                                               for a in alternatives)
+                                   + ")")
+                claimed, value_range = _fmt_value(value), None
+            claims.append({
+                "kind": "numeric_slot_agreement",
+                "claim": claim_text, "score": score,
+                "modalities": modalities,
+                "events": [e.id for e, *_ in supporters],
+                "independent_senses": len(modalities),
+                "slot": slot_name, "value": claimed,
+                "value_range": value_range,
+                "readings": readings,
+                "unit": unit,
+                "values": [s["raw"] for _, _, s, _ in supporters],
+                "exact": exact,
+                "ambiguous": bool(alternatives),
+                "alternatives": [_fmt_value(a)
+                                  for a in alternatives]})
+            used = {(e.id, s["raw"]) for e, _, s, _ in supporters}
+            remaining = [(e, s) for e, s in remaining
+                         if (e.id, s["raw"]) not in used
+                         and not (e.id in {x.id for x, *_ in supporters}
+                                  and any(_close(c, value)
+                                          for c in s["candidates"]))]
+    return claims
 
 
 def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
@@ -136,6 +308,7 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
                 "seen_and_heard",
                 f"{t.text!r} was both seen and heard",
                 [(t, 1.0), (match, 1.0)], discounts))
+    claims.extend(_numeric_claims(ev, discounts))
     # Merge duplicate claims (same kind + text): keep the strongest,
     # unioning support so extra independent senses still count once.
     merged = {}

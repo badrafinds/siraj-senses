@@ -85,8 +85,10 @@ def tool_schemas():
         {"name": "senses_fuse", "description":
          "Fuse raw sense events (vision/ocr/speech/voice_activity/text) "
          "into a grounded timeline with corroboration claims: where "
-         "independent senses agree, scored by discounted noisy-OR "
-         "(same sense repeated never inflates), plus conflicts where "
+         "independent senses agree (incl. numeric slot agreement: "
+         "shared ambiguity verifies, claims no value), scored by "
+         "discounted noisy-OR (same sense repeated never inflates), "
+         "plus conflicts where "
          "they disagree and trust routing per claim (accept/verify/"
          "abstain, bar scaled by stakes: low/normal/high/critical). "
          "No models needed.",
