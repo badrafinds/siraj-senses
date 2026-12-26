@@ -1,5 +1,17 @@
 # Changelog
 ## Unreleased
+- **Spoken number words** (`conflicts.py`): ASR writes "fifty", OCR
+  writes "15" -- now the same labelled slot. English cardinal
+  grammar (units/teens/tens/hundred/scales/point/minus, "a hundred",
+  hyphenated, label-after-value "fifty dollars total", money cents
+  tail "forty seven dollars fifty" = 47.50) joins the candidate-set
+  machinery: grouping ambiguity "one fifty" keeps {150, 1.5} exactly
+  like separator ambiguity "1,234", a bare digit string ("five five
+  five") is an identifier and skipped, ordinals refused, identifier
+  slots skipped. New likely cause `teen_tens_confusion_suspect`
+  (fifteen/fifty -- the fragile-final-syllable ASR error) when a
+  spoken value meets its teen/tens twin. Exported
+  `spoken_number_candidates()`, example 09. Tests 189 -> 202.
 - **Arithmetic reconciliation** (`reconcile.py`): the document checks
   itself. An invoice carries a checksum of itself -- qty x unit_price
   per line, lines sum to subtotal (tolerance bounded by line count),

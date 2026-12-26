@@ -39,6 +39,13 @@ Deterministic detectors only; nothing here guesses:
   arithmetic and are skipped. Each conflict names a likely cause
   (decimal shift, sign flip, digit transposition, glyph-confusion
   suspect) -- a hint for verification, never a silent correction.
+  Spoken number words enter the same slots ("the total is fifty"
+  vs OCR "Total 15" -> teen/tens confusion suspect): inverse text
+  normalisation is where ASR numbers actually break -- "one fifty"
+  is 150, 1.50 or 1:50 and context, not acoustics, decides -- so
+  grouping ambiguity keeps candidate readings exactly like
+  separator ambiguity, and digit strings ("five five five") are
+  identifiers, never arithmetic.
 """
 import math
 import re
@@ -172,6 +179,190 @@ def _slot_for(prefix, meta_slot=None):
     return None
 
 
+
+# --- spoken number words -------------------------------------------
+# ASR often writes numbers as words, and inverse text normalisation
+# (words -> value) is ambiguous even when recognition is perfect:
+# "one fifty" = 150 / 1.50 / 1:50, "fifteen" vs "fifty" differ by a
+# fragile final syllable. So spoken phrases join the same candidate-
+# set machinery as digit tokens: unambiguous grammar parses to one
+# value, ambiguous grouping keeps every reading, and a bare digit
+# string is an identifier, skipped like its written form. English
+# cardinal grammar only for now; other languages' number grammar
+# (French vigesimal, German units-before-tens) is refused by
+# absence rather than misparsed.
+
+_ONES = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+         "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
+_TEENS = {"ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+          "fourteen": 14, "fifteen": 15, "sixteen": 16,
+          "seventeen": 17, "eighteen": 18, "nineteen": 19}
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+         "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
+_SCALES = {"thousand": 10 ** 3, "million": 10 ** 6,
+           "billion": 10 ** 9}
+_WORD_RE = re.compile(r"[A-Za-z]+(?:-[A-Za-z]+)*")
+
+
+def _word_tokens(text):
+    """[(word, start, end)] with hyphens split, offsets kept."""
+    out = []
+    for m in _WORD_RE.finditer(text):
+        pos = m.start()
+        for part in m.group(0).lower().split("-"):
+            out.append((part, pos, pos + len(part)))
+            pos += len(part) + 1
+    return out
+
+
+def _parse_spoken(words, i):
+    """Parse a cardinal phrase at words[i:].
+
+    Returns (candidates tuple, next_index) or None. Grammar:
+    [minus] [a] unit/teen/tens [hundred] [and remainder]
+    [thousand|million|billion ...] [point digit...]. Ambiguous
+    grouping "one fifty" keeps {150, 1.5}; a run of bare units
+    ("five five") is a digit string, not a value -> None."""
+    n = len(words)
+    j, sign = i, 1
+    if j < n and words[j] in ("minus", "negative"):
+        sign, j = -1, j + 1
+    if j >= n:
+        return None
+    # ambiguous grouping: unit + tens/teen ("one fifty")
+    if (words[j] in _ONES and _ONES[words[j]] >= 1 and j + 1 < n
+            and (words[j + 1] in _TENS or words[j + 1] in _TEENS)
+            and not (j + 2 < n and words[j + 2] in
+                     ("hundred", "point") or
+                     (j + 2 < n and words[j + 2] in _SCALES))):
+        u = _ONES[words[j]]
+        tail = _TENS.get(words[j + 1], _TEENS.get(words[j + 1]))
+        return (tuple(sorted({sign * float(u * 100 + tail),
+                               sign * (u + tail / 100)})),
+                j + 2)
+    total, current, last_scale = 0, 0, None
+    seen = started = False
+    while j < n:
+        w = words[j]
+        if w in ("a", "an") and not started and j + 1 < n and \
+                words[j + 1] in ("hundred",) + tuple(_SCALES):
+            current, started, seen = 1, True, True
+            j += 1
+        elif w in _ONES or w in _TEENS:
+            if w in _ONES and j > i and words[j - 1] in _ONES:
+                return None  # "five five": digit string, identifier
+            tail = current % 100
+            if tail and not (w in _ONES
+                             and tail in _TENS.values()):
+                break  # "fifty five" ok; "fifteen five" is not
+            current += _ONES.get(w, _TEENS.get(w))
+            started = seen = True
+            j += 1
+        elif w in _TENS:
+            if current % 100:
+                break
+            current += _TENS[w]
+            started = seen = True
+            j += 1
+        elif w == "hundred":
+            if not current or current >= 100:
+                break
+            current *= 100
+            j += 1
+        elif w in _SCALES:
+            if last_scale is not None and _SCALES[w] >= last_scale:
+                break
+            total += max(current, 1) * _SCALES[w]
+            current, last_scale = 0, _SCALES[w]
+            started = seen = True
+            j += 1
+        elif w == "and" and seen and j + 1 < n and \
+                words[j + 1] in {**_ONES, **_TEENS, **_TENS}:
+            j += 1
+        else:
+            break
+    if not seen:
+        return None
+    value = total + current
+    if j < n and words[j] == "point":
+        digits, k = [], j + 1
+        while k < n and (words[k] in _ONES or words[k] == "oh"):
+            digits.append(str(_ONES.get(words[k], 0)))
+            k += 1
+        if not digits:
+            return (float(sign * value),), j
+        value = float(f"{value}.{''.join(digits)}")
+        j = k
+    return (sign * float(value),), j
+
+
+def spoken_number_candidates(phrase):
+    """Candidate values for a spoken cardinal phrase, or ()."""
+    words = [w for w, _, _ in _word_tokens(str(phrase))]
+    parsed = _parse_spoken(words, 0)
+    if not parsed or parsed[1] != len(words):
+        return ()
+    return tuple(sorted(set(parsed[0])))
+
+
+def _spoken_slots(text, meta_slot=None):
+    tokens = _word_tokens(text)
+    words = [w for w, _, _ in tokens]
+    out, i = [], 0
+    starts = {**_ONES, **_TEENS, **_TENS}
+    while i < len(words):
+        if words[i] not in starts and words[i] not in (
+                "minus", "negative", "a", "an"):
+            i += 1
+            continue
+        if words[i] in _ONES and i + 1 < len(words) \
+                and words[i + 1] in _ONES:
+            while i < len(words) and words[i] in _ONES:
+                i += 1  # digit string: identifier, skip whole run
+            continue
+        parsed = _parse_spoken(words, i)
+        if not parsed:
+            i += 1
+            continue
+        candidates, j = parsed
+        end = tokens[j - 1][2]
+        unit = None
+        # money tail: "forty seven dollars fifty [cents]"
+        if (j < len(words) and words[j] in ("dollar", "dollars")
+                and len(candidates) == 1
+                and candidates[0] == int(candidates[0])):
+            unit = "usd"
+            k = j + 2 if j + 1 < len(words) \
+                and words[j + 1] == "and" else j + 1
+            tail = _parse_spoken(words, k) if k < len(words) else None
+            if tail and len(tail[0]) == 1 and 0 < tail[0][0] < 100:
+                after = tail[1]
+                cents_word = after < len(words) and \
+                    words[after] in ("cent", "cents")
+                at_end = after >= len(words) or \
+                    text[tokens[after - 1][2]:].strip()[:1] in ".,;)"
+                if cents_word or at_end:
+                    candidates = (candidates[0] + tail[0][0] / 100,)
+                    j = after + (1 if cents_word else 0)
+                    end = tokens[j - 1][2]
+        if unit is None and j < len(words):
+            unit = _UNITS.get(words[j])
+        slot = _slot_for(text[:tokens[i][1]], meta_slot)
+        if (not slot or slot in _IDENTIFIER_SLOTS) and not meta_slot:
+            # speech puts the label last: "fifty dollars total"
+            for w in words[j:j + 3]:
+                if w in _SLOT_KEYWORDS:
+                    slot = _SLOT_SYNONYMS.get(w, w)
+                    break
+        if slot and slot not in _IDENTIFIER_SLOTS:
+            out.append({"slot": slot,
+                        "raw": text[tokens[i][1]:end],
+                        "candidates": list(candidates),
+                        "unit": unit, "spoken": True})
+        i = max(j, i + 1)
+    return out
+
+
 def extract_numeric_slots(text, meta_slot=None):
     """Labelled numbers in a text: [{slot, raw, candidates, unit}].
 
@@ -205,6 +396,7 @@ def extract_numeric_slots(text, meta_slot=None):
             unit = _UNITS.get(head.strip()[-1:].lower())
         out.append({"slot": slot, "raw": raw,
                     "candidates": list(candidates), "unit": unit})
+    out.extend(_spoken_slots(text, meta_slot))
     return out
 
 
@@ -216,6 +408,10 @@ def _numbers_agree(a, b):
 
 def _likely_cause(a, b):
     va, vb = a["candidates"], b["candidates"]
+    if any(c.isalpha() for c in a["raw"] + b["raw"]) and any(
+            {x, y} == {float(t), float((t - 10) * 10)}
+            for x in va for y in vb for t in range(13, 20)):
+        return "teen_tens_confusion_suspect"  # fifteen vs fifty
     if any(x == -y and x != 0 for x in va for y in vb):
         return "sign_flip_suspect"
     for x in va:

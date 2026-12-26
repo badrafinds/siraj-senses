@@ -69,6 +69,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/06_numeric_conflicts.py](examples/06_numeric_conflicts.py) — numeric slot conflicts: senses reading different numbers, separators never guessed
 - [examples/07_credibility.py](examples/07_credibility.py) — journal-driven credibility: a repeat-offender sense gets discounted, history never boosts
 - [examples/08_reconcile.py](examples/08_reconcile.py) — arithmetic reconciliation: the invoice checks itself, residual names the likely fault
+- [examples/09_spoken_numbers.py](examples/09_spoken_numbers.py) — spoken numbers: ears write "fifty", eyes write "15", fusion names the teen/tens confusion
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -127,7 +128,11 @@ Piper GPL obligations before commercial redistribution).
   guesses a separator ("1,234" keeps both readings {1234, 1.234}),
   so US/EU formats agree rather than false-conflict; identifiers
   and dates are skipped, causes are named (sign flip, transposition,
-  glyph confusion), nothing is silently corrected. And **trust routing**
+  glyph confusion), nothing is silently corrected. Spoken number
+  words join the same slots ("the total is fifty" vs OCR "Total 15"
+  flags a teen/tens confusion suspect; "one fifty" keeps {150, 1.5}
+  rather than guessing the grouping; "five five five" is an
+  identifier, not arithmetic). And **trust routing**
   turns both into a decision per claim — `accept` / `verify` /
   `abstain` (selective prediction): acceptance needs independent
   corroboration clearing a cost-derived bar scaled by stakes
@@ -202,7 +207,7 @@ journal/fusion/replay, stdlib energy-VAD fallback, measured CPU
 benchmarks, runnable examples, CI (incl. a documents job
 where the real conversion tests run, not skip). Unreleased on main:
 trust routing, live trust guard, semantic turn-taking, numeric
-slot conflicts, journal-driven credibility and arithmetic
-reconciliation — 189 tests.
+slot conflicts (incl. spoken number words), journal-driven
+credibility and arithmetic reconciliation — 202 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐
