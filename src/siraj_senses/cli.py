@@ -52,6 +52,9 @@ def main(argv=None):
     tn = sub.add_parser("turn", help="semantic turn-taking: commit or wait, from partial transcript + silence")
     tn.add_argument("text"); tn.add_argument("--silence-ms", type=int, default=0)
     tn.add_argument("--eagerness", default="normal", help="low/normal/high")
+    rb = sub.add_parser("readback", help="plan digit-by-digit read-back for a numeric claim JSON file, or judge a reply with --reply")
+    rb.add_argument("file"); rb.add_argument("--stakes", default="normal")
+    rb.add_argument("--reply", help="human reply to judge against the plan in the file")
     rc = sub.add_parser("reconcile", help="invoice arithmetic self-check from a JSON file (lines/subtotal/tax/total...)")
     rc.add_argument("file")
     vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
@@ -186,6 +189,17 @@ def main(argv=None):
         except ValueError as e:
             _print({"error": "bad_eagerness", "hint": str(e)}); return 1
         return 0
+    if a.cmd == "readback":
+        from .readback import parse_readback_reply, plan_readback
+        try:
+            with open(a.file) as fh:
+                data = json.load(fh)
+            out = (parse_readback_reply(data, a.reply) if a.reply
+                   else plan_readback(data, a.stakes))
+        except (ValueError, TypeError, KeyError, OSError) as e:
+            _print({"error": "bad_readback", "hint": str(e)}); return 1
+        _print(out)
+        return 1 if out.get("verdict") == "inconclusive" else 0
     if a.cmd == "reconcile":
         from .reconcile import reconcile_invoice
         try:

@@ -157,6 +157,20 @@ def tool_schemas():
                          "payments": {"type": "string"},
                          "amount_due": {"type": "string"},
                          "tax_rate_percent": {"type": "number"}}}},
+        {"name": "senses_readback", "description":
+         "Read-back confirmation for a numeric claim/conflict from "
+         "senses_fuse: encoding-switch protocol -- candidate "
+         "readings spoken digit-by-digit (five zero, never fifty), "
+         "human must produce the digits; yes/roger/a bare cardinal "
+         "confirm nothing, a correction is the full digit sequence "
+         "and refutes the replaced reading for credibility. Pass "
+         "claim (+stakes) to plan, or plan+reply to judge. Exact "
+         "pinned agreement at low/normal stakes is implicit.",
+         "inputSchema": {"type": "object",
+          "properties": {"claim": {"type": "object"},
+                         "stakes": {"type": "string"},
+                         "plan": {"type": "object"},
+                         "reply": {"type": "string"}}}},
         {"name": "senses_replay", "description":
          "Replay a journaled session through the fusion brain.",
          "inputSchema": {"type": "object", "required": ["session"],
@@ -209,6 +223,16 @@ def dispatch(name, args=None, senses=None):
                 return reconcile_invoice(**args)
             except (ValueError, TypeError) as e:
                 return {"error": "bad_invoice", "hint": str(e)}
+        if name == "senses_readback":
+            from .readback import parse_readback_reply, plan_readback
+            try:
+                if "reply" in args:
+                    return parse_readback_reply(args["plan"],
+                                                args["reply"])
+                return plan_readback(args["claim"],
+                                     args.get("stakes", "normal"))
+            except (ValueError, TypeError, KeyError) as e:
+                return {"error": "bad_readback", "hint": str(e)}
         if name == "senses_doctor":
             return _doctor()
         if name == "senses_vad":

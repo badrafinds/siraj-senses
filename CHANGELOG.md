@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Read-back confirmation** (`readback.py`): fusion could say
+  *verify* but not how. Encoding-switch protocol from voice-UI +
+  aviation readback research: candidate readings are spoken
+  digit-by-digit ("five zero", never "fifty" -- fifteen/fifty
+  differ by one fragile syllable) and the human must *produce*
+  the digits; there is no "is that right?" to yes-bias through,
+  and "yes"/"roger"/a bare cardinal confirm nothing because the
+  confirmation channel must differ from the error channel. A
+  correction is the full digit sequence (restart-whole, never a
+  one-digit patch) and maps to a refuted journal outcome, a
+  confirmed reading to verified, so credibility learns from
+  read-backs. Exact pinned agreement at low/normal stakes stays
+  implicit; ambiguity/near agreement/teen-tens suspect/high
+  stakes force explicit. Tool `senses_readback` (15 tools), CLI
+  `readback`, example 11. Tests 217 -> 230.
 - **Numeric slot agreement** (`fusion.py`): agreement is now a claim
   routing can accept, not just the absence of a conflict. Independent
   senses agreeing on a labelled slot (OCR "Total 50" + speech "fifty")
