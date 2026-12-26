@@ -49,8 +49,8 @@ class Detectors(unittest.TestCase):
 
     def test_seen_vs_heard_mismatch(self):
         out = find_conflicts([
-            ev(Modality.OCR, "t", 0.9, text="total due 50 dollars"),
-            ev(Modality.SPEECH, "s", 0.85, text="total due 15 dollars")])
+            ev(Modality.OCR, "t", 0.9, text="the door is open now"),
+            ev(Modality.SPEECH, "s", 0.85, text="the door is closed now")])
         self.assertEqual(len(out), 1)
         self.assertEqual(out[0]["kind"], "seen_vs_heard_mismatch")
         self.assertEqual(out[0]["modalities"], ["ocr", "speech"])

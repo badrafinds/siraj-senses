@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Numeric slot conflicts** (`find_conflicts()` /
+  `extract_numeric_slots()` / `number_candidates()` in
+  `conflicts.py`): two senses reading different numbers for the
+  same labelled slot (OCR "Total 4,900 DZD" vs document "Total 490
+  DZD") now flag `numeric_slot_mismatch` with a named likely cause
+  -- decimal shift, sign flip (dropped accounting parentheses),
+  digit transposition, glyph-confusion suspect (8/6, 1/7...) --
+  severity capped by the weaker side, contradiction scaled by
+  magnitude ratio. Parsing never guesses a separator: "1,234"
+  keeps both candidate readings {1234, 1.234} and senses conflict
+  only when candidate sets are disjoint, so 1,234.56 vs 1.234,56
+  agree instead of false-conflicting. Identifiers (leading-zero /
+  long digit strings, invoice/phone slots), dates, versions and
+  different units (50 kg vs 50 g) are skipped, never corrected
+  silently. A numeric pair replaces the vaguer seen-vs-heard flag
+  for the same events. Example 06. Tests 133 -> 151.
 - **Semantic turn-taking** (`turntaking.py`): fixed silence
   thresholds either cut off thinking pauses or make every turn
   sluggish, so `assess_turn()` reads the partial transcript --

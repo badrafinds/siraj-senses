@@ -66,6 +66,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/03_mcp_client.py](examples/03_mcp_client.py) — MCP handshake + `senses_vad` over stdio, zero dependencies
 - [examples/04_streaming_ears.py](examples/04_streaming_ears.py) — streaming VAD: utterances close live, chunk-size independent, zero dependencies
 - [examples/05_turn_taking.py](examples/05_turn_taking.py) — semantic turn-taking: commit fast when finished, wait through thinking pauses
+- [examples/06_numeric_conflicts.py](examples/06_numeric_conflicts.py) — numeric slot conflicts: senses reading different numbers, separators never guessed
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -117,7 +118,14 @@ Piper GPL obligations before commercial redistribution).
   by discounted noisy-OR over modalities — the same sense repeated
   never inflates a claim, so an agent can route on *agreement*, not
   just raw confidence. Where senses *disagree*, conflict claims flag
-  it (severity capped by the weaker side). And **trust routing**
+  it (severity capped by the weaker side) — including **numeric
+  slot conflicts**: OCR reads "Total 4,900", the document says
+  "Total 490", fusion flags a decimal-shift suspect instead of
+  letting a misread digit flow into action. Number parsing never
+  guesses a separator ("1,234" keeps both readings {1234, 1.234}),
+  so US/EU formats agree rather than false-conflict; identifiers
+  and dates are skipped, causes are named (sign flip, transposition,
+  glyph confusion), nothing is silently corrected. And **trust routing**
   turns both into a decision per claim — `accept` / `verify` /
   `abstain` (selective prediction): acceptance needs independent
   corroboration clearing a cost-derived bar scaled by stakes
