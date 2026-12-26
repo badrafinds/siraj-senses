@@ -1,5 +1,5 @@
 """Siraj Senses: eyes, ears, mouth, fusion brain for AI agents."""
-__version__="0.3.0"
+__version__="0.4.0"
 from .events import SenseEvent, Modality
 from .fusion import fuse
 from .journal import EventJournal

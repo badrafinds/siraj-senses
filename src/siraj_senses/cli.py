@@ -13,6 +13,7 @@ def main(argv=None):
     f.add_argument("file")
     sub.add_parser("demo", help="fusion brain on built-in sample events")
     sub.add_parser("tools", help="print MCP-shaped agent tool schemas (JSON)")
+    sub.add_parser("mcp", help="MCP stdio server (JSON-RPC 2.0 on stdin/stdout)")
     t = sub.add_parser("tool", help="run one agent tool: tool NAME '{json args}'")
     t.add_argument("name"); t.add_argument("args", nargs="?", default="{}")
     j = sub.add_parser("journal", help="event journal: record / sessions / replay")
@@ -49,6 +50,9 @@ def main(argv=None):
     if a.cmd == "tools":
         from .tools import tool_schemas
         _print({"tools": tool_schemas()}); return 0
+    if a.cmd == "mcp":
+        from .mcp_server import serve_stdio
+        return serve_stdio()
     if a.cmd == "tool":
         from .tools import dispatch
         _print(dispatch(a.name, json.loads(a.args))); return 0

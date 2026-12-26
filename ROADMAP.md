@@ -9,4 +9,5 @@
 - [ ] Benchmarks: latency per sense on CPU
 - [x] Piper voice manager: discover voices, parse MODEL_CARD, enforce
       license (2026-12-25, v0.3.0)
-- [ ] MCP stdio server wrapping tools.dispatch (JSON-RPC)
+- [x] MCP stdio server wrapping tools.dispatch (JSON-RPC)
+      (2026-12-26, v0.4.0)

@@ -1,4 +1,16 @@
 # Changelog
+## 2026-12-26 — v0.4.0 (daily evolution #3)
+- **MCP stdio server** (`mcp_server.py`, CLI `mcp`): JSON-RPC 2.0 over
+  stdin/stdout wrapping `tools.dispatch` — `initialize` (protocol
+  negotiation + serverInfo), `tools/list`, `tools/call` (text +
+  structuredContent, tool errors as `isError` results carrying the
+  dispatcher's honest hint), `ping`. Notifications get no reply;
+  parse/invalid/method/params errors are JSON-RPC errors; garbage
+  input is answered, never crashes the loop. Any MCP client can now
+  use the senses without in-process imports.
+- Tests 28 -> 42 (in-process handle() paths + stdio loop surviving
+  garbage + subprocess smoke test through the real CLI).
+  No new dependencies.
 ## 2026-12-25 — v0.3.0 (daily evolution #2)
 - **Piper voice manager** (`voices.py`): discovers local voices
   (`.onnx` + `.onnx.json` config + `MODEL_CARD`, real Piper layout),
