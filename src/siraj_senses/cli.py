@@ -55,6 +55,10 @@ def main(argv=None):
     rb = sub.add_parser("readback", help="plan digit-by-digit read-back for a numeric claim JSON file, or judge a reply with --reply")
     rb.add_argument("file"); rb.add_argument("--stakes", default="normal")
     rb.add_argument("--reply", help="human reply to judge against the plan in the file")
+    rb.add_argument("--sources-json", help='reading->source map JSON, e.g. {"15":"ocr","50":"asr"}; needs --db')
+    rb.add_argument("--db", help="journal db: record read-back outcomes per source (with --reply + --sources-json)")
+    ci = sub.add_parser("check-id", help="validate an identifier check digit (luhn/gs1/isbn10/isbn13/iban); extra values = checksum tie-break")
+    ci.add_argument("scheme"); ci.add_argument("values", nargs="+")
     rc = sub.add_parser("reconcile", help="invoice arithmetic self-check from a JSON file (lines/subtotal/tax/total...)")
     rc.add_argument("file")
     vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
@@ -189,13 +193,37 @@ def main(argv=None):
         except ValueError as e:
             _print({"error": "bad_eagerness", "hint": str(e)}); return 1
         return 0
+    if a.cmd == "check-id":
+        from .checkdigit import checksum_tiebreak, identifier_check
+        try:
+            out = (identifier_check(a.values[0], a.scheme)
+                   if len(a.values) == 1
+                   else checksum_tiebreak(a.values, a.scheme))
+        except ValueError as e:
+            _print({"error": "bad_identifier", "hint": str(e)}); return 1
+        _print(out)
+        return 0 if out.get("valid", out.get("decisive")) else 1
     if a.cmd == "readback":
-        from .readback import parse_readback_reply, plan_readback
+        from .readback import (apply_readback, parse_readback_reply,
+                               plan_readback)
         try:
             with open(a.file) as fh:
                 data = json.load(fh)
-            out = (parse_readback_reply(data, a.reply) if a.reply
-                   else plan_readback(data, a.stakes))
+            if a.reply and a.sources_json:
+                if not a.db:
+                    raise ValueError("--sources-json needs --db so "
+                                     "outcomes are recorded")
+                from .journal import EventJournal
+                journal = EventJournal(a.db)
+                try:
+                    out = apply_readback(
+                        journal, data, a.reply,
+                        json.loads(a.sources_json))
+                finally:
+                    journal.close()
+            else:
+                out = (parse_readback_reply(data, a.reply) if a.reply
+                       else plan_readback(data, a.stakes))
         except (ValueError, TypeError, KeyError, OSError) as e:
             _print({"error": "bad_readback", "hint": str(e)}); return 1
         _print(out)

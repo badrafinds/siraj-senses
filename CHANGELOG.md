@@ -1,5 +1,27 @@
 # Changelog
 ## Unreleased
+- **Check digits + read-back outcomes auto-journaled**
+  (`checkdigit.py`, `readback.apply_readback`): identifiers carry
+  a checksum of themselves, a third encoding channel beside the
+  senses and the human. `identifier_check` validates Luhn / GS1 /
+  ISBN-10 / ISBN-13 / IBAN MOD 97-10 with each scheme's blind
+  spots and false-pass rate named (Luhn 09<->90 slips, ~1/10;
+  IBAN ~1/97, country length unchecked and listed); malformed
+  shape raises instead of posing as a checksum failure, and no
+  check digit is ever computed for a fragment. Invented
+  combination: `checksum_tiebreak` eliminates readings that fail
+  their own checksum (they cannot be the issued identifier) but
+  confirms nothing -- a survivor is well-formed only, capped
+  evidence like reconcile's printed redundancy, read-back still
+  decides. And `apply_readback(journal, plan, reply, sources)`
+  closes the loop run #11 left open: confirmed credits the
+  winning source and refutes losing-only sources (a source on
+  both sides kept candidate-set ambiguity open -- candidates are
+  not assertions, never debited for its own alternative),
+  corrected refutes everyone and verifies nobody, inconclusive
+  records nothing. Tool `senses_identifier_check` (16 tools),
+  `senses_readback` sources+journal_path, CLI `check-id` and
+  `readback --sources-json --db`, example 12. Tests 230 -> 242.
 - **Read-back confirmation** (`readback.py`): fusion could say
   *verify* but not how. Encoding-switch protocol from voice-UI +
   aviation readback research: candidate readings are spoken

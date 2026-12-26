@@ -202,3 +202,68 @@ def parse_readback_reply(plan, reply):
             "note": "full digit sequence is the corrected value "
                     "(restart-whole, never a patch); the reading "
                     "it replaces is refuted for credibility"}
+
+
+def apply_readback(journal, plan, reply, sources, weight=1.0):
+    """Judge a reply AND journal the outcome per source, so
+    credibility learns without the caller remembering to record
+    it (the gap run #11 left: parse returned the outcome, nobody
+    wrote it down).
+
+    ``sources`` maps each candidate reading (as in
+    plan["readings"]) to the source that produced it, or a list
+    of sources. Attribution rules, invented to avoid punishing
+    ambiguity as if it were error:
+
+    * confirmed: sources of the confirmed reading are verified;
+      sources found ONLY on losing readings are refuted. A source
+      that appears on both sides (one sense, candidate-set
+      ambiguity like "1,234" -> {1234, 1.234}) is credited, never
+      debited for its own alternative -- candidates are not
+      assertions.
+    * corrected (human produced a value no sense offered): every
+      distinct candidate source is refuted; nobody is verified,
+      because no sense produced the true value.
+    * inconclusive (yes/roger/bare cardinal): records NOTHING.
+      A non-answer must not move credibility either way.
+
+    Unknown reading keys in ``sources`` raise -- crediting the
+    wrong source silently is worse than failing loudly. Readings
+    with no source listed simply record nothing for that side.
+    Returns the parse verdict plus ``recorded`` outcomes."""
+    if not isinstance(sources, dict):
+        raise ValueError("sources must map reading -> source(s)")
+    readings = [r["value"] for r in plan["readings"]]
+    unknown = [k for k in sources if k not in readings]
+    if unknown:
+        raise ValueError(f"sources for readings not in plan: "
+                         f"{unknown} (plan readings: {readings})")
+
+    def sources_of(reading):
+        raw = sources.get(reading) or []
+        if isinstance(raw, str):
+            raw = [raw]
+        return [str(s) for s in raw if str(s).strip()]
+
+    verdict = parse_readback_reply(plan, reply)
+    slot = plan.get("slot") or "value"
+    recorded = []
+    if verdict["verdict"] == "inconclusive":
+        return {**verdict, "recorded": recorded}
+    if verdict["verdict"] == "confirmed":
+        winners = sources_of(verdict["value"])
+        losers = [s for r in readings if r != verdict["value"]
+                  for s in sources_of(r) if s not in winners]
+        plan_outcomes = [(s, True) for s in dict.fromkeys(winners)]
+        plan_outcomes += [(s, False)
+                          for s in dict.fromkeys(losers)]
+    else:  # corrected: every candidate reading was wrong
+        everyone = [s for r in readings for s in sources_of(r)]
+        plan_outcomes = [(s, False)
+                         for s in dict.fromkeys(everyone)]
+    for source, verified in plan_outcomes:
+        recorded.append(journal.record_outcome(
+            source, verified, weight=weight,
+            note=f"readback {slot}={verdict['value']} "
+                 f"{verdict['verdict']}"))
+    return {**verdict, "recorded": recorded}

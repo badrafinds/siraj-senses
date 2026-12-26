@@ -170,7 +170,22 @@ def tool_schemas():
           "properties": {"claim": {"type": "object"},
                          "stakes": {"type": "string"},
                          "plan": {"type": "object"},
-                         "reply": {"type": "string"}}}},
+                         "reply": {"type": "string"},
+                         "sources": {"type": "object"},
+                         "journal_path": {"type": "string"}}}},
+        {"name": "senses_identifier_check", "description":
+         "Check-digit validation for an identifier a sense read "
+         "(scheme luhn/gs1/isbn10/isbn13/iban): a failing reading "
+         "cannot be the issued identifier, a passing one is only "
+         "well-formed (false pass ~1/10, IBAN ~1/97), never real "
+         "or corroboration. Pass candidates instead of value for "
+         "a checksum tie-break that eliminates failing readings "
+         "but confirms nothing -- read-back still decides.",
+         "inputSchema": {"type": "object", "required": ["scheme"],
+          "properties": {"value": {"type": "string"},
+                         "candidates": {"type": "array",
+                                        "items": {"type": "string"}},
+                         "scheme": {"type": "string"}}}},
         {"name": "senses_replay", "description":
          "Replay a journaled session through the fusion brain.",
          "inputSchema": {"type": "object", "required": ["session"],
@@ -223,9 +238,32 @@ def dispatch(name, args=None, senses=None):
                 return reconcile_invoice(**args)
             except (ValueError, TypeError) as e:
                 return {"error": "bad_invoice", "hint": str(e)}
-        if name == "senses_readback":
-            from .readback import parse_readback_reply, plan_readback
+        if name == "senses_identifier_check":
+            from .checkdigit import checksum_tiebreak, identifier_check
             try:
+                if "candidates" in args:
+                    return checksum_tiebreak(args["candidates"],
+                                             args["scheme"])
+                return identifier_check(args["value"], args["scheme"])
+            except (ValueError, TypeError, KeyError) as e:
+                return {"error": "bad_identifier", "hint": str(e)}
+        if name == "senses_readback":
+            from .readback import (apply_readback,
+                                   parse_readback_reply, plan_readback)
+            try:
+                if "reply" in args and "sources" in args:
+                    if not args.get("journal_path"):
+                        return {"error": "bad_readback", "hint":
+                                "sources given but no journal_path: "
+                                "outcomes would be recorded nowhere"}
+                    from .journal import EventJournal
+                    journal = EventJournal(args["journal_path"])
+                    try:
+                        return apply_readback(
+                            journal, args["plan"], args["reply"],
+                            args["sources"])
+                    finally:
+                        journal.close()
                 if "reply" in args:
                     return parse_readback_reply(args["plan"],
                                                 args["reply"])
