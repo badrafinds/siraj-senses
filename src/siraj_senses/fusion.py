@@ -15,6 +15,7 @@ never inflates a claim — agreement must come from a different sense.
 This is a transparent heuristic for ranking/routing, not a calibrated
 probability: upstream confidences are not calibrated against each other.
 """
+from .conflicts import find_conflicts
 from .events import SenseEvent, Modality
 
 
@@ -132,17 +133,22 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25) -> dict:
             merged[key] = c
     corroboration = sorted(merged.values(),
                            key=lambda c: c["score"], reverse=True)
+    conflicts = find_conflicts(ev, min_confidence)
     timeline = sorted(ev, key=lambda e: (e.start if e.start is not None else 0, e.ts))
     return {"events": [e.to_dict() for e in timeline],
             "grounding_links": links,
             "document_links": doc_links,
             "corroboration": corroboration,
+            "conflicts": conflicts,
             "summary": {"objects": len(objects), "texts": len(texts),
                         "speech_segments": len(speech),
                         "documents": len(documents),
                         "corroborated_claims": len(corroboration),
                         "strongest_claim": (corroboration[0]["score"]
                                             if corroboration else None),
+                        "conflicts": len(conflicts),
+                        "worst_conflict": (conflicts[0]["severity"]
+                                           if conflicts else None),
                         "transcript": " ".join(s.text for s in speech if s.text),
                         "read_text": " ".join(t.text for t in texts if t.text),
                         "document_text": "\n\n".join(d.text for d in documents if d.text)}}
