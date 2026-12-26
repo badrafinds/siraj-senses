@@ -14,7 +14,8 @@ from .registry import ADAPTERS
 
 _MODULES = {"yolo": "ultralytics", "paddleocr": "paddleocr",
             "whisper": "whisper", "silero-vad": "silero_vad",
-            "piper": "piper", "cosyvoice": "cosyvoice"}
+            "piper": "piper", "cosyvoice": "cosyvoice",
+            "markitdown": "markitdown"}
 
 def tool_schemas():
     return [
@@ -46,6 +47,14 @@ def tool_schemas():
          "inputSchema": {"type": "object", "required": ["dirs"],
           "properties": {"dirs": {"type": "array",
                                   "items": {"type": "string"}}}}},
+        {"name": "senses_read_document", "description":
+         "Read a local document (PDF/Word/PowerPoint/Excel/HTML/CSV/"
+         "EPUB/...) as Markdown for the fusion brain, via MarkItDown. "
+         "Local files only: URLs refused, cloud/LLM conversion never "
+         "enabled, audio/images refused, size-capped.",
+         "inputSchema": {"type": "object", "required": ["document_path"],
+          "properties": {"document_path": {"type": "string"},
+                         "max_bytes": {"type": "integer"}}}},
         {"name": "senses_fuse", "description":
          "Fuse raw sense events (vision/ocr/speech/voice_activity) "
          "into a grounded timeline. No models needed.",
@@ -77,6 +86,16 @@ def dispatch(name, args=None, senses=None):
     try:
         if name == "senses_doctor":
             return _doctor()
+        if name == "senses_read_document":
+            from .adapters.documents import DocumentRefused, MarkItDownReader
+            try:
+                return MarkItDownReader().read(
+                    args["document_path"],
+                    int(args.get("max_bytes", 25 * 1024 * 1024)))
+            except DocumentRefused as e:
+                return {"error": "document_refused", "hint": str(e)}
+            except FileNotFoundError as e:
+                return {"error": "document_not_found", "hint": str(e)}
         if name == "senses_fuse":
             events = [SenseEvent.from_dict(d) for d in args["events"]]
             return fuse(events, float(args.get("min_confidence", 0.25)))

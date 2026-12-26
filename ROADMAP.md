@@ -11,3 +11,6 @@
       license (2026-12-25, v0.3.0)
 - [x] MCP stdio server wrapping tools.dispatch (JSON-RPC)
       (2026-12-26, v0.4.0)
+- [x] Document-reading sense: MarkItDown local-only adapter, audited
+      + gated (2026-12-26, v0.5.0)
+- [ ] Document events into journal/fusion sessions (read -> fuse -> replay)

@@ -21,6 +21,6 @@ class T(unittest.TestCase):
     def test_traversal_blocked(self):
         with self.assertRaises(ValueError): safe_member_path("/tmp/base","../etc/passwd")
     def test_registry_complete(self):
-        self.assertEqual({a.sense for a in ADAPTERS},{"eyes","ears","mouth"})
-        self.assertEqual(len(ADAPTERS),6)
+        self.assertEqual({a.sense for a in ADAPTERS},{"eyes","ears","mouth","read"})
+        self.assertEqual(len(ADAPTERS),7)
 if __name__=="__main__": unittest.main()

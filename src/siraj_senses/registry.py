@@ -10,5 +10,6 @@ ADAPTERS=[
  Adapter("silero-vad","ears","https://github.com/snakers4/silero-vad","MIT","SAFE-WITH-CAUTION 2026-12-23","pip install silero-vad","Use ONNX path, not TorchScript .jit."),
  Adapter("cosyvoice","mouth","https://github.com/QwenAudio/CosyVoice","Apache-2.0","SAFE-WITH-CAUTION 2026-12-23","clone + requirements (normal PyPI only)","No built-in voice-clone consent check: our gate enforces it. Never use --trusted-host mirrors."),
  Adapter("piper","mouth","https://github.com/OHF-Voice/piper1-gpl","GPL-3.0-or-later (engine); per-voice licenses vary","SAFE-WITH-CAUTION 2026-12-23","pip install piper-tts","HTTP server binds 0.0.0.0 unauthenticated upstream: we force localhost. Check each voice MODEL_CARD before commercial use."),
+ Adapter("markitdown","read","https://github.com/microsoft/markitdown","MIT","SAFE-WITH-CAUTION 2026-12-26","pip install 'markitdown[pdf,docx,pptx,xlsx]'","Local files only: URLs refused, Azure/LLM cloud never enabled (extras excluded), audio refused (upstream sends it to Google speech API), plugins + exiftool subprocess disabled, size-capped."),
 ]
 def by_sense(sense): return [a for a in ADAPTERS if a.sense==sense]

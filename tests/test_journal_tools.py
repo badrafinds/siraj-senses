@@ -91,7 +91,7 @@ class Tools(unittest.TestCase):
         tools = tool_schemas()
         self.assertEqual({t["name"] for t in tools},
             {"senses_look","senses_listen","senses_speak","senses_voices","senses_fuse",
-             "senses_doctor","senses_replay"})
+             "senses_doctor","senses_replay","senses_read_document"})
         for t in tools:
             self.assertEqual(t["inputSchema"]["type"], "object")
             self.assertTrue(t["description"])
@@ -99,7 +99,7 @@ class Tools(unittest.TestCase):
         r = dispatch("senses_fuse", {"events": [e.to_dict() for e in _events()]})
         self.assertEqual(r["summary"]["read_text"], "Total 4,900 DZD")
         d = dispatch("senses_doctor")
-        self.assertEqual(len(d["adapters"]), 6)
+        self.assertEqual(len(d["adapters"]), 7)
         self.assertTrue(all("audit" in a and "installed" in a for a in d["adapters"]))
     def test_speak_license_gate(self):
         r = dispatch("senses_speak", {"text": "hi", "voice_path": "v.onnx",

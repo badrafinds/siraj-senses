@@ -30,14 +30,14 @@ class McpHandle(unittest.TestCase):
         tools = handle(req("tools/list"))["result"]["tools"]
         self.assertEqual({t["name"] for t in tools},
             {"senses_look", "senses_listen", "senses_speak", "senses_voices",
-             "senses_fuse", "senses_doctor", "senses_replay"})
+             "senses_fuse", "senses_doctor", "senses_replay", "senses_read_document"})
         for t in tools:
             self.assertEqual(t["inputSchema"]["type"], "object")
     def test_tools_call_doctor(self):
         r = handle(req("tools/call", {"name": "senses_doctor",
                                       "arguments": {}}))["result"]
         self.assertFalse(r["isError"])
-        self.assertEqual(len(r["structuredContent"]["adapters"]), 6)
+        self.assertEqual(len(r["structuredContent"]["adapters"]), 7)
         self.assertEqual(json.loads(r["content"][0]["text"]),
                          r["structuredContent"])
     def test_tools_call_fuse_no_models(self):
@@ -122,7 +122,7 @@ class McpStdio(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         replies = [json.loads(l) for l in p.stdout.splitlines()]
         self.assertEqual([r["id"] for r in replies], [1, 2])
-        self.assertEqual(len(replies[1]["result"]["tools"]), 7)
+        self.assertEqual(len(replies[1]["result"]["tools"]), 8)
 
 if __name__ == "__main__":
     unittest.main()

@@ -25,6 +25,8 @@ def main(argv=None):
     js.add_argument("--db", default="siraj-senses-journal.db")
     jp = jsub.add_parser("replay", help="re-fuse a journaled session")
     jp.add_argument("session"); jp.add_argument("--db", default="siraj-senses-journal.db")
+    rd = sub.add_parser("read", help="read a local document as Markdown (MarkItDown, local only)")
+    rd.add_argument("file"); rd.add_argument("--max-bytes", type=int, default=25*1024*1024)
     vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
     vc.add_argument("dirs", nargs="+")
     sv = sub.add_parser("serve", help="localhost-only HTTP API (POST /fuse)")
@@ -71,6 +73,13 @@ def main(argv=None):
         finally:
             journal.close()
         return 0
+    if a.cmd == "read":
+        from .tools import dispatch
+        out = dispatch("senses_read_document",
+                       {"document_path": a.file, "max_bytes": a.max_bytes})
+        if "markdown" in out: print(out["markdown"])
+        else: _print(out)
+        return 0 if "markdown" in out else 1
     if a.cmd == "voices":
         from .voices import discover_voices
         voices = discover_voices(a.dirs)

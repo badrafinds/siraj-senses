@@ -1,4 +1,17 @@
 # Changelog
+## 2026-12-26 — v0.5.0 (document-reading sense)
+- **MarkItDown integrated** (`adapters/documents.py`, tool
+  `senses_read_document`, CLI `read FILE`): local PDF/Word/PowerPoint/
+  Excel/HTML/CSV/EPUB/... -> Markdown for the fusion brain, returned
+  with a TEXT SenseEvent. Audited first (docs/AUDIT.md):
+  SAFE-WITH-CAUTION, every caution gated — URLs refused (no fetching/
+  SSRF), Azure/LLM cloud never enabled and excluded from the new
+  `[documents]` extra, audio refused (upstream sends it to Google's
+  speech API), plugins + exiftool subprocess disabled, 25 MiB cap,
+  missing package = install hint, never fake Markdown.
+- Registry/doctor now lists seven audited upstreams. Tests 42 -> 50
+  (gates, cloud-off factory proof, install-hint path; real conversion
+  test runs where the [documents] extra is installed).
 ## 2026-12-26 — v0.4.0 (daily evolution #3)
 - **MCP stdio server** (`mcp_server.py`, CLI `mcp`): JSON-RPC 2.0 over
   stdin/stdout wrapping `tools.dispatch` — `initialize` (protocol
