@@ -1,5 +1,17 @@
 # Changelog
-## Unreleased
+## 2026-12-26 — v0.7.0 (streaming ears + corroboration + conflicts)
+- **Streaming ears** (`streaming.py`, tool `senses_stream_listen`,
+  CLI `stream FILE [--transcribe]`, example 04): feed 16-bit PCM in
+  arbitrary chunks, each utterance closes the moment the speaker
+  pauses — adaptive noise floor learned from quiet frames, 0.15 s
+  pre-roll so Whisper hears the first syllable, 0.45 s hangover so a
+  breath does not split a sentence, clicks dropped, monologues cut
+  at 30 s. Results are identical whatever the chunk size (proven at
+  10/37/100/333/1000 ms). `--transcribe` runs Whisper per closed
+  segment with timestamps shifted onto the stream timeline; missing
+  Whisper returns the real segments plus an install hint, never a
+  fabricated transcript. Source honestly labeled
+  `streaming-energy-vad`. Tests 83 -> 96.
 - **Corroboration-weighted fusion** (`fusion.py`): where independent
   senses agree — OCR text on a detected object, speech inside a VAD
   window, seen/heard text literally in a read document, same text seen
@@ -9,6 +21,11 @@
   repeating one sense never inflates a claim). Summary gains
   `corroborated_claims` / `strongest_claim`. A transparent routing
   heuristic, explicitly not a calibrated probability. Tests 59 -> 68.
+- **Conflict claims** (`conflicts.py`, maintenance): corroboration's
+  mirror — independent senses *disagreeing* are flagged with severity
+  capped by the weaker side (conflict requires confidence):
+  speech without voice, voice without speech, seen-vs-heard mismatch,
+  same-slot OCR text. Tests 68 -> 83.
 - **VAD errors are data, not tracebacks**: `senses_vad` / `cli vad` on a
   missing file now returns `audio_not_found`, on a non-WAV file
   `audio_unreadable` with an install hint (exit 1, clean JSON) —

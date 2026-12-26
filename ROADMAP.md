@@ -4,7 +4,11 @@
 - [x] Real fixtures + adapter integration tests (2026-12-26, v0.6.0:
       committed HTML/DOCX/PDF/WAV fixtures, real conversion in CI;
       image fixture + YOLO/PaddleOCR integration still open)
-- [ ] Streaming VAD -> Whisper live conversation loop
+- [x] Streaming VAD -> Whisper live conversation loop (2026-12-26,
+      v0.7.0: chunk-fed StreamingVad + per-utterance Whisper,
+      senses_stream_listen tool + stream CLI; live microphone input
+      still open below)
+- [ ] Live microphone input (audited capture lib) feeding listen_stream
 - [ ] CosyVoice inference wiring behind consent gate
 - [x] Event journal (SQLite) + replay (2026-12-24, v0.2.0)
 - [x] Agent tool schema (MCP) exposing look/listen/speak/fuse/doctor/replay (2026-12-24, v0.2.0)

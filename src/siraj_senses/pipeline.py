@@ -46,6 +46,43 @@ class Senses:
             events = EnergyVad().segments(audio_path)
         return self._fuse(events, session=session)
 
+    def listen_stream_file(self, audio_path, chunk_ms=100,
+                           transcribe=False, language=None, session=None):
+        """Replay a WAV as a live stream: utterances close as the
+        speaker pauses, each optionally Whisper-transcribed on the
+        spot. Missing Whisper = segments + install hint, never a
+        fabricated transcript. Fused (and journaled) like listen()."""
+        from .adapters import InstallHint
+        from .streaming import listen_stream, wav_chunks, whisper_transcriber
+        rate, chunks = wav_chunks(audio_path, chunk_ms)
+        segments, events, hint = [], [], None
+        transcriber = None
+        if transcribe:
+            import importlib.util
+            if importlib.util.find_spec("whisper") is None:
+                hint = ("pip install openai-whisper  # segments below "
+                        "are real; no transcript was fabricated")
+            else:
+                transcriber = whisper_transcriber(language=language)
+        try:
+            for item in listen_stream(chunks, sample_rate=rate,
+                                      transcriber=transcriber):
+                if item["type"] == "segment":
+                    segments.append(item["segment"].summary())
+                    events.append(item["event"])
+                else:
+                    events += item["events"]
+        except InstallHint as e:
+            hint = str(e)
+        out = {"sample_rate": rate, "chunk_ms": chunk_ms,
+               "segments": segments, "transcribed": transcribe and hint is None,
+               "fusion": self._fuse(events, session=session)}
+        if hint:
+            out["hint"] = hint
+        if "journal" in out["fusion"]:
+            out["journal"] = out["fusion"]["journal"]
+        return out
+
     def read_document(self, document_path, session=None, extra_events=(),
                       max_bytes=None):
         """Read a local document, fuse its TEXT event (plus any extra

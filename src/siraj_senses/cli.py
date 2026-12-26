@@ -35,6 +35,11 @@ def main(argv=None):
     rd.add_argument("--json", action="store_true", help="print full JSON (markdown + fusion + journal)")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
     vd.add_argument("file"); vd.add_argument("--db"); vd.add_argument("--session")
+    st = sub.add_parser("stream", help="streaming ears: replay a WAV as live PCM, utterances print as they close")
+    st.add_argument("file"); st.add_argument("--chunk-ms", type=int, default=100)
+    st.add_argument("--transcribe", action="store_true",
+                    help="Whisper-transcribe each utterance as it closes")
+    st.add_argument("--language")
     vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
     vc.add_argument("dirs", nargs="+")
     sv = sub.add_parser("serve", help="localhost-only HTTP API (POST /fuse)")
@@ -102,6 +107,46 @@ def main(argv=None):
         out = dispatch("senses_vad", args)
         _print(out)
         return 0 if "error" not in out else 1
+    if a.cmd == "stream":
+        from .streaming import listen_stream, wav_chunks, whisper_transcriber
+        from .adapters import InstallHint
+        try:
+            rate, chunks = wav_chunks(a.file, a.chunk_ms)
+        except FileNotFoundError:
+            _print({"error": "audio_not_found",
+                    "hint": f"no such audio file: {a.file}"}); return 1
+        except (ValueError, EOFError) as e:
+            _print({"error": "audio_unreadable", "hint": str(e)}); return 1
+        transcriber = None
+        if a.transcribe:
+            import importlib.util
+            if importlib.util.find_spec("whisper") is None:
+                print("[no transcript: pip install openai-whisper — "
+                      "segments below are real, nothing fabricated]",
+                      file=sys.stderr)
+            else:
+                transcriber = whisper_transcriber(language=a.language)
+        events = []
+        try:
+            for item in listen_stream(chunks, sample_rate=rate,
+                                      transcriber=transcriber):
+                seg = item["segment"]
+                if item["type"] == "segment":
+                    events.append(item["event"])
+                    print(f"[{seg.start:6.2f}s -> {seg.end:6.2f}s] utterance "
+                          f"({seg.duration:.2f}s, peak_rms={seg.peak_rms:.3f})",
+                          flush=True)
+                else:
+                    events += item["events"]
+                    for e in item["events"]:
+                        print(f"[{e.start:6.2f}s -> {e.end:6.2f}s] {e.text}",
+                              flush=True)
+        except InstallHint as e:
+            print(f"[no transcript: {e}]", file=sys.stderr)
+        _print({"segments": sum(1 for e in events
+                                 if e.modality == Modality.VOICE_ACTIVITY),
+                "fusion": fuse(events)})
+        return 0
     if a.cmd == "voices":
         from .voices import discover_voices
         voices = discover_voices(a.dirs)

@@ -65,6 +65,19 @@ def tool_schemas():
           "properties": {"audio_path": {"type": "string"},
                          "journal_path": {"type": "string"},
                          "session": {"type": "string"}}}},
+        {"name": "senses_stream_listen", "description":
+         "Streaming ears: replay a 16-bit WAV as a live PCM stream; "
+         "utterances close as the speaker pauses (adaptive noise "
+         "floor, pre-roll, hangover). transcribe=true runs Whisper "
+         "per closed segment; missing Whisper returns the real "
+         "segments plus an install hint, never a fake transcript.",
+         "inputSchema": {"type": "object", "required": ["audio_path"],
+          "properties": {"audio_path": {"type": "string"},
+                         "chunk_ms": {"type": "integer"},
+                         "transcribe": {"type": "boolean"},
+                         "language": {"type": "string"},
+                         "journal_path": {"type": "string"},
+                         "session": {"type": "string"}}}},
         {"name": "senses_fuse", "description":
          "Fuse raw sense events (vision/ocr/speech/voice_activity/text) "
          "into a grounded timeline with corroboration claims: where "
@@ -112,6 +125,27 @@ def dispatch(name, args=None, senses=None):
                         "hint": f"no such audio file: {args['audio_path']}"}
             except (ValueError, EOFError) as e:
                 # not a WAV / wrong PCM width (adapter raises ValueError)
+                return {"error": "audio_unreadable", "hint": str(e)}
+            finally:
+                if journal is not None:
+                    journal.close()
+        if name == "senses_stream_listen":
+            from .pipeline import Senses
+            journal = None
+            if args.get("journal_path"):
+                from .journal import EventJournal
+                journal = EventJournal(args["journal_path"])
+            try:
+                return (senses or Senses(journal=journal)).listen_stream_file(
+                    args["audio_path"],
+                    chunk_ms=int(args.get("chunk_ms", 100)),
+                    transcribe=args.get("transcribe") is True,
+                    language=args.get("language"),
+                    session=args.get("session"))
+            except FileNotFoundError:
+                return {"error": "audio_not_found",
+                        "hint": f"no such audio file: {args['audio_path']}"}
+            except (ValueError, EOFError) as e:
                 return {"error": "audio_unreadable", "hint": str(e)}
             finally:
                 if journal is not None:

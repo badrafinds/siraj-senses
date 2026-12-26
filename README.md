@@ -53,6 +53,7 @@ pip install -e ".[mouth]"       # Piper offline TTS
 PYTHONPATH=src python3 -m siraj_senses.cli read invoice.pdf   # local file -> Markdown
 PYTHONPATH=src python3 -m siraj_senses.cli read invoice.docx --db journal.db --session inv1  # + journal it
 PYTHONPATH=src python3 -m siraj_senses.cli vad call.wav       # voice windows (Silero ONNX, else stdlib energy VAD)
+PYTHONPATH=src python3 -m siraj_senses.cli stream call.wav --transcribe  # live ears: utterances print as they close, Whisper per utterance
 PYTHONPATH=src python3 -m siraj_senses.cli voices ~/piper-voices  # per-voice license verdicts
 PYTHONPATH=src python3 -m siraj_senses.cli journal record examples/demo_events.json --session first
 PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stored senses
@@ -63,6 +64,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/01_fusion.py](examples/01_fusion.py) — grounding, zero dependencies
 - [examples/02_read_and_replay.py](examples/02_read_and_replay.py) — read a DOCX, journal, replay (`[documents]` extra)
 - [examples/03_mcp_client.py](examples/03_mcp_client.py) — MCP handshake + `senses_vad` over stdio, zero dependencies
+- [examples/04_streaming_ears.py](examples/04_streaming_ears.py) — streaming VAD: utterances close live, chunk-size independent, zero dependencies
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -86,6 +88,12 @@ Piper GPL obligations before commercial redistribution).
 
 ## Why this is more than the sum
 
+- **Streaming ears:** feed PCM chunks (mic, socket, file replay) and
+  each utterance surfaces the moment the speaker pauses — adaptive
+  noise floor, pre-roll so Whisper hears the first syllable, hangover
+  so a breath does not split a sentence, monologue cut at a cap.
+  `senses_stream_listen` over MCP, `stream` on the CLI, results
+  identical whatever chunk size the audio arrives in.
 - **Cross-modal grounding + corroboration:** OCR text linked to the
   detected object it sits on; speech confirmed against voice-activity
   windows; text seen/heard matched against read documents. Where
@@ -104,7 +112,7 @@ Piper GPL obligations before commercial redistribution).
 - **Local-first, zero core dependencies:** the fusion core is pure
   stdlib; heavy models are lazy optional adapters.
 - **Agent-native:** MCP tool schema + dispatcher + stdio server
-  (`senses_look/listen/speak/voices/read_document/vad/fuse/doctor/replay`).
+  (`senses_look/listen/stream_listen/speak/voices/read_document/vad/fuse/doctor/replay`).
 - **Evolves daily:** a scheduled task noticeably develops, enhances and
   upgrades this repo every day, with maintenance every 6 hours — see
   [docs/DAILY-EVOLUTION.md](docs/DAILY-EVOLUTION.md),
@@ -129,14 +137,16 @@ flowchart LR
 
 ## Status
 
-v0.6.0 — fusion core, registry, safety gates, CLI, localhost API,
+v0.7.0 — streaming ears (live PCM -> utterances as they close,
+Whisper per utterance, chunk-size independent), corroboration + conflict
+fusion, fusion core, registry, safety gates, CLI, localhost API,
 SQLite event journal + replay, MCP tool schema/dispatch served over a
 real MCP stdio server, Piper voice manager that refuses commercial
 synthesis with non-commercial or unknown-license voices, MarkItDown
 document reading proven end-to-end on committed HTML/DOCX/PDF fixtures
 (local files only, cloud/LLM off, size-capped) and wired into
 journal/fusion/replay, stdlib energy-VAD fallback, measured CPU
-benchmarks, runnable examples, 68 tests, CI (incl. a documents job
+benchmarks, runnable examples, 96 tests, CI (incl. a documents job
 where the real conversion tests run, not skip).
 
 If this is useful to your agent, a star helps other builders find it. ⭐

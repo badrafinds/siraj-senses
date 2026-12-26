@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siraj-senses"
-version = "0.6.0"
+version = "0.7.0"
 description = "Local-first multimodal perception for AI agents: eyes, ears, mouth, document reading and a fusion brain — every upstream source-audited, safety-gated, served over MCP."
 readme = "README.md"
 license = "MIT"
