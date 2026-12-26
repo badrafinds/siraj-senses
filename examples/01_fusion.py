@@ -22,7 +22,9 @@ events = [
 out = fuse(events)
 print("grounding:", out["grounding_links"])
 print("corroboration:", out["corroboration"])
+print("routing:  ", [(r["decision"], r["claim"]) for r in out["routing"]])
 print("summary:  ", out["summary"])
 assert out["grounding_links"][0]["on_object"] == "invoice"
 assert out["summary"]["corroborated_claims"] == 2  # text-on-object + speech-is-voice
+assert out["summary"]["accepted"] == 2  # both clear the trust-routing bar
 print("OK: OCR text grounded on the invoice object")

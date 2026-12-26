@@ -1,4 +1,15 @@
 # Changelog
+## Unreleased
+- **Trust routing** (`routing.py`): selective prediction over fused
+  claims. Every corroboration claim routes to `accept` / `verify` /
+  `abstain`: accept needs >= 2 independent senses clearing a
+  cost-derived bar (`1 - verify_cost/error_cost`, stakes presets
+  low/normal/high/critical) and no severe conflict touching its
+  events; the abstention band verifies instead of guessing.
+  `fuse(..., stakes=...)` + `senses_fuse` stakes arg, summary counts,
+  `evaluate_routing()` coverage vs selective-risk for tuning bars on
+  labeled data. Scores stay a heuristic, not calibrated probability.
+  Tests 96 -> 108.
 ## 2026-12-26 — v0.7.0 (streaming ears + corroboration + conflicts)
 - **Streaming ears** (`streaming.py`, tool `senses_stream_listen`,
   CLI `stream FILE [--transcribe]`, example 04): feed 16-bit PCM in

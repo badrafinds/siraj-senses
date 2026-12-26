@@ -16,6 +16,7 @@ This is a transparent heuristic for ranking/routing, not a calibrated
 probability: upstream confidences are not calibrated against each other.
 """
 from .conflicts import find_conflicts
+from .routing import route_claims
 from .events import SenseEvent, Modality
 
 
@@ -62,7 +63,8 @@ def _claim(kind, text, support):
             "independent_senses": len(modalities)}
 
 
-def fuse(events: list[SenseEvent], min_confidence: float = 0.25) -> dict:
+def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
+         stakes="normal") -> dict:
     ev = [e for e in events if e.confidence >= min_confidence]
     _norm = lambda e: e.bbox and all(0.0 <= v <= 1.0 for v in e.bbox)
     objects = [e for e in ev if e.modality == Modality.VISION and _norm(e)]
@@ -134,12 +136,14 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25) -> dict:
     corroboration = sorted(merged.values(),
                            key=lambda c: c["score"], reverse=True)
     conflicts = find_conflicts(ev, min_confidence)
+    routing = route_claims(corroboration, conflicts, stakes)
     timeline = sorted(ev, key=lambda e: (e.start if e.start is not None else 0, e.ts))
     return {"events": [e.to_dict() for e in timeline],
             "grounding_links": links,
             "document_links": doc_links,
             "corroboration": corroboration,
             "conflicts": conflicts,
+            "routing": routing,
             "summary": {"objects": len(objects), "texts": len(texts),
                         "speech_segments": len(speech),
                         "documents": len(documents),
@@ -149,6 +153,12 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25) -> dict:
                         "conflicts": len(conflicts),
                         "worst_conflict": (conflicts[0]["severity"]
                                            if conflicts else None),
+                        "accepted": sum(r["decision"] == "accept"
+                                        for r in routing),
+                        "verify": sum(r["decision"] == "verify"
+                                      for r in routing),
+                        "abstained": sum(r["decision"] == "abstain"
+                                         for r in routing),
                         "transcript": " ".join(s.text for s in speech if s.text),
                         "read_text": " ".join(t.text for t in texts if t.text),
                         "document_text": "\n\n".join(d.text for d in documents if d.text)}}

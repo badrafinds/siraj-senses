@@ -82,10 +82,14 @@ def tool_schemas():
          "Fuse raw sense events (vision/ocr/speech/voice_activity/text) "
          "into a grounded timeline with corroboration claims: where "
          "independent senses agree, scored by discounted noisy-OR "
-         "(same sense repeated never inflates). No models needed.",
+         "(same sense repeated never inflates), plus conflicts where "
+         "they disagree and trust routing per claim (accept/verify/"
+         "abstain, bar scaled by stakes: low/normal/high/critical). "
+         "No models needed.",
          "inputSchema": {"type": "object", "required": ["events"],
           "properties": {"events": {"type": "array", "items": {"type": "object"}},
-                         "min_confidence": {"type": "number"}}}},
+                         "min_confidence": {"type": "number"},
+                         "stakes": {"type": "string"}}}},
         {"name": "senses_doctor", "description":
          "Audited adapter registry: audit verdict, license, install "
          "state and caution for every upstream sense.",
@@ -174,7 +178,11 @@ def dispatch(name, args=None, senses=None):
                     journal.close()
         if name == "senses_fuse":
             events = [SenseEvent.from_dict(d) for d in args["events"]]
-            return fuse(events, float(args.get("min_confidence", 0.25)))
+            try:
+                return fuse(events, float(args.get("min_confidence", 0.25)),
+                            args.get("stakes", "normal"))
+            except ValueError as e:
+                return {"error": "bad_stakes", "hint": str(e)}
         if name == "senses_look":
             from .pipeline import Senses
             return (senses or Senses()).look(args["image_path"])
