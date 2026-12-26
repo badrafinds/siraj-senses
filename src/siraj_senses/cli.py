@@ -52,6 +52,8 @@ def main(argv=None):
     tn = sub.add_parser("turn", help="semantic turn-taking: commit or wait, from partial transcript + silence")
     tn.add_argument("text"); tn.add_argument("--silence-ms", type=int, default=0)
     tn.add_argument("--eagerness", default="normal", help="low/normal/high")
+    rc = sub.add_parser("reconcile", help="invoice arithmetic self-check from a JSON file (lines/subtotal/tax/total...)")
+    rc.add_argument("file")
     vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
     vc.add_argument("dirs", nargs="+")
     sv = sub.add_parser("serve", help="localhost-only HTTP API (POST /fuse)")
@@ -184,6 +186,15 @@ def main(argv=None):
         except ValueError as e:
             _print({"error": "bad_eagerness", "hint": str(e)}); return 1
         return 0
+    if a.cmd == "reconcile":
+        from .reconcile import reconcile_invoice
+        try:
+            data = json.load(open(a.file))
+            out = reconcile_invoice(**data)
+        except (OSError, ValueError, TypeError) as e:
+            _print({"error": "bad_invoice", "hint": str(e)}); return 1
+        _print(out)
+        return 1 if out["verdict"] == "failed" else 0
     if a.cmd == "voices":
         from .voices import discover_voices
         voices = discover_voices(a.dirs)

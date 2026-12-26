@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Arithmetic reconciliation** (`reconcile.py`): the document checks
+  itself. An invoice carries a checksum of itself -- qty x unit_price
+  per line, lines sum to subtotal (tolerance bounded by line count),
+  subtotal - discount + tax + shipping + other = total, tax vs the
+  stated rate on the discounted base, total - payments = amount due
+  -- in integer cents via Decimal, so float noise never fakes a pass
+  or a failure. Invented combination: residual diagnosis (the gap
+  names the fault -- residual equal to a line amount =
+  dropped/duplicated line suspect, residual == -tax = subtotal taken
+  as total, == discount = discount not applied, tax on the
+  pre-discount base, residual near rate/(1+rate) of the line sum =
+  tax-inclusive lines), every field an equation touches is listed in
+  `fields_to_verify` (the wrong one is unknown), and passing is
+  labelled printed redundancy, never independent corroboration.
+  Separator ambiguity refused (`1,234` raises; `1,234.56` and
+  `1.234,56` both parse), >2 decimals raises instead of rounding,
+  parentheses are negatives, missing fields skip equations and are
+  listed, never filled in. Wired tool `senses_reconcile` (14 tools,
+  bad invoice = error data), CLI `reconcile` (exit 1 on failed),
+  example 08. Tests 174 -> 189.
 - **Journal-driven source credibility** (`credibility.py`): fusion no
   longer judges every session cold. Replaying the journal,
   corroboration claims credit their sources, conflict claims debit

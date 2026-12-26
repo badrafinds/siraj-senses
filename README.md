@@ -68,6 +68,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/05_turn_taking.py](examples/05_turn_taking.py) — semantic turn-taking: commit fast when finished, wait through thinking pauses
 - [examples/06_numeric_conflicts.py](examples/06_numeric_conflicts.py) — numeric slot conflicts: senses reading different numbers, separators never guessed
 - [examples/07_credibility.py](examples/07_credibility.py) — journal-driven credibility: a repeat-offender sense gets discounted, history never boosts
+- [examples/08_reconcile.py](examples/08_reconcile.py) — arithmetic reconciliation: the invoice checks itself, residual names the likely fault
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -144,6 +145,15 @@ Piper GPL obligations before commercial redistribution).
   (`journal.credibility()` -> `fuse(credibility=...)`, tools
   `senses_credibility` / `senses_record_outcome`, CLI
   `journal credibility|outcome`).
+- **The document checks itself** (`reconcile_invoice()`, tool
+  `senses_reconcile`, CLI `reconcile`): an invoice carries its own
+  checksum — lines sum to subtotal, subtotal − discount + tax +
+  shipping = total, tax vs stated rate, total − payments = amount
+  due, in integer cents with separator ambiguity refused. A failing
+  residual names a likely cause (dropped/duplicated line, subtotal
+  taken as total, discount not applied, tax-inclusive lines) and
+  every touched field must verify; passing is printed redundancy,
+  explicitly not independent corroboration.
 - **Safety the upstreams lack:** voice-cloning consent gate (CosyVoice
   has none), localhost-only serving (Piper upstream binds 0.0.0.0
   unauthenticated), per-voice MODEL_CARD license enforcement before
@@ -155,7 +165,7 @@ Piper GPL obligations before commercial redistribution).
 - **Local-first, zero core dependencies:** the fusion core is pure
   stdlib; heavy models are lazy optional adapters.
 - **Agent-native:** MCP tool schema + dispatcher + stdio server
-  (`senses_look/listen/stream_listen/turn_check/speak/voices/read_document/vad/fuse/doctor/credibility/record_outcome/replay`).
+  (`senses_look/listen/stream_listen/turn_check/speak/voices/read_document/vad/fuse/doctor/credibility/record_outcome/reconcile/replay`).
 - **Evolves daily:** a scheduled task noticeably develops, enhances and
   upgrades this repo every day, with maintenance every 6 hours — see
   [docs/DAILY-EVOLUTION.md](docs/DAILY-EVOLUTION.md),
@@ -192,6 +202,7 @@ journal/fusion/replay, stdlib energy-VAD fallback, measured CPU
 benchmarks, runnable examples, CI (incl. a documents job
 where the real conversion tests run, not skip). Unreleased on main:
 trust routing, live trust guard, semantic turn-taking, numeric
-slot conflicts and journal-driven credibility — 174 tests.
+slot conflicts, journal-driven credibility and arithmetic
+reconciliation — 189 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

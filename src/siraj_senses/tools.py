@@ -133,6 +133,28 @@ def tool_schemas():
                          "weight": {"type": "number"},
                          "note": {"type": "string"},
                          "journal_path": {"type": "string"}}}},
+        {"name": "senses_reconcile", "description":
+         "Arithmetic reconciliation: an invoice checks itself. "
+         "lines qty x unit_price, lines sum to subtotal, subtotal "
+         "- discount + tax + shipping = total, tax vs stated rate, "
+         "total - payments = amount due -- integer cents, ambiguity "
+         "refused. A failing residual names a likely cause "
+         "(missing/duplicated line, subtotal taken as total, "
+         "discount not applied, tax-inclusive lines) and every "
+         "touched field must verify; passing is printed redundancy, "
+         "not independent corroboration.",
+         "inputSchema": {"type": "object",
+          "properties": {"lines": {"type": "array",
+                                   "items": {"type": "object"}},
+                         "subtotal": {"type": "string"},
+                         "discount": {"type": "string"},
+                         "tax": {"type": "string"},
+                         "shipping": {"type": "string"},
+                         "other_charges": {"type": "string"},
+                         "total": {"type": "string"},
+                         "payments": {"type": "string"},
+                         "amount_due": {"type": "string"},
+                         "tax_rate_percent": {"type": "number"}}}},
         {"name": "senses_replay", "description":
          "Replay a journaled session through the fusion brain.",
          "inputSchema": {"type": "object", "required": ["session"],
@@ -179,6 +201,12 @@ def dispatch(name, args=None, senses=None):
                                    args.get("eagerness", "normal"))
             except ValueError as e:
                 return {"error": "bad_eagerness", "hint": str(e)}
+        if name == "senses_reconcile":
+            from .reconcile import reconcile_invoice
+            try:
+                return reconcile_invoice(**args)
+            except (ValueError, TypeError) as e:
+                return {"error": "bad_invoice", "hint": str(e)}
         if name == "senses_doctor":
             return _doctor()
         if name == "senses_vad":
