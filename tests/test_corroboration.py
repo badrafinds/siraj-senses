@@ -1,6 +1,7 @@
 """Corroboration: independent senses agreeing beats one sense alone,
 the same sense repeated never inflates a claim."""
-import unittest
+import pathlib, sys, unittest
+sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / "src"))
 
 from siraj_senses import Modality, SenseEvent, fuse
 from siraj_senses.fusion import corroboration_score
