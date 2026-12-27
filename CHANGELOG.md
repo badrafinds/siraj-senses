@@ -1,5 +1,24 @@
 # Changelog
 ## Unreleased
+- **Identifier slots in fusion** (`checkdigit.extract_identifier_slots`,
+  `fusion._identifier_claims`): identifiers were skipped as
+  arithmetic, so a misread ISBN flowed through unchecked. Now
+  label-anchored readings (ISBN/IBAN/EAN/GTIN/UPC/barcode, written
+  grouped/hyphenated or spoken digit-by-digit; shape alone never
+  assigns a scheme -- a bare 13-digit string could be ISBN, EAN or
+  neither) are checksum-checked inside `fuse()`. Independent
+  agreement on a well-formed identifier emits
+  `identifier_slot_agreement` routing can accept (well-formed only,
+  never confirmed real); agreement on an impossible one conflicts
+  with the checksum channel itself, repair suspects named, never
+  auto-applied; disagreement emits an
+  `identifier_checksum_tiebreak` survivor plus a touching conflict,
+  so routing verifies -- elimination is not confirmation; two
+  well-formed rivals conflict because the checksum cannot decide.
+  ISBN-13 also checks the 978/979 Bookland prefix (a passing GS1
+  checksum outside it is a barcode, not an ISBN). Single bad
+  reading conflicts, single good reading stays quiet, same-source
+  agreement earns nothing. Example 14. Tests 257 -> 269.
 - **Verhoeff/Damm schemes + identifier repair suspects**
   (`checkdigit.py`): group-table check digits (Verhoeff D5 --
   Aadhaar/SNOMED CT; Damm quasigroup) join Luhn/GS1/ISBN/IBAN,

@@ -28,7 +28,18 @@ other reading, so each supporter's link weight is discounted by
 1/len(candidates) (and halved again for a merely near, rounded match
 instead of an exact one). Two senses both unsure between 1234 and
 1.234 therefore verify; they never accept a value neither pinned.
+
+Identifier slots complete the mirror: identifiers were skipped as
+arithmetic, so a misread ISBN flowed through unchecked. Now a
+label-anchored reading (ISBN/IBAN/barcode, written or spoken
+digit-by-digit) is checksum-checked in fusion -- agreement on a
+well-formed identifier claims, agreement on an impossible one
+conflicts with the checksum channel itself, disagreement lets the
+checksum eliminate (never confirm: the touching conflict keeps
+routing at verify), and two well-formed rivals conflict because
+the checksum cannot decide between them.
 """
+from .checkdigit import extract_identifier_slots, identifier_repair
 from .conflicts import extract_numeric_slots, find_conflicts
 from .credibility import validate_discounts
 from .routing import route_claims
@@ -244,6 +255,163 @@ def _numeric_claims(ev, discounts):
     return claims
 
 
+def _identifier_claims(ev, discounts):
+    """Labelled identifier readings as claims + checksum conflicts.
+
+    Returns (claims, conflicts). The checksum is a third channel:
+    it can eliminate a reading deterministically, but a pass is
+    well-formed only (false pass named), so a tie-break survivor
+    still carries a touching conflict and routing verifies it --
+    elimination is not confirmation, in fusion as in checkdigit.
+    """
+    pool = [e for e in ev if e.text and e.modality in
+            (Modality.OCR, Modality.TEXT, Modality.SPEECH)]
+    by_slot = {}
+    seen = set()
+    for e in pool:
+        for obs in extract_identifier_slots(
+                e.text, (e.meta or {}).get("slot")):
+            key = (e.id, obs["slot"], obs["value"])
+            if key in seen:
+                continue
+            seen.add(key)
+            by_slot.setdefault(obs["slot"], []).append((e, obs))
+    claims, conflicts = [], []
+
+    def conflict(kind, text, events, severity, extra):
+        out = {"kind": kind, "claim": text,
+               "severity": round(severity, 4),
+               "modalities": sorted({e.modality.value
+                                     for e in events}),
+               "events": [e.id for e in events],
+               "action": "verify_before_acting"}
+        out.update(extra)
+        conflicts.append(out)
+
+    def repair_suspects(obs):
+        if not obs["scheme"] or obs["shape_error"] or obs["valid"]:
+            return []
+        try:
+            return [c["value"] for c in identifier_repair(
+                obs["value"], obs["scheme"])["candidates"]]
+        except ValueError:
+            return []
+
+    for slot, observations in sorted(by_slot.items()):
+        readings = {}
+        for e, obs in observations:
+            readings.setdefault(obs["value"], []).append((e, obs))
+        valid = {v: rows for v, rows in readings.items()
+                 if rows[0][1]["valid"]}
+        invalid = {v: rows for v, rows in readings.items()
+                   if not rows[0][1]["valid"]}
+        all_events = [e for e, _ in observations]
+        if len(readings) == 1 and valid:
+            value, rows = next(iter(valid.items()))
+            modalities = {e.modality.value for e, _ in rows}
+            sources = {e.source for e, _ in rows}
+            if len(modalities) < 2 or len(sources) < 2:
+                continue  # one witness, well-formed: nothing to route
+            obs = rows[0][1]
+            score, mods = corroboration_score(
+                [(e, 1.0) for e, _ in rows], discounts)
+            claims.append({
+                "kind": "identifier_slot_agreement",
+                "claim": (f"{slot} = {value} agreed by "
+                          + " + ".join(mods)
+                          + f" ({obs['scheme']} checksum passes; "
+                          "well-formed only, not proof it is real)"),
+                "score": score, "modalities": mods,
+                "events": [e.id for e, _ in rows],
+                "independent_senses": len(mods),
+                "slot": slot, "value": value,
+                "scheme": obs["scheme"],
+                "values": [o["raw"] for _, o in rows],
+                "checksum_valid": True, "well_formed_only": True,
+                "confirmed": False,
+                "false_pass": obs["false_pass"],
+                "eliminated": []})
+        elif len(valid) == 1 and invalid:
+            value, rows = next(iter(valid.items()))
+            obs = rows[0][1]
+            score, mods = corroboration_score(
+                [(e, 1.0) for e, _ in rows], discounts)
+            eliminated = sorted(invalid)
+            claims.append({
+                "kind": "identifier_checksum_tiebreak",
+                "claim": (f"{slot} = {value} survives: rival "
+                          f"reading(s) {', '.join(eliminated)} fail "
+                          f"their own {obs['scheme']} checksum and "
+                          "are eliminated, never confirmed -- "
+                          "verify by read-back or a second sense"),
+                "score": score, "modalities": mods,
+                "events": [e.id for e, _ in rows],
+                "independent_senses": len(mods),
+                "slot": slot, "value": value,
+                "scheme": obs["scheme"],
+                "values": [o["raw"] for _, o in rows],
+                "checksum_valid": True, "well_formed_only": True,
+                "confirmed": False,
+                "false_pass": obs["false_pass"],
+                "eliminated": eliminated})
+            weaker = min(max(e.confidence for e, _ in rows),
+                         max(e.confidence for rows2 in
+                             invalid.values() for e, _ in rows2))
+            conflict(
+                "identifier_slot_mismatch",
+                f"{slot} readings disagree ({value} vs "
+                f"{', '.join(eliminated)}); checksum eliminates "
+                "the failing side but cannot confirm the survivor",
+                all_events, weaker,
+                {"slot": slot, "readings": sorted(readings),
+                 "eliminated": eliminated, "survivor": value})
+        elif len(valid) >= 2:
+            weaker = min(max(e.confidence for e, _ in rows)
+                         for rows in valid.values())
+            conflict(
+                "identifier_slot_mismatch",
+                f"{slot} readings {', '.join(sorted(valid))} all "
+                "pass their checksum -- well-formed rivals, the "
+                "checksum cannot decide; verify which is meant",
+                all_events, weaker,
+                {"slot": slot, "readings": sorted(readings),
+                 "eliminated": sorted(invalid), "survivor": None})
+        else:
+            # No well-formed reading: every sense agrees on, or
+            # offers, an identifier that cannot be the issued one
+            # (or is not even the right shape / Bookland prefix).
+            rows = observations
+            reasons = []
+            for value in sorted(readings):
+                o = readings[value][0][1]
+                if o["shape_error"]:
+                    reasons.append(f"{value}: {o['shape_error']}")
+                elif o["prefix_ok"] is False:
+                    reasons.append(
+                        f"{value}: outside the 978/979 Bookland "
+                        "range, so not an ISBN-13 whatever its "
+                        "barcode checksum says")
+                else:
+                    reasons.append(
+                        f"{value}: fails its own {o['scheme']} "
+                        "checksum")
+            suspects = sorted({s for _, o in rows
+                               for s in repair_suspects(o)})
+            conflict(
+                "identifier_checksum_failure",
+                f"{slot} cannot be read as issued -- "
+                + "; ".join(reasons)
+                + ("; repair suspects (never auto-applied): "
+                   + ", ".join(suspects) if suspects else ""),
+                all_events,
+                min(e.confidence for e, _ in rows) * 0.9,
+                {"slot": slot, "readings": sorted(readings),
+                 "eliminated": sorted(readings), "survivor": None,
+                 "repair_suspects": suspects})
+    return claims, conflicts
+
+
+
 def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
          stakes="normal", credibility=None) -> dict:
     """Fuse events; ``credibility`` optionally discounts sources by
@@ -323,6 +491,9 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
                 f"{t.text!r} was both seen and heard",
                 [(t, 1.0), (match, 1.0)], discounts))
     claims.extend(_numeric_claims(ev, discounts))
+    identifier_claims, identifier_conflicts = _identifier_claims(
+        ev, discounts)
+    claims.extend(identifier_claims)
     # Merge duplicate claims (same kind + text): keep the strongest,
     # unioning support so extra independent senses still count once.
     merged = {}
@@ -332,7 +503,9 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
             merged[key] = c
     corroboration = sorted(merged.values(),
                            key=lambda c: c["score"], reverse=True)
-    conflicts = find_conflicts(ev, min_confidence)
+    conflicts = sorted(find_conflicts(ev, min_confidence)
+                       + identifier_conflicts,
+                       key=lambda c: c["severity"], reverse=True)
     routing = route_claims(corroboration, conflicts, stakes)
     timeline = sorted(ev, key=lambda e: (e.start if e.start is not None else 0, e.ts))
     return {"events": [e.to_dict() for e in timeline],

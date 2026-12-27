@@ -10,7 +10,7 @@ from .turntaking import assess_turn, completeness
 from .conflicts import find_conflicts, extract_numeric_slots, number_candidates, spoken_number_candidates
 from .reconcile import reconcile_invoice, to_cents
 from .readback import digit_words, plan_readback, parse_readback_reply, apply_readback
-from .checkdigit import identifier_check, checksum_tiebreak, identifier_repair
+from .checkdigit import identifier_check, checksum_tiebreak, identifier_repair, extract_identifier_slots
 from .credibility import credibility_from_sessions, credibility_discount
 from .voices import discover_voices, inspect_voice, check_voice, LicenseError
-__all__=["SenseEvent","Modality","fuse","route_claim","route_claims","evaluate_routing","accept_bar","EventJournal","tool_schemas","dispatch","discover_voices","inspect_voice","check_voice","LicenseError","StreamingVad","SpeechSegment","listen_stream","guard_transcript","repetition_report","assess_turn","completeness","find_conflicts","extract_numeric_slots","number_candidates","spoken_number_candidates","reconcile_invoice","to_cents","digit_words","plan_readback","parse_readback_reply","apply_readback","identifier_check","checksum_tiebreak","identifier_repair","credibility_from_sessions","credibility_discount","__version__"]
+__all__=["SenseEvent","Modality","fuse","route_claim","route_claims","evaluate_routing","accept_bar","EventJournal","tool_schemas","dispatch","discover_voices","inspect_voice","check_voice","LicenseError","StreamingVad","SpeechSegment","listen_stream","guard_transcript","repetition_report","assess_turn","completeness","find_conflicts","extract_numeric_slots","number_candidates","spoken_number_candidates","reconcile_invoice","to_cents","digit_words","plan_readback","parse_readback_reply","apply_readback","identifier_check","checksum_tiebreak","identifier_repair","extract_identifier_slots","credibility_from_sessions","credibility_discount","__version__"]

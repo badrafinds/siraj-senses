@@ -384,3 +384,145 @@ def identifier_repair(value, scheme):
                        "named suspects are the plausible ones "
                        "(transposition / OCR look-alike); "
                        "re-read or read-back decides")}
+
+
+# --- identifier slots: label-anchored extraction for fusion -------
+# Shape alone never assigns a scheme: a bare 13-digit string could
+# be an ISBN-13, an EAN-13, or neither, and a 9-digit string is an
+# ABA routing number to one reader and most of an ISBN-10 to
+# another. So extraction is label-anchored (ISBN / IBAN / EAN /
+# GTIN / UPC / barcode in the text, or an explicit meta slot) --
+# the label is the scheme evidence, the checksum is then a third
+# channel beside the senses. Unlabelled identifiers stay skipped,
+# exactly as numeric slots skip them: ambiguity kept open beats a
+# scheme guessed from length.
+_DIGIT_WORDS = {"zero": "0", "oh": "0", "one": "1", "two": "2",
+                "three": "3", "four": "4", "five": "5", "six": "6",
+                "seven": "7", "eight": "8", "nine": "9", "ex": "X"}
+_LABEL_RE = re.compile(
+    r"\b(isbn(?:-1[03])?|iban|ean|gtin|upc|barcode)\b", re.I)
+_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
+
+
+def _slot_observation(slot, raw, value):
+    """One extracted reading, checksum-checked, shape errors named
+    (a dropped character is a different fault than a misread digit,
+    so malformed is data here, not an exception)."""
+    scheme = None
+    if slot == "isbn":
+        scheme = {10: "isbn10", 13: "isbn13"}.get(len(value))
+    elif slot == "iban":
+        scheme = "iban"
+    elif slot == "barcode":
+        scheme = "gs1"
+    obs = {"slot": slot, "scheme": scheme, "raw": raw,
+           "value": value, "valid": False, "checksum_valid": False,
+           "prefix_ok": None, "shape_error": None,
+           "false_pass": _FALSE_PASS.get(scheme)}
+    if scheme is None:
+        obs["shape_error"] = (f"{slot} reading {value!r} is "
+                              f"{len(value)} characters; no scheme "
+                              "fits that length")
+        return obs
+    try:
+        result = identifier_check(value, scheme)
+    except ValueError as e:
+        obs["shape_error"] = str(e)
+        return obs
+    obs["checksum_valid"] = result["valid"]
+    obs["valid"] = result["valid"]
+    if scheme == "isbn13":
+        # Bookland: an ISBN-13 is an EAN-13 in the 978/979 range.
+        # A passing GS1 checksum outside it is a barcode, not an
+        # ISBN -- the prefix is a second deterministic channel.
+        obs["prefix_ok"] = value[:3] in ("978", "979")
+        obs["valid"] = result["valid"] and obs["prefix_ok"]
+    if scheme == "iban":
+        obs["unchecked"] = ["country_specific_length"]
+    return obs
+
+
+def extract_identifier_slots(text, meta_slot=None):
+    """Labelled identifiers in a text: [{slot, scheme, raw, value,
+    valid, checksum_valid, prefix_ok, shape_error, false_pass}].
+
+    Written forms (\"ISBN 978-0-306-40615-7\", \"IBAN DE89 3704 ...\",
+    \"barcode 4006381333931\") and spoken digit-by-digit forms
+    (\"isbn nine seven eight ...\") both extract, so eyes and ears
+    land in the same slot. A bare identifier extracts only when
+    ``meta_slot`` names its slot. Spoken IBANs do not extract:
+    country letters spoken as words are a different encoding and
+    guessing them would fake a reading."""
+    text = str(text or "")
+    out, seen = [], set()
+
+    def add(slot, raw, value):
+        key = (slot, value)
+        if value and key not in seen:
+            seen.add(key)
+            out.append(_slot_observation(slot, raw, value))
+
+    if meta_slot in ("isbn", "iban", "barcode"):
+        value = _clean(text)
+        if re.fullmatch(r"[A-Z0-9]{8,34}", value):
+            add(meta_slot, text.strip(), value)
+    for match in _LABEL_RE.finditer(text):
+        label = match.group(1).lower()
+        slot = ("isbn" if label.startswith("isbn") else
+                "iban" if label == "iban" else "barcode")
+        rest = text[match.end():match.end() + 200]
+        tokens = _TOKEN_RE.findall(rest)
+        # Spoken digit-by-digit: a run of digit words after the
+        # label. "ex" is the ISBN-10 check character spoken aloud.
+        spoken, spoken_words = [], []
+        for tok in tokens:
+            word = tok.lower()
+            if word in _DIGIT_WORDS:
+                spoken.append(_DIGIT_WORDS[word])
+                spoken_words.append(word)
+            elif spoken:
+                break
+            elif word in ("is", "number", "no"):
+                continue
+            else:
+                break
+        if len(spoken) >= 8 and slot != "iban":
+            add(slot, " ".join(spoken_words),
+                "".join(spoken))
+            continue
+        # Written: collect digit-bearing groups (IBAN groups may be
+        # pure letters after the country+check head, so once an
+        # IBAN head is seen, alphanumeric groups continue it).
+        groups, started = [], False
+        for tok in tokens:
+            clean = tok.replace("-", "").upper()
+            if slot == "iban" and not started:
+                if re.fullmatch(r"[A-Z]{2}\d{2}", clean):
+                    started = True
+                    groups.append(clean)
+                    continue
+                if re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]+", clean):
+                    started = True
+                    groups.append(clean)
+                    break
+                if groups or clean.isalpha():
+                    break
+                continue
+            if any(c.isdigit() for c in clean) or \
+                    (slot == "isbn" and clean.endswith("X")
+                     and clean[:-1].isdigit()):
+                groups.append(clean)
+                started = True
+                cap = {"isbn": 13, "barcode": 14}.get(slot)
+                if cap and len("".join(groups)) >= cap:
+                    break  # complete; a following number is new data
+                if "-" in tok:
+                    break  # one hyphenated group is the whole id
+            elif started:
+                break
+            elif clean.isalpha() and clean not in ("IS", "NUMBER",
+                                                   "NO"):
+                break
+        if groups:
+            add(slot, " ".join(groups), "".join(groups))
+    return out
