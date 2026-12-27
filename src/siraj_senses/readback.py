@@ -320,6 +320,35 @@ def identifier_words(value):
                     else _DIGIT_WORDS[int(ch)] for ch in text)
 
 
+def identifier_chunks(value, size=4):
+    """'DE89370400440532013000' -> ['DE89','3704','0044','0532',
+    '0130','00']. Groups of four because that is how IBANs are
+    printed for humans (ISO 13616 human-readable form): the
+    boundary must match the unit the human is looking at, not an
+    abstract optimum -- position recall in the lab peaks at
+    threes (Wickelgren), but a boundary that cuts across the
+    printed group forces re-chunking mid-production. Last group
+    keeps its variable length; padding it would invent
+    characters."""
+    if not isinstance(size, int) or isinstance(size, bool) or size < 2:
+        raise ValueError(f"chunk size must be an int >= 2, got {size!r}")
+    text = _clean_identifier(value)
+    return [text[i:i + size] for i in range(0, len(text), size)]
+
+
+def chunked_identifier_words(value, size=4):
+    """Grouped spoken form: NATO/digit words per group, groups
+    joined by an explicit boundary marker the human can echo
+    ('next') so an omission localises to one group instead of
+    silently shifting every later character."""
+    return " -- next group -- ".join(
+        identifier_words(g) for g in identifier_chunks(value, size))
+
+
+def _is_chunked(value, scheme):
+    return len(value) >= 20 or (scheme == "iban" and len(value) > 16)
+
+
 def plan_identifier_readback(item, stakes="normal"):
     """Plan confirmation for an identifier claim/conflict dict
     from fuse() (identifier_slot_agreement,
@@ -364,8 +393,17 @@ def plan_identifier_readback(item, stakes="normal"):
         reasons.append("no_well_formed_reading")
     if stakes in ("high", "critical"):
         reasons.append(f"{stakes}_stakes")
-    spoken = [{"value": v, "spoken_words": identifier_words(v)}
-              for v in offered]
+    spoken = []
+    for v in offered:
+        chunked = _is_chunked(v, item.get("scheme"))
+        chunks = identifier_chunks(v) if chunked else [v]
+        spoken.append({"value": v,
+                       "spoken_words": identifier_words(v),
+                       "chunked": chunked, "chunks": chunks,
+                       "chunk_lengths": [len(c) for c in chunks],
+                       "grouped_spoken_words":
+                           chunked_identifier_words(v)
+                           if chunked else identifier_words(v)})
     plan = {"kind": "identifier_readback", "slot": slot,
             "scheme": item.get("scheme"), "stakes": stakes,
             "reasons": reasons, "readings": spoken,
@@ -381,16 +419,24 @@ def plan_identifier_readback(item, stakes="normal"):
                         "mention it, do not spend a turn"}
     how = ("character by character -- NATO words for letters, "
            "digit words for digits")
+    if any(s["chunked"] for s in spoken):
+        how += (", in groups of four as printed, saying 'next' "
+                "between groups so a slip stays inside one group")
     if len(spoken) == 1:
-        prompt = (f"I have {slot} {spoken[0]['spoken_words']}. "
+        prompt = (f"I have {slot} "
+                  f"{spoken[0]['grouped_spoken_words']}. "
                   f"Say it back {how}, or produce the correct "
                   f"one whole.")
     elif spoken:
-        options = " or ".join(s["spoken_words"] for s in spoken)
+        options = " or ".join(s["grouped_spoken_words"]
+                              for s in spoken)
         prompt = (f"For {slot} I have more than one well-formed "
                   f"reading: {options}. Produce the correct one "
                   f"{how}.")
     else:
+        if item.get("scheme") == "iban":
+            how += (", in groups of four as printed, saying "
+                    "'next' between groups")
         prompt = (f"I could not read a well-formed {slot}. "
                   f"Produce the whole identifier {how}.")
     return {**plan, "mode": "explicit", "prompt": prompt}
@@ -414,9 +460,44 @@ def _reply_identifier(text):
             out.extend(tok); started = True
         elif len(tok) >= 4 and any(c.isdigit() for c in tok):
             out.extend(tok.upper()); started = True
+        elif tok in ("next", "group"):
+            continue  # chunk boundary echo, not content
         elif started:
             break  # production ended; trailing words are not it
     return "".join(out) or None
+
+
+def _reply_groups(reply):
+    """Boundary-marked groups a reply produces, or None when the
+    reply carries no boundary markers (a flat production -- its
+    groups can still be inferred by position, but an omission
+    then shifts everything and cannot be localised)."""
+    if not isinstance(reply, str):
+        return None
+    parts = re.split(r"\bnext\b|\bgroup\b|[,;/\n]",
+                     reply.lower())
+    if len(parts) < 2:
+        return None
+    groups = [_reply_identifier(part) for part in parts]
+    groups = [g for g in groups if g]
+    return groups if len(groups) >= 2 else None
+
+
+def _differing_groups(produced, offered):
+    """1-based groups where produced differs from the closest
+    same-length offered reading. Contents are never returned --
+    naming the group to re-produce must not speak what belongs
+    in it (that would be a menu, not production)."""
+    best = None
+    for value in offered:
+        if len(value) != len(produced):
+            continue
+        diff = [i + 1 for i, (a, b) in enumerate(zip(
+            identifier_chunks(produced), identifier_chunks(value)))
+            if a != b]
+        if best is None or len(diff) < len(best):
+            best = diff
+    return best
 
 
 def parse_identifier_reply(plan, reply):
@@ -432,6 +513,30 @@ def parse_identifier_reply(plan, reply):
     inconclusive: nothing (or only a fragment) produced."""
     offered = [r["value"] for r in plan["readings"]]
     produced = _reply_identifier(reply)
+    groups = _reply_groups(reply)
+    patterns = [r["chunk_lengths"] for r in plan["readings"]
+                if r.get("chunked") and r.get("chunk_lengths")]
+    if groups and patterns and produced:
+        expected = min(patterns, key=lambda pat: (
+            abs(len(pat) - len(groups)),
+            sum(abs(a - b) for a, b in zip(
+                pat, [len(g) for g in groups]))))
+        got = [len(g) for g in groups]
+        if got != expected:
+            bad = [i + 1 for i in range(max(len(got),
+                                            len(expected)))
+                   if i >= len(got) or i >= len(expected)
+                   or got[i] != expected[i]]
+            return {"verdict": "group_length_mismatch",
+                    "value": produced, "journal_outcome": None,
+                    "differing_groups": bad, "reask_groups": bad,
+                    "expected_group_lengths": expected,
+                    "produced_group_lengths": got,
+                    "note": "a group has the wrong length, so "
+                            "the slip is localised before any "
+                            "checksum gate: re-produce only "
+                            f"group(s) {bad} (contents not "
+                            "spoken); nothing journaled"}
     shortest = min((len(v) for v in offered), default=4)
     if produced is None or len(produced) < shortest:
         return {"verdict": "inconclusive", "value": None,
@@ -443,6 +548,7 @@ def parse_identifier_reply(plan, reply):
     if produced in offered:
         return {"verdict": "confirmed", "value": produced,
                 "journal_outcome": "verified",
+                "differing_groups": [], "reask_groups": [],
                 "note": "identifier produced in NATO/digit-word "
                         "encoding matches the reading"}
     scheme = plan.get("scheme")
@@ -458,13 +564,21 @@ def parse_identifier_reply(plan, reply):
                                                        "979"):
             impossible = True  # Bookland: a barcode, not an ISBN
     if impossible:
+        diff = _differing_groups(produced, offered)
+        note = ("produced value cannot be the issued "
+                "identifier (eliminated reading or "
+                "checksum/shape failure); nothing "
+                "journaled -- ask again, check the "
+                "scheme label")
+        if diff:
+            note += (f"; it differs from the closest reading "
+                     f"only in group(s) {diff}, so re-produce "
+                     f"only those groups (contents not spoken) "
+                     f"instead of restarting the whole string")
         return {"verdict": "impossible_produced",
                 "value": produced, "journal_outcome": None,
-                "note": "produced value cannot be the issued "
-                        "identifier (eliminated reading or "
-                        "checksum/shape failure); nothing "
-                        "journaled -- ask again, check the "
-                        "scheme label"}
+                "differing_groups": diff,
+                "reask_groups": diff or [], "note": note}
     note = ("full produced identifier is the corrected value "
             "(restart-whole, never a patch)")
     if produced in (plan.get("repair_suspects") or []):
@@ -472,7 +586,59 @@ def parse_identifier_reply(plan, reply):
                  "never offered, so production -- not a menu "
                  "pick -- is the evidence")
     return {"verdict": "corrected", "value": produced,
-            "journal_outcome": "refuted", "note": note}
+            "journal_outcome": "refuted",
+            "differing_groups":
+                _differing_groups(produced, offered),
+            "reask_groups": [], "note": note}
+
+
+def splice_identifier_group(plan, prior_produced, group_index,
+                            reply):
+    """Judge a re-produced single group against the production
+    that localised it. Sound only with that prior production:
+    every other group was already produced by the human, so
+    splicing the re-produced group in completes THEIR string --
+    splicing into the offered reading instead would confirm
+    groups nobody produced. Refuses when the prior production
+    differed in more than this group (then restart whole), when
+    the group length is wrong, and gates the spliced value by
+    its checksum exactly like a whole production."""
+    offered = [r["value"] for r in plan["readings"]]
+    if not offered:
+        raise ValueError("plan offers no reading to localise "
+                         "against; produce the whole identifier")
+    prior = _clean_identifier(prior_produced)
+    diff = _differing_groups(prior, offered)
+    if diff is None:
+        raise ValueError("prior production length matches no "
+                         "offered reading; restart whole")
+    if diff != [group_index]:
+        raise ValueError(f"prior production differs in groups "
+                         f"{diff}, not only group {group_index}; "
+                         f"re-produce those groups or restart")
+    chunks = identifier_chunks(prior)
+    if not 1 <= group_index <= len(chunks):
+        raise ValueError(f"group_index {group_index} outside "
+                         f"1..{len(chunks)}")
+    produced_group = _reply_identifier(reply)
+    expected_len = len(chunks[group_index - 1])
+    if produced_group is None or len(produced_group) != expected_len:
+        return {"verdict": "group_length_mismatch", "value": None,
+                "journal_outcome": None,
+                "differing_groups": [group_index],
+                "reask_groups": [group_index],
+                "expected_group_lengths": [expected_len],
+                "produced_group_lengths":
+                    [len(produced_group or "")],
+                "note": "re-produced group has the wrong "
+                        "length; nothing journaled, ask for "
+                        "that group again"}
+    chunks[group_index - 1] = produced_group
+    spliced = "".join(chunks)
+    verdict = parse_identifier_reply(
+        plan, identifier_words(spliced))
+    verdict["spliced_from_group"] = group_index
+    return verdict
 
 
 def apply_identifier_readback(journal, plan, reply, sources,

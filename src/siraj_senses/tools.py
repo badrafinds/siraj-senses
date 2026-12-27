@@ -187,15 +187,22 @@ def tool_schemas():
          "impossible_produced and journals nothing. Pass item "
          "(+stakes) to plan, or plan+reply to judge; "
          "sources+journal_path journals the verdict per source "
-         "so credibility learns. Agreement at low/normal stakes "
-         "is implicit.",
+         "so credibility learns. Long identifiers (IBAN) are "
+         "chunked in printed groups of four with 'next' boundary "
+         "echo: a wrong-length or checksum-failing group is "
+         "localised (reask_groups, contents never spoken) and "
+         "plan+prior_produced+group_index+reply splices one "
+         "re-produced group into the prior production, checksum-"
+         "gated. Agreement at low/normal stakes is implicit.",
          "inputSchema": {"type": "object",
           "properties": {"item": {"type": "object"},
                          "stakes": {"type": "string"},
                          "plan": {"type": "object"},
                          "reply": {"type": "string"},
                          "sources": {"type": "object"},
-                         "journal_path": {"type": "string"}}}},
+                         "journal_path": {"type": "string"},
+                         "prior_produced": {"type": "string"},
+                         "group_index": {"type": "integer"}}}},
         {"name": "senses_identifier_check", "description":
          "Check-digit validation for an identifier a sense read "
          "(scheme luhn/gs1/isbn10/isbn13/iban/verhoeff/damm): a "
@@ -310,7 +317,8 @@ def dispatch(name, args=None, senses=None):
         if name == "senses_identifier_readback":
             from .readback import (apply_identifier_readback,
                                    parse_identifier_reply,
-                                   plan_identifier_readback)
+                                   plan_identifier_readback,
+                                   splice_identifier_group)
             try:
                 if "reply" in args and "sources" in args:
                     if not args.get("journal_path"):
@@ -325,6 +333,10 @@ def dispatch(name, args=None, senses=None):
                             args["sources"])
                     finally:
                         journal.close()
+                if "group_index" in args:
+                    return splice_identifier_group(
+                        args["plan"], args["prior_produced"],
+                        args["group_index"], args["reply"])
                 if "reply" in args:
                     return parse_identifier_reply(args["plan"],
                                                   args["reply"])

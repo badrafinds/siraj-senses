@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Chunked identifier read-back** (`readback.identifier_chunks` /
+  `chunked_identifier_words` / `splice_identifier_group`): a flat
+  22-character IBAN production makes one omission shift everything
+  and forces a whole restart. Long identifiers (IBAN / >=20 chars)
+  are now spoken and produced in printed groups of four -- the
+  boundary matches the unit the human is looking at (ISO 13616
+  human-readable form), even though lab position recall peaks at
+  threes -- with a 'next' boundary echo. A wrong-length group is
+  `group_length_mismatch`, localised before any checksum gate; a
+  checksum-failing production names only the differing group(s)
+  (`reask_groups`, contents never spoken -- naming contents would
+  be a menu). Re-producing one group splices into the PRIOR
+  production (never into the offered reading, which would confirm
+  groups nobody produced), refuses multi-group differences, and
+  stays checksum-gated. Short identifiers (ISBN-13) stay flat.
+  Tool `senses_identifier_readback` gains the splice route,
+  example 16. Tests 288 -> 305.
 - **Identifier outcome loop** (`readback.plan_identifier_readback` /
   `parse_identifier_reply` / `apply_identifier_readback`): fusion
   could eliminate an impossible identifier but nothing closed the
