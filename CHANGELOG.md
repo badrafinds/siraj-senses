@@ -1,5 +1,5 @@
 # Changelog
-## 0.9.0 — 2026-12-27
+## Unreleased
 - **Image container ladder** (`imaging`): a picture is a
   container. Decoders stop at the logical end (JPEG EOI, PNG
   IEND, GIF trailer, declared BMP/WebP size) and ignore what
@@ -14,6 +14,8 @@
   XMP/C2PA/IPTC/comments 2; coordinates and values never
   echoed), names extension mismatches, and ends in one
   share_gate verdict. Example 35. Tests 538 -> 547.
+
+## 0.9.0 — 2026-12-27
 - **OOXML embedded-object ladder** (`docfacts`): the PDF
   embedded-file ladder's OOXML mirror. A macro-free DOCX can
   carry a second document -- `embeddings/oleObject*.bin` is an
