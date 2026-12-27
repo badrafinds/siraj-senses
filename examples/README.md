@@ -1,6 +1,6 @@
 # Examples
 
-34 runnable examples, numbered in the order the ideas were built.
+35 runnable examples, numbered in the order the ideas were built.
 Every one runs with zero dependencies and no models installed:
 
 ```bash
