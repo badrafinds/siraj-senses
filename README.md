@@ -52,6 +52,7 @@ pip install -e ".[mouth]"       # Piper offline TTS
 ```bash
 PYTHONPATH=src python3 -m siraj_senses.cli read invoice.pdf   # local file -> Markdown
 PYTHONPATH=src python3 -m siraj_senses.cli read invoice.docx --db journal.db --session inv1  # + journal it
+PYTHONPATH=src python3 -m siraj_senses.cli look photo.jpg   # header facts always; YOLO+OCR when installed, named hints when not
 PYTHONPATH=src python3 -m siraj_senses.cli vad call.wav       # voice windows (Silero ONNX, else stdlib energy VAD)
 PYTHONPATH=src python3 -m siraj_senses.cli stream call.wav --transcribe  # live ears: utterances print as they close, Whisper per utterance
 PYTHONPATH=src python3 -m siraj_senses.cli voices ~/piper-voices  # per-voice license verdicts
@@ -86,6 +87,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/23_promotion_hysteresis.py](examples/23_promotion_hysteresis.py) — promotion hysteresis + asymmetric decay + per-receiver slicing: the check-first whisper holds through a deadband instead of flip-flopping, layout evidence decays slower than channel evidence, one receiver's screen is not blamed on the packet
 - [examples/24_promotion_debounce.py](examples/24_promotion_debounce.py) — debounce + receiver-targeted whisper + decaying clean veto: two re-asks in one bad shift are one incident, a receiver-specific field whispers only to the culprit screen, stale clean handoffs stop vetoing forever
 - [examples/25_probe_ramp_censored.py](examples/25_probe_ramp_censored.py) — probe ramp + decay-weighted ack p90 + censored bound: voice budget returns one try per clean pair, last quarter's fast acks cannot shrink today's window, and >=10% never-acknowledged hops name the window too short instead of hiding the tail
+- [examples/26_image_facts.py](examples/26_image_facts.py) — zero-model eyes: header facts (EXIF display size, animation frames, progressive JPEG) and look() that degrades honestly instead of failing all-or-nothing
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -217,7 +219,7 @@ flowchart LR
 
 ## Status
 
-v0.7.0 — streaming ears (live PCM -> utterances as they close,
+v0.8.0 — zero-model eyes (stdlib image facts: EXIF display dimensions, animation frames, progressive JPEG; look() degrades per-sense with named install hints) and streaming ears (live PCM -> utterances as they close,
 Whisper per utterance, chunk-size independent), corroboration + conflict
 fusion, fusion core, registry, safety gates, CLI, localhost API,
 SQLite event journal + replay, MCP tool schema/dispatch served over a
@@ -227,7 +229,7 @@ document reading proven end-to-end on committed HTML/DOCX/PDF fixtures
 (local files only, cloud/LLM off, size-capped) and wired into
 journal/fusion/replay, stdlib energy-VAD fallback, measured CPU
 benchmarks, runnable examples, CI (incl. a documents job
-where the real conversion tests run, not skip). Unreleased on main:
+where the real conversion tests run, not skip), plus:
 trust routing, live trust guard, semantic turn-taking, numeric
 slot conflicts (incl. spoken number words), journal-driven
 credibility, arithmetic reconciliation and numeric slot
@@ -245,6 +247,7 @@ promotion hysteresis so the check-first whisper does not
 flip-flop, distinct-day debounce so one bad shift cannot
 rewrite layout, receiver-targeted whisper for the culprit
 screen only, and decaying clean counter-evidence), hop journal with p90-learned ack windows,
-total-wait cap and half-open voice probe — 447 tests.
+total-wait cap, half-open voice probe, probe ramp with
+decay-weighted ack p90 and censored bound — 458 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

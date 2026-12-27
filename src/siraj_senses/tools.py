@@ -20,8 +20,18 @@ _MODULES = {"yolo": "ultralytics", "paddleocr": "paddleocr",
 def tool_schemas():
     return [
         {"name": "senses_look", "description":
-         "See an image: YOLO object detection + PaddleOCR text, fused so "
-         "each text is grounded on the object it sits on.",
+         "See an image: stdlib header facts always (format, stored + "
+         "EXIF display dimensions, animation), plus YOLO detection + "
+         "PaddleOCR text fused so each text is grounded on the object "
+         "it sits on when installed; a missing model is a named "
+         "install hint, never a fabricated detection.",
+         "inputSchema": {"type": "object", "required": ["image_path"],
+          "properties": {"image_path": {"type": "string"}}}},
+        {"name": "senses_image_facts", "description":
+         "Image header facts with zero models: format, dimensions "
+         "(stored + EXIF-orientation display size), aspect, "
+         "megapixels, bit depth/color type, animation frames, "
+         "progressive JPEG, alpha. Unknown/truncated files say so.",
          "inputSchema": {"type": "object", "required": ["image_path"],
           "properties": {"image_path": {"type": "string"}}}},
         {"name": "senses_listen", "description":
@@ -626,7 +636,16 @@ def dispatch(name, args=None, senses=None):
                 return {"error": kind, "hint": str(e)}
         if name == "senses_look":
             from .pipeline import Senses
-            return (senses or Senses()).look(args["image_path"])
+            try:
+                return (senses or Senses()).look(args["image_path"])
+            except FileNotFoundError as e:
+                return {"error": "image_not_found", "hint": str(e)}
+        if name == "senses_image_facts":
+            from .imaging import image_facts
+            try:
+                return image_facts(args["image_path"])
+            except FileNotFoundError as e:
+                return {"error": "image_not_found", "hint": str(e)}
         if name == "senses_listen":
             from .pipeline import Senses
             return (senses or Senses()).listen(args["audio_path"],

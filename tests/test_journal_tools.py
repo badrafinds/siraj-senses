@@ -90,7 +90,7 @@ class Tools(unittest.TestCase):
     def test_schemas_mcp_shaped(self):
         tools = tool_schemas()
         self.assertEqual({t["name"] for t in tools},
-            {"senses_look","senses_listen","senses_speak","senses_voices","senses_fuse",
+            {"senses_look","senses_image_facts","senses_listen","senses_speak","senses_voices","senses_fuse",
              "senses_turn_check", "senses_doctor","senses_credibility","senses_record_outcome","senses_reconcile", "senses_readback", "senses_identifier_check", "senses_identifier_readback", "senses_replay","senses_read_document","senses_vad","senses_stream_listen"})
         for t in tools:
             self.assertEqual(t["inputSchema"]["type"], "object")
@@ -106,8 +106,17 @@ class Tools(unittest.TestCase):
                                       "out_wav": "o.wav"})
         self.assertEqual(r["error"], "license_not_checked")
     def test_missing_model_is_hint_not_fake(self):
+        # missing file is named as such; a real image with no models
+        # installed returns header facts + per-sense pip hints,
+        # never a fabricated detection (v0.8.0 degradation)
         r = dispatch("senses_look", {"image_path": "nope.png"})
-        self.assertIn(r["error"], ("missing_dependency", "bad_request"))
+        self.assertEqual(r["error"], "image_not_found")
+        import os
+        fixture = os.path.join(os.path.dirname(__file__),
+                               "fixtures", "photo.png")
+        r = dispatch("senses_look", {"image_path": fixture})
+        self.assertEqual(r["image"]["format"], "png")
+        self.assertEqual(r["fusion"]["summary"]["objects"], 0)
     def test_unknown_tool(self):
         self.assertEqual(dispatch("senses_smell")["error"], "unknown_tool")
     def test_missing_required_arg_is_named(self):

@@ -1,5 +1,19 @@
 # Changelog
-## Unreleased
+## 0.8.0 — 2026-12-27
+- **Zero-model eyes: image facts + honest look() degradation**
+  (`imaging.image_facts`, `senses_image_facts` tool, `look` CLI):
+  pure-stdlib header facts for PNG (color type, bit depth,
+  interlace, APNG frames), JPEG (progressive vs baseline,
+  components, EXIF orientation with stored vs display dimensions
+  -- phone photos are stored sideways and grounding against the
+  wrong axes mirrors every box), GIF (real sub-block frame walk,
+  not a 0x2C byte scan), BMP (top-down, bit depth) and WebP
+  (VP8X/VP8L/VP8, alpha, animation). Unknown/truncated files say
+  so instead of raising or inventing numbers. `Senses.look()` no
+  longer fails all-or-nothing: facts always, YOLO/PaddleOCR each
+  run when installed, a named pip hint per missing sense, never a
+  fabricated detection. Committed PNG fixture
+  (`tests/fixtures/photo.png`), example 26. Tests 447 -> 458.
 - **Probe ramp + ack-window decay + censored bound**
   (`readback.learned_starting_budget` / `learned_ack_window`):
   voice recovery ramps -- each clean pair of learned-skip

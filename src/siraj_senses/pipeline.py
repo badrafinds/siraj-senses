@@ -19,12 +19,31 @@ class Senses:
         return out
 
     def look(self, image_path, session=None):
+        """Eyes, degrading honestly: header facts always (pure
+        stdlib, zero models), YOLO detections and PaddleOCR text
+        when installed, a named install hint for whichever sense
+        is missing -- never a fabricated detection, never an
+        all-or-nothing failure because one model is absent."""
+        from .adapters import InstallHint
         from .adapters.eyes import YoloEyes, PaddleOcrEyes
+        from .imaging import image_facts
+        facts = image_facts(image_path)      # missing file raises
         self._eyes = self._eyes or YoloEyes()
         self._ocr = self._ocr or PaddleOcrEyes()
-        return self._fuse(
-            self._eyes.detect(image_path) + self._ocr.read(image_path),
-            session=session)
+        events, hints, ran = [], [], []
+        for sense, run in (("yolo", lambda: self._eyes.detect(image_path)),
+                           ("paddleocr", lambda: self._ocr.read(image_path))):
+            try:
+                events += run(); ran.append(sense)
+            except InstallHint as e:
+                hints.append({"sense": sense, "hint": str(e)})
+        out = {"image": facts, "senses_ran": ran,
+               "fusion": self._fuse(events, session=session)}
+        if hints:
+            out["missing_senses"] = hints
+        if "journal" in out["fusion"]:
+            out["journal"] = out["fusion"]["journal"]
+        return out
 
     def listen(self, audio_path, language=None, session=None):
         from .adapters.ears import WhisperEars, SileroVad

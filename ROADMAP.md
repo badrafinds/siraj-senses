@@ -3,7 +3,8 @@
       incl. OCR pixel->normalized boxes so grounding shares YOLO's space
 - [x] Real fixtures + adapter integration tests (2026-12-26, v0.6.0:
       committed HTML/DOCX/PDF/WAV fixtures, real conversion in CI;
-      image fixture + YOLO/PaddleOCR integration still open)
+      image fixture 2026-12-27 v0.8.0; YOLO/PaddleOCR model
+      integration test still open)
 - [x] Streaming VAD -> Whisper live conversation loop (2026-12-26,
       v0.7.0: chunk-fed StreamingVad + per-utterance Whisper,
       senses_stream_listen tool + stream CLI; live microphone input
@@ -23,3 +24,6 @@
 - [x] Document events into journal/fusion sessions (read -> fuse ->
       replay) (2026-12-26, v0.6.0)
 - [ ] PyPI publish (pip install siraj-senses)
+- [x] Zero-model eyes: stdlib image facts (EXIF display size,
+      animation, progressive) + per-sense look() degradation
+      (2026-12-27, v0.8.0)
