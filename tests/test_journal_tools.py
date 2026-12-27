@@ -1,4 +1,4 @@
-import json, pathlib, struct, sys, tempfile, unittest, zlib
+import contextlib, io, json, pathlib, struct, sys, tempfile, unittest, zlib
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / "src"))
 from siraj_senses.events import SenseEvent, Modality
 from siraj_senses.fusion import fuse
@@ -124,8 +124,18 @@ class Tools(unittest.TestCase):
         self.assertIn("list of event objects", r["hint"])
     def test_cli_tool_bad_json_is_error_data_not_traceback(self):
         from siraj_senses.cli import main as cli_main
-        self.assertEqual(cli_main(["tool", "senses_doctor", "not json"]), 1)
-        self.assertEqual(cli_main(["tool", "senses_doctor", "{}"]), 0)
-        self.assertEqual(cli_main(["tool", "senses_smell", "{}"]), 1)
+        def run(args):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = cli_main(args)
+            return rc, json.loads(buf.getvalue())
+        rc, out = run(["tool", "senses_doctor", "not json"])
+        self.assertEqual((rc, out["error"]), (1, "bad_json"))
+        rc, out = run(["tool", "senses_doctor", "{}"])
+        self.assertEqual(rc, 0)
+        self.assertIn("adapters", out)
+        rc, out = run(["tool", "senses_smell", "{}"])
+        self.assertEqual(rc, 1)
+        self.assertIn("error", out)
 
 if __name__ == "__main__": unittest.main()

@@ -1,5 +1,10 @@
 # Changelog
 ## Unreleased
+- **Test-suite stdout hygiene** (maintenance): CLI tests captured
+  stdout instead of leaking 102 lines of doctor/voice JSON into the
+  test run, and now assert the actual payload (bad_json error,
+  adapters present, NON-COMMERCIAL voice flag) instead of only the
+  exit code. Suite output is clean; 336 tests unchanged.
 - **Escalation context packet** (`readback.escalation_packet` /
   `splice_refused_entry`): escalating without context is a cold
   transfer -- the human starts from zero and the caller repeats

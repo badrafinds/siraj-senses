@@ -1,4 +1,4 @@
-import json, os, pathlib, sys, tempfile, unittest
+import contextlib, io, json, os, pathlib, sys, tempfile, unittest
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / "src"))
 from siraj_senses.voices import (classify_license, discover_voices,
                                  inspect_voice, check_voice, LicenseError)
@@ -77,7 +77,13 @@ class Wiring(unittest.TestCase):
         self.assertEqual(r["error"], "license_refused")
         self.assertFalse(os.path.exists(os.path.join(self.dir, "o.wav")))
     def test_cli_voices(self):
-        self.assertEqual(cli_main(["voices", self.dir]), 0)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = cli_main(["voices", self.dir])
+        self.assertEqual(rc, 0)
+        out = buf.getvalue()
+        self.assertIn("en_US-lessac-medium", out)
+        self.assertIn("NON-COMMERCIAL", out)
 
 if __name__ == "__main__":
     unittest.main()
