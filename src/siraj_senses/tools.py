@@ -175,16 +175,24 @@ def tool_schemas():
                          "journal_path": {"type": "string"}}}},
         {"name": "senses_identifier_check", "description":
          "Check-digit validation for an identifier a sense read "
-         "(scheme luhn/gs1/isbn10/isbn13/iban): a failing reading "
+         "(scheme luhn/gs1/isbn10/isbn13/iban/verhoeff/damm): a "
+         "failing reading "
          "cannot be the issued identifier, a passing one is only "
          "well-formed (false pass ~1/10, IBAN ~1/97), never real "
          "or corroboration. Pass candidates instead of value for "
          "a checksum tie-break that eliminates failing readings "
-         "but confirms nothing -- read-back still decides.",
+         "but confirms nothing -- read-back still decides. "
+         "repair=true instead names repair suspects for a failing "
+         "reading (single '?' erasure fill = reconstructed not "
+         "read, check-position erasure refused; adjacent-"
+         "transposition and OCR glyph-confusion suspects; "
+         "unrestricted_substitutions shows when the checksum "
+         "cannot localise the error) -- never auto-applied.",
          "inputSchema": {"type": "object", "required": ["scheme"],
           "properties": {"value": {"type": "string"},
                          "candidates": {"type": "array",
                                         "items": {"type": "string"}},
+                         "repair": {"type": "boolean"},
                          "scheme": {"type": "string"}}}},
         {"name": "senses_replay", "description":
          "Replay a journaled session through the fusion brain.",
@@ -239,8 +247,13 @@ def dispatch(name, args=None, senses=None):
             except (ValueError, TypeError) as e:
                 return {"error": "bad_invoice", "hint": str(e)}
         if name == "senses_identifier_check":
-            from .checkdigit import checksum_tiebreak, identifier_check
+            from .checkdigit import (checksum_tiebreak,
+                                     identifier_check,
+                                     identifier_repair)
             try:
+                if args.get("repair"):
+                    return identifier_repair(args["value"],
+                                             args["scheme"])
                 if "candidates" in args:
                     return checksum_tiebreak(args["candidates"],
                                              args["scheme"])

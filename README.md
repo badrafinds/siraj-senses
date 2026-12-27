@@ -73,6 +73,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/10_numeric_agreement.py](examples/10_numeric_agreement.py) — numeric agreement: shared ambiguity is not agreement, correlated witnesses earn nothing
 - [examples/11_readback.py](examples/11_readback.py) — read-back confirmation: verify digit-by-digit in a different encoding, yes/roger confirm nothing
 - [examples/12_checkdigit_readback.py](examples/12_checkdigit_readback.py) — checksum tie-break eliminates, never confirms; read-back verdicts journal per source so credibility learns
+- [examples/13_identifier_repair.py](examples/13_identifier_repair.py) — identifier repair suspects (erasure fill reconstructed-not-read, transposition/glyph suspects, ambiguity counted), Verhoeff/Damm catch the 09↔90 swap Luhn misses
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -219,6 +220,7 @@ trust routing, live trust guard, semantic turn-taking, numeric
 slot conflicts (incl. spoken number words), journal-driven
 credibility, arithmetic reconciliation and numeric slot
 agreement, read-back confirmation (outcomes auto-journaled per
-source) and check-digit identifier validation — 242 tests.
+source) and check-digit identifier validation (incl. Verhoeff/Damm) and
+identifier repair suspects — 255 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

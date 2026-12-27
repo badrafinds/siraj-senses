@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Verhoeff/Damm schemes + identifier repair suspects**
+  (`checkdigit.py`): group-table check digits (Verhoeff D5 --
+  Aadhaar/SNOMED CT; Damm quasigroup) join Luhn/GS1/ISBN/IBAN,
+  catching every single-digit error and every adjacent
+  transposition including Luhn's 09<->90 blind spot, plus most
+  twin/jump errors weighted sums miss entirely (still ~1/10
+  false pass -- which typos they notice differs, not how often a
+  random string passes). Invented combination: `identifier_repair`
+  names suspects, never corrections -- a single `?` erasure fill
+  is labelled reconstructed-not-read and an erasure at a check
+  position is refused (filling the check character proves
+  nothing about the payload and mints a well-formed number from
+  a fragment); adjacent-transposition and OCR glyph-confusion
+  (8/6, 1/7...) suspects are listed beside
+  `unrestricted_substitutions`, the count of all single-digit
+  fixes that pass, so when mod-10 cannot localise the error
+  (13 fixes for one failing ISBN-13; IBAN mod-97: <=2) the
+  output says so instead of dressing suspects as the answer.
+  A valid reading gets no repair. Tool `senses_identifier_check`
+  repair=true, CLI `check-id --repair`, example 13.
+  Tests 242 -> 255.
 - **CI runs every dependency-free example** (maintenance): examples
   05-12 shipped without ever running in CI and could rot silently;
   the test job now runs them all (02 needs the [documents] extra and

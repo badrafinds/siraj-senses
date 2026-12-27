@@ -17,6 +17,15 @@ channel beside the senses and the human read-back:
   error and every adjacent transposition; ~1/11 false pass.
 * IBAN (ISO 7064 MOD 97-10): catches every single-character error
   and every transposition; ~1/97 false pass.
+* Verhoeff (dihedral group D5; Aadhaar, SNOMED CT) and Damm
+  (totally anti-symmetric quasigroup): group-table schemes that
+  catch every single-digit error AND every adjacent transposition
+  with one decimal digit -- the 09<->90 swap Luhn misses, and most
+  twin (aa->bb) and jump-transposition (abc->cba) errors weighted
+  sums miss entirely (their weights repeat every two positions, so
+  a jump swap changes nothing). Still ~1/10 false pass: which
+  typos they notice differs, how often a random string passes
+  does not.
 
 Invented combination -- checksum tie-break, capped evidence:
 when senses disagree on an identifier, readings that fail their
@@ -35,10 +44,13 @@ so it cannot mint a well-formed number out of a fragment.
 """
 import re
 
-_SCHEMES = ("luhn", "gs1", "isbn10", "isbn13", "iban")
+_SCHEMES = ("luhn", "gs1", "isbn10", "isbn13", "iban",
+            "verhoeff", "damm")
 _FALSE_PASS = {"luhn": "about 1 in 10", "gs1": "about 1 in 10",
                "isbn13": "about 1 in 10", "isbn10": "about 1 in 11",
-               "iban": "about 1 in 97"}
+               "iban": "about 1 in 97",
+               "verhoeff": "about 1 in 10",
+               "damm": "about 1 in 10"}
 _CATCHES = {
     "luhn": "every single-digit substitution, almost every "
             "adjacent transposition (09<->90 slips through)",
@@ -49,6 +61,11 @@ _CATCHES = {
     "isbn10": "every single-digit error and every adjacent "
               "transposition",
     "iban": "every single-character error and every transposition",
+    "verhoeff": "every single-digit error and every adjacent "
+                "transposition, most twin and jump-transposition "
+                "errors (phonetic 13<->30 often slips)",
+    "damm": "every single-digit error and every adjacent "
+            "transposition, most twin, jump and phonetic errors",
 }
 
 
@@ -105,6 +122,42 @@ def _iban_ok(text):
     return int(numeric) % 97 == 1
 
 
+# Verhoeff: multiplication in D5, position permutation (period 8).
+_VERHOEFF_D = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9), (1, 2, 3, 4, 0, 6, 7, 8, 9, 5),
+    (2, 3, 4, 0, 1, 7, 8, 9, 5, 6), (3, 4, 0, 1, 2, 8, 9, 5, 6, 7),
+    (4, 0, 1, 2, 3, 9, 5, 6, 7, 8), (5, 9, 8, 7, 6, 0, 4, 3, 2, 1),
+    (6, 5, 9, 8, 7, 1, 0, 4, 3, 2), (7, 6, 5, 9, 8, 2, 1, 0, 4, 3),
+    (8, 7, 6, 5, 9, 3, 2, 1, 0, 4), (9, 8, 7, 6, 5, 4, 3, 2, 1, 0))
+_VERHOEFF_P = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9), (1, 5, 7, 6, 2, 8, 3, 0, 9, 4),
+    (5, 8, 0, 3, 7, 9, 6, 1, 4, 2), (8, 9, 1, 6, 0, 4, 3, 5, 2, 7),
+    (9, 4, 5, 3, 1, 2, 6, 8, 7, 0), (4, 2, 8, 6, 5, 7, 3, 9, 0, 1),
+    (2, 7, 9, 3, 8, 0, 6, 4, 1, 5), (7, 0, 4, 6, 9, 1, 3, 2, 5, 8))
+
+# Damm: one totally anti-symmetric quasigroup table, zero diagonal.
+_DAMM = (
+    (0, 3, 1, 7, 5, 9, 8, 6, 4, 2), (7, 0, 9, 2, 1, 5, 4, 8, 6, 3),
+    (4, 2, 0, 6, 8, 7, 1, 3, 5, 9), (1, 7, 5, 0, 9, 8, 3, 4, 2, 6),
+    (6, 1, 2, 3, 0, 4, 5, 9, 7, 8), (3, 6, 7, 4, 2, 0, 9, 5, 8, 1),
+    (5, 8, 6, 9, 7, 2, 0, 1, 3, 4), (8, 9, 4, 5, 3, 6, 2, 0, 1, 7),
+    (9, 4, 3, 8, 6, 1, 7, 2, 0, 5), (2, 5, 8, 1, 4, 3, 6, 7, 9, 0))
+
+
+def _verhoeff_ok(digits):
+    c = 0
+    for i, d in enumerate(reversed(digits)):
+        c = _VERHOEFF_D[c][_VERHOEFF_P[i % 8][d]]
+    return c == 0
+
+
+def _damm_ok(digits):
+    interim = 0
+    for d in digits:
+        interim = _DAMM[interim][d]
+    return interim == 0
+
+
 def identifier_check(value, scheme):
     """Validate an identifier's own check digit(s).
 
@@ -132,6 +185,13 @@ def identifier_check(value, scheme):
         valid = _gs1_ok(digits)
     elif scheme == "isbn10":
         valid = _isbn10_ok(text)
+    elif scheme in ("verhoeff", "damm"):
+        digits = _digits(text, scheme)
+        if not 4 <= len(digits) <= 19:
+            raise ValueError(f"{scheme} identifier length must be "
+                             f"4-19 digits, got {len(digits)}")
+        valid = (_verhoeff_ok(digits) if scheme == "verhoeff"
+                 else _damm_ok(digits))
     else:
         valid = _iban_ok(text)
     out = {"scheme": scheme, "value": text, "valid": valid,
@@ -184,3 +244,143 @@ def checksum_tiebreak(candidates, scheme):
                     "survivor is well-formed only (false pass "
                     f"{_FALSE_PASS[scheme]}); confirm by read-back "
                     "or an independent sense before acting"}
+
+
+# OCR glyph-confusion digit pairs (same set conflicts.py uses to
+# name a likely cause): a repair restricted to these is a suspect
+# list, where an unrestricted single-substitution search is not --
+# for mod-10 schemes the digit alphabet almost spans the modulus,
+# so nearly every position admits a substitution that passes and
+# the checksum alone cannot localise the error.
+_GLYPH_PAIRS = (("1", "7"), ("8", "6"), ("8", "3"), ("5", "6"),
+                ("0", "8"), ("2", "7"), ("4", "9"), ("3", "8"),
+                ("6", "9"))
+_GLYPH_SWAPS = {}
+for _a, _b in _GLYPH_PAIRS:
+    _GLYPH_SWAPS.setdefault(_a, set()).add(_b)
+    _GLYPH_SWAPS.setdefault(_b, set()).add(_a)
+
+
+def _passes(text, scheme):
+    try:
+        return identifier_check(text, scheme)["valid"]
+    except ValueError:
+        return False
+
+
+def _check_positions(text, scheme):
+    """Indices holding check characters, not payload."""
+    if scheme == "iban":
+        return {2, 3}
+    return {len(text) - 1}
+
+
+def identifier_repair(value, scheme):
+    """Name repair suspects for a failing identifier reading.
+
+    Invented combination -- repair as suspicion, never correction.
+    Three channels, each labelled, none auto-applied:
+
+    * Erasure: exactly one ``?`` where a sense knows it could not
+      read a character. The checksum then determines that character
+      (usually uniquely) -- but the result is *reconstructed, not
+      read*, and an erasure at a check position is refused outright:
+      filling the check character proves nothing about the payload
+      and would mint a well-formed number from a fragment.
+    * Adjacent transposition: the classic transcription error;
+      swaps that pass are named.
+    * Glyph-confusion substitution: one digit replaced by its OCR
+      look-alike (8/6, 1/7, ...) that passes. Restricting to the
+      confusion class is what makes the list short enough to mean
+      something; ``unrestricted_substitutions`` counts how many
+      single-digit changes pass with no restriction, so the caller
+      sees when the checksum cannot localise the error at all
+      (mod-10: usually many; IBAN mod-97: usually one).
+
+    A reading that already passes gets no repair: inventing
+    alternatives to a well-formed identifier is minting, not
+    repair. Every candidate is ``confirmed: False`` -- a re-read
+    by a second sense or a human read-back decides, and the
+    outcome journals per source so credibility learns which sense
+    misreads identifiers. Malformed shape raises, as in
+    identifier_check, except the single-``?`` erasure form."""
+    if scheme not in _SCHEMES:
+        raise ValueError(f"scheme must be one of {_SCHEMES}, "
+                         f"got {scheme!r}")
+    text = _clean(value)
+    candidates = []
+    if "?" in text:
+        if text.count("?") != 1:
+            raise ValueError("erasure repair takes exactly one "
+                             "'?' -- two unknowns is guessing, "
+                             "re-read the identifier instead")
+        pos = text.index("?")
+        if pos in _check_positions(text, scheme):
+            raise ValueError(
+                "erasure at a check position refused: filling "
+                "the check character proves nothing about the "
+                "payload and mints a well-formed number from a "
+                "fragment -- re-read it")
+        alphabet = ("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                    if scheme == "iban" else
+                    "0123456789X" if scheme == "isbn10"
+                    and pos == len(text) - 1 else "0123456789")
+        for ch in alphabet:
+            filled = text[:pos] + ch + text[pos + 1:]
+            if _passes(filled, scheme):
+                candidates.append(
+                    {"value": filled, "kind": "erasure_fill",
+                     "position": pos, "filled": ch,
+                     "reconstructed_not_read": True})
+        return {"scheme": scheme, "value": text,
+                "status": "erasure", "candidates": candidates,
+                "confirmed": False,
+                "note": "the checksum determined the unread "
+                        "character; it was reconstructed, not "
+                        "read -- confirm by re-read or read-back "
+                        "before acting, and journal the outcome"}
+    result = identifier_check(text, scheme)  # shape errors raise
+    if result["valid"]:
+        return {"scheme": scheme, "value": text,
+                "status": "already_valid", "candidates": [],
+                "confirmed": False,
+                "note": "already well-formed: no repair offered "
+                        "(alternatives would be minted, not "
+                        "repaired); well-formed is still not "
+                        "proof it is real or the intended one"}
+    unrestricted = 0
+    for i, ch in enumerate(text):
+        if i + 1 < len(text) and text[i + 1] != ch:
+            swapped = text[:i] + text[i + 1] + ch + text[i + 2:]
+            if _passes(swapped, scheme):
+                candidates.append(
+                    {"value": swapped,
+                     "kind": "adjacent_transposition",
+                     "position": i})
+        for alt in sorted(_GLYPH_SWAPS.get(ch, ())):
+            fixed = text[:i] + alt + text[i + 1:]
+            if _passes(fixed, scheme):
+                candidates.append(
+                    {"value": fixed,
+                     "kind": "glyph_confusion_substitution",
+                     "position": i, "read": ch, "suspect": alt})
+        if ch.isdigit():
+            for alt in "0123456789":
+                if alt != ch and _passes(
+                        text[:i] + alt + text[i + 1:], scheme):
+                    unrestricted += 1
+    return {"scheme": scheme, "value": text, "status": "failing",
+            "candidates": candidates,
+            "unrestricted_substitutions": unrestricted,
+            "localises": unrestricted <= 1,
+            "confirmed": False,
+            "note": "suspects only, never auto-applied: "
+                    + ("the checksum localises this error; still "
+                       "confirm by re-read or read-back"
+                       if unrestricted <= 1 else
+                       f"{unrestricted} unrestricted single-digit "
+                       "changes also pass, so the checksum alone "
+                       "cannot say which digit is wrong -- the "
+                       "named suspects are the plausible ones "
+                       "(transposition / OCR look-alike); "
+                       "re-read or read-back decides")}

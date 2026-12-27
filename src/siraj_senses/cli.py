@@ -57,8 +57,10 @@ def main(argv=None):
     rb.add_argument("--reply", help="human reply to judge against the plan in the file")
     rb.add_argument("--sources-json", help='reading->source map JSON, e.g. {"15":"ocr","50":"asr"}; needs --db')
     rb.add_argument("--db", help="journal db: record read-back outcomes per source (with --reply + --sources-json)")
-    ci = sub.add_parser("check-id", help="validate an identifier check digit (luhn/gs1/isbn10/isbn13/iban); extra values = checksum tie-break")
+    ci = sub.add_parser("check-id", help="validate an identifier check digit (luhn/gs1/isbn10/isbn13/iban/verhoeff/damm); extra values = checksum tie-break; --repair names repair suspects (single ? = erasure)")
     ci.add_argument("scheme"); ci.add_argument("values", nargs="+")
+    ci.add_argument("--repair", action="store_true",
+                    help="name repair suspects for one failing reading; never auto-applies")
     rc = sub.add_parser("reconcile", help="invoice arithmetic self-check from a JSON file (lines/subtotal/tax/total...)")
     rc.add_argument("file")
     vc = sub.add_parser("voices", help="discover Piper voices + MODEL_CARD license verdicts")
@@ -194,9 +196,13 @@ def main(argv=None):
             _print({"error": "bad_eagerness", "hint": str(e)}); return 1
         return 0
     if a.cmd == "check-id":
-        from .checkdigit import checksum_tiebreak, identifier_check
+        from .checkdigit import (checksum_tiebreak,
+                                 identifier_check,
+                                 identifier_repair)
         try:
-            out = (identifier_check(a.values[0], a.scheme)
+            out = (identifier_repair(a.values[0], a.scheme)
+                   if a.repair and len(a.values) == 1
+                   else identifier_check(a.values[0], a.scheme)
                    if len(a.values) == 1
                    else checksum_tiebreak(a.values, a.scheme))
         except ValueError as e:
