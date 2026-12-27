@@ -90,6 +90,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/26_image_facts.py](examples/26_image_facts.py) — zero-model eyes: header facts (EXIF display size, animation frames, progressive JPEG) and look() that degrades honestly instead of failing all-or-nothing
 - [examples/27_audio_facts.py](examples/27_audio_facts.py) — zero-model ears: WAV signal facts (peak/RMS dBFS, clipping, silence, dead/split channel) and an ASR-readiness verdict before any model runs
 - [examples/28_document_facts.py](examples/28_document_facts.py) — zero-model documents: container facts before any parser (lying extension, PDF encryption/active content, macro parts, zip-bomb shape) and a parse-ready verdict
+- [examples/29_degradation_gates.py](examples/29_degradation_gates.py) — degradation mirrors + gates: listen()/read_document() honest without models like look(), digital silence gated before Whisper, parse_ready=false refused before the parser, crest-aware gain (never fake LUFS)
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).

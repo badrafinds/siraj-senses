@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Degradation mirrors + pre-ASR / pre-parse gates + crest-aware
+  gain** (`pipeline.Senses.listen` / `read_document`,
+  `audio.audio_facts` gain_suggestion): listen() and
+  read_document() now degrade like look() -- stdlib facts always,
+  each model sense runs when installed (Silero else energy VAD,
+  Whisper, MarkItDown), a named pip hint per missing sense,
+  senses_ran accounting, nothing fabricated. Digital silence is
+  gated before Whisper (where it hallucinates); parse_ready=false
+  (encrypted PDF, zip-bomb shape, encrypted entries, empty)
+  refuses before MarkItDown inflates anything, facts + named
+  issues returned, extra events still fused. Crest-aware gain:
+  RMS-target gain capped by -1 dBFS peak headroom, wide crest
+  names the loudness shortfall and points at compression/
+  limiting instead of more gain; basis named rms_not_lufs (no
+  K-weighting/gating claimed); silence/clipped get no gain
+  number. Suggested, never applied. Example 29. Tests 480 -> 489.
 - **Zero-model documents: container facts + parse-ready verdict**
   (`docfacts.document_facts`, `senses_document_facts` tool,
   `document` CLI): completes the eyes/ears/documents zero-model

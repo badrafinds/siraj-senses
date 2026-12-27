@@ -19,6 +19,8 @@ from array import array
 _SILENCE_DBFS = -50.0          # 20 ms window RMS below this = silence
 _WINDOW_SECONDS = 0.02
 _CLIP_LEVEL = 0.999            # |sample| at/above = at the rail
+_TARGET_RMS_DBFS = -20.0       # speech RMS aim (NOT a LUFS measure)
+_PEAK_CEILING_DBFS = -1.0      # leave encoder/inter-sample headroom
 
 
 def _dbfs(ratio):
@@ -71,6 +73,48 @@ def _decode(block, fmt, bits):
             a.byteswap()
         return [v / 2147483648 for v in a]
     return None
+
+
+def _gain_suggestion(facts):
+    """Crest-aware gain: loudness gain capped by peak headroom.
+
+    RMS is not LUFS (no K-weighting, no gating), so this never
+    claims a LUFS value -- it aims RMS at -20 dBFS, a speech
+    level in the -16 LUFS stereo / -19 mono neighbourhood, and
+    caps the gain so the peak stays under -1 dBFS. When the
+    crest factor (peak - RMS) is wide, one cough eats the
+    headroom: gain alone cannot reach the target, the shortfall
+    is named and compression/limiting is the honest next step,
+    not more gain into clipping. Silence and clipped-at-capture
+    get no gain number at all: gain cannot invent signal or
+    un-destroy a waveform. Suggested only, never applied.
+    """
+    base = {"target_rms_dbfs": _TARGET_RMS_DBFS,
+            "peak_ceiling_dbfs": _PEAK_CEILING_DBFS,
+            "basis": "rms_dbfs_not_lufs_no_k_weighting_no_gating",
+            "applied": False}
+    if facts.get("peak_dbfs") is None or facts.get("rms_dbfs") is None:
+        return {**base, "suggested_gain_db": None,
+                "reason": "digital_silence_gain_invents_nothing"}
+    if facts.get("clipped_fraction", 0) > 0.001:
+        return {**base, "suggested_gain_db": None,
+                "reason": "clipped_at_capture_gain_cannot_restore"}
+    loudness_gain = _TARGET_RMS_DBFS - facts["rms_dbfs"]
+    headroom = _PEAK_CEILING_DBFS - facts["peak_dbfs"]
+    gain = min(loudness_gain, headroom)
+    shortfall = loudness_gain - gain
+    return {**base,
+            "suggested_gain_db": round(gain, 2),
+            "crest_factor_db": round(facts["peak_dbfs"]
+                                     - facts["rms_dbfs"], 2),
+            "peak_limited": shortfall > 0,
+            "loudness_shortfall_db": round(max(shortfall, 0.0), 2),
+            "resulting_peak_dbfs": round(facts["peak_dbfs"] + gain, 2),
+            "resulting_rms_dbfs": round(facts["rms_dbfs"] + gain, 2),
+            "reason": ("peak_headroom_caps_gain_compression_or_"
+                       "limiting_needed_not_more_gain"
+                       if shortfall > 0 else
+                       "gain_reaches_target_rms_under_peak_ceiling")}
 
 
 def audio_facts(path):
@@ -230,6 +274,7 @@ def audio_facts(path):
         issues.append("truncated_data_chunk_shorter_than_declared")
     facts["issues"] = issues
     facts["asr_ready"] = not issues
+    facts["gain_suggestion"] = _gain_suggestion(facts)
     facts["note"] = ("energy facts only: low energy is not proof "
                      "nobody spoke; speech verdicts belong to VAD")
     return facts

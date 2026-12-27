@@ -110,8 +110,13 @@ class DocumentGateTests(unittest.TestCase):
                 side_effect=InstallHint("missing optional dependency: x")):
             out = dispatch("senses_read_document",
                            {"document_path": self.html})
-        self.assertEqual(out["error"], "missing_dependency")
+        # degradation mirror: facts always, named hint, no fake text
         self.assertNotIn("markdown", out)
+        self.assertEqual(out["senses_ran"], [])
+        self.assertEqual(out["missing_senses"][0]["sense"], "markitdown")
+        self.assertIn("missing optional dependency",
+                      out["missing_senses"][0]["hint"])
+        self.assertTrue(out["document"]["parse_ready"])
 
     @unittest.skipUnless(importlib.util.find_spec("markitdown"),
                          "optional [documents] extra not installed")

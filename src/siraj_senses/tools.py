@@ -59,8 +59,12 @@ def tool_schemas():
          "inputSchema": {"type": "object", "required": ["document_path"],
           "properties": {"document_path": {"type": "string"}}}},
         {"name": "senses_listen", "description":
-         "Hear audio: Silero VAD (ONNX) voice windows + Whisper "
-         "transcript segments, VAD-confirmed on one timeline.",
+         "Hear audio, degrading honestly: stdlib audio facts "
+         "always (peak/RMS, crest-aware gain suggestion, ASR "
+         "verdict), Silero VAD when installed else stdlib energy "
+         "VAD, Whisper transcript when installed, named pip hint "
+         "per missing sense. Digital silence is gated before "
+         "Whisper -- never a fabricated transcript.",
          "inputSchema": {"type": "object", "required": ["audio_path"],
           "properties": {"audio_path": {"type": "string"},
                          "language": {"type": "string"}}}},
@@ -83,9 +87,13 @@ def tool_schemas():
                                   "items": {"type": "string"}}}}},
         {"name": "senses_read_document", "description":
          "Read a local document (PDF/Word/PowerPoint/Excel/HTML/CSV/"
-         "EPUB/...) as Markdown for the fusion brain, via MarkItDown. "
-         "Local files only: URLs refused, cloud/LLM conversion never "
-         "enabled, audio/images refused, size-capped.",
+         "EPUB/...) as Markdown for the fusion brain, via MarkItDown, "
+         "degrading honestly: container facts always, named pip "
+         "hint when MarkItDown is missing, and parse_ready=false "
+         "(encrypted, zip-bomb shape) refuses before the parser "
+         "runs. Local files only: URLs refused, cloud/LLM "
+         "conversion never enabled, audio/images refused, "
+         "size-capped.",
          "inputSchema": {"type": "object", "required": ["document_path"],
           "properties": {"document_path": {"type": "string"},
                          "max_bytes": {"type": "integer"},
@@ -684,8 +692,11 @@ def dispatch(name, args=None, senses=None):
                 return {"error": "document_not_found", "hint": str(e)}
         if name == "senses_listen":
             from .pipeline import Senses
-            return (senses or Senses()).listen(args["audio_path"],
-                                               args.get("language"))
+            try:
+                return (senses or Senses()).listen(
+                    args["audio_path"], args.get("language"))
+            except FileNotFoundError as e:
+                return {"error": "audio_not_found", "hint": str(e)}
         if name == "senses_speak":
             if args.get("license_checked") is not True:
                 return {"error": "license_not_checked",
