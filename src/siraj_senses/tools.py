@@ -200,7 +200,12 @@ def tool_schemas():
          "production. Pass history (verdicts for this slot) for "
          "the read-back budget: one changed-strategy retry, "
          "then escalate channel (type/show/keypad), never loop "
-         "the voice prompt. Agreement at low/normal stakes is "
+         "the voice prompt. plan+history returns the warm-"
+         "handoff escalation packet (attempts, localisation, "
+         "no-input vs no-match diagnosis, do_not_reask; "
+         "eliminated/suspect contents never travel, counts "
+         "only; trigger caller_requested/risk escalates "
+         "immediately). Agreement at low/normal stakes is "
          "implicit.",
          "inputSchema": {"type": "object",
           "properties": {"item": {"type": "object"},
@@ -213,7 +218,8 @@ def tool_schemas():
                          "group_index": {"type": "integer"},
                          "positions": {"type": "array"},
                          "history": {"type": "array"},
-                         "channels": {"type": "array"}}}},
+                         "channels": {"type": "array"},
+                         "trigger": {"type": "string"}}}},
         {"name": "senses_identifier_check", "description":
          "Check-digit validation for an identifier a sense read "
          "(scheme luhn/gs1/isbn10/isbn13/iban/verhoeff/damm): a "
@@ -327,6 +333,7 @@ def dispatch(name, args=None, senses=None):
                 return {"error": "bad_readback", "hint": str(e)}
         if name == "senses_identifier_readback":
             from .readback import (apply_identifier_readback,
+                                   escalation_packet,
                                    parse_identifier_reply,
                                    plan_identifier_readback,
                                    readback_next_action,
@@ -346,6 +353,13 @@ def dispatch(name, args=None, senses=None):
                             args["sources"])
                     finally:
                         journal.close()
+                if "history" in args and "plan" in args:
+                    return escalation_packet(
+                        args["plan"], args["history"],
+                        args.get("channels",
+                                 ("type", "show", "keypad")),
+                        trigger=args.get(
+                            "trigger", "budget_exhausted"))
                 if "history" in args:
                     return readback_next_action(
                         args["history"],

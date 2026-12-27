@@ -719,7 +719,7 @@ def apply_identifier_readback(journal, plan, reply, sources,
 
 E_SET = frozenset("BCDEGPTVZ")
 _FAILURE_VERDICTS = ("inconclusive", "impossible_produced",
-                     "group_length_mismatch")
+                     "group_length_mismatch", "splice_refused")
 _SUCCESS_VERDICTS = ("confirmed", "corrected")
 _CHANNELS = ("type", "show", "keypad")
 
@@ -865,3 +865,193 @@ def readback_next_action(history, channels=_CHANNELS, budget=2):
             "strategy": strategy, "channels": [],
             "note": "change strategy on every rung; never "
                     "repeat the same prompt verbatim"}
+
+
+# --- Escalation context packet (warm handoff) ----------------------
+# Warm-transfer practice: a handoff is judged by how much the
+# caller has to repeat, not by whether it connected. Cold transfer
+# (human starts from zero) is why callers hate phone trees; the
+# context packet -- verified facts, intent, actions already taken
+# and their side effects, open issue, attempt count -- is the
+# actual deliverable, and it must reach the human BEFORE they greet
+# the caller. Two inventions on top for read-back: (1) the packet
+# is menu-proof -- eliminated readings and repair suspects travel
+# as COUNTS only, never contents, so a human reading the packet
+# aloud cannot turn a guess into a menu pick or offer an
+# impossible value for yes-bias; offered readings and the caller's
+# own productions do travel (already spoken / already produced).
+# (2) failure-kind diagnosis splits no-input from no-match:
+# silence twice means the voice channel is dead (type/show first),
+# impossible values twice means the value is hard to say (keypad/
+# type first) -- same budget, different next channel, and the
+# packet says which instead of leaving the human to guess.
+# Splice refusals count into the same per-slot budget: a refused
+# splice is a failed attempt, not a free retry.
+
+_FAILURE_KINDS = {"inconclusive": "no_input",
+                  "impossible_produced": "no_match",
+                  "group_length_mismatch": "shape",
+                  "splice_refused": "shape"}
+_ESCALATION_TRIGGERS = ("budget_exhausted", "caller_requested",
+                        "risk")
+
+
+def splice_refused_entry(reason):
+    """History entry for a splice the protocol refused (multi-
+    group difference, wrong positions, no localisation). Append
+    it to the slot history so the refusal counts into the same
+    read-back budget instead of earning a free extra ask."""
+    return {"verdict": "splice_refused", "value": None,
+            "journal_outcome": None,
+            "note": f"splice refused: {reason}; counts as a "
+                    "failed attempt for this slot"}
+
+
+def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
+                      trigger="budget_exhausted"):
+    """Warm-handoff packet for a read-back slot that is leaving
+    the voice loop -- to another channel or to a human who must
+    not restart from zero.
+
+    Refuses before the budget is exhausted (trigger
+    ``budget_exhausted``) and after a success (nothing to hand
+    off). ``caller_requested`` / ``risk`` escalate immediately at
+    any attempt count: never make a caller ask twice. Carries
+    slot/scheme/stakes, offered readings (already spoken), the
+    caller's own productions and verdicts in order, localised
+    reask groups/positions, failure-kind diagnosis with a
+    recommended first channel, and an explicit do_not_reask list.
+    Eliminated readings and repair suspects are counts only --
+    their contents never travel, so the packet cannot be read
+    aloud as a menu."""
+    if trigger not in _ESCALATION_TRIGGERS:
+        raise ValueError(f"trigger must be one of "
+                         f"{_ESCALATION_TRIGGERS}, got {trigger!r}")
+    if not isinstance(plan, dict) or "readings" not in plan:
+        raise ValueError("plan must be a read-back plan dict")
+    nxt = readback_next_action(history, channels=channels,
+                               budget=budget)
+    if nxt["action"] == "done":
+        raise ValueError("slot already resolved; there is "
+                         "nothing to escalate")
+    if trigger == "budget_exhausted" and nxt["action"] not in (
+            "escalate_channel", "escalate_human"):
+        raise ValueError(
+            f"budget not exhausted (next action "
+            f"{nxt['action']!r}, {nxt['failures']} failure(s)); "
+            "retry with a changed strategy first, or pass "
+            "trigger='caller_requested'/'risk'")
+    entries = list(history or [])
+    # Only attempts since the last success belong to this slot's
+    # open issue; earlier resolved values are not the human's
+    # problem and must not be re-asked about either.
+    cut = 0
+    for i, item in enumerate(entries):
+        verdict = item.get("verdict") if isinstance(item, dict) \
+            else item
+        if verdict in _SUCCESS_VERDICTS:
+            cut = i + 1
+    attempts, kinds = [], {"no_input": 0, "no_match": 0,
+                           "shape": 0}
+    reask_groups, reask_positions = [], []
+    for item in entries[cut:]:
+        if isinstance(item, dict):
+            verdict = item.get("verdict")
+            attempts.append({
+                "verdict": verdict,
+                "produced": item.get("value"),
+                "reask_groups": item.get("reask_groups") or [],
+                "reask_positions":
+                    item.get("reask_positions") or []})
+            reask_groups = item.get("reask_groups") or reask_groups
+            reask_positions = (item.get("reask_positions")
+                               or reask_positions)
+        else:
+            verdict = item
+            attempts.append({"verdict": verdict,
+                             "produced": None,
+                             "reask_groups": [],
+                             "reask_positions": []})
+        if verdict in _FAILURE_KINDS:
+            kinds[_FAILURE_KINDS[verdict]] += 1
+    failures = sum(kinds.values())
+    if failures and kinds["no_input"] == failures:
+        diagnosis = "voice_channel_suspect"
+        prefer = ("type", "show", "keypad")
+        why = ("every attempt produced nothing: the voice "
+               "channel, not the value, is failing")
+    elif kinds["no_match"] and not kinds["no_input"]:
+        diagnosis = "value_hard_to_say"
+        prefer = ("keypad", "type", "show")
+        why = ("the caller produced values the checksum "
+               "rejects: saying it is the hard part")
+    elif failures:
+        diagnosis = "mixed_failures"
+        prefer = ("type", "keypad", "show")
+        why = "mixed no-input/no-match/shape failures"
+    else:
+        diagnosis = "no_attempts_yet"
+        prefer = tuple(channels or ())
+        why = f"escalated on {trigger} before any attempt"
+    available = list(channels or [])
+    recommended = next((c for c in prefer if c in available),
+                       None)
+    slot = plan.get("slot") or "value"
+    offered = [r["value"] for r in plan["readings"]]
+    action = nxt["action"]
+    if action not in ("escalate_channel", "escalate_human"):
+        # caller_requested / risk before budget: still leaves
+        # the voice loop now, channel if one exists else human.
+        action = ("escalate_channel" if available
+                  else "escalate_human")
+    do_not_reask = [
+        f"do not ask for the whole {slot} by voice again: "
+        f"{failures} attempt(s) already made",
+        "do not re-verify anything already confirmed in this "
+        "call; only this slot is open"]
+    if offered:
+        do_not_reask.append(
+            "offered reading(s) were already spoken to the "
+            "caller; do not present eliminated readings or "
+            "repair suspects as options (counts only in this "
+            "packet, by design)")
+    if reask_groups or reask_positions:
+        where = (f"group(s) {reask_groups}" if reask_groups
+                 else f"position(s) {reask_positions}")
+        do_not_reask.append(
+            f"the slip is already localised to {where}; the "
+            "rest of the caller's production stands -- do not "
+            "restart the whole string")
+    whisper = (f"{slot}"
+               + (f" ({plan['scheme']})" if plan.get("scheme")
+                  else "")
+               + f": {failures} failed voice attempt(s), "
+                 f"{diagnosis}; "
+               + (f"next channel {recommended}" if recommended
+                  and action == "escalate_channel"
+                  else "human handoff")
+               + "; caller must not repeat what is in the packet")
+    return {"kind": "escalation_packet", "slot": slot,
+            "scheme": plan.get("scheme"),
+            "stakes": plan.get("stakes"),
+            "trigger": trigger, "action": action,
+            "channels": available,
+            "recommended_first_channel": recommended,
+            "diagnosis": diagnosis, "diagnosis_note": why,
+            "failures": failures, "failure_kinds": kinds,
+            "offered_readings": offered,
+            "eliminated_count": len(plan.get("eliminated") or []),
+            "repair_suspect_count":
+                len(plan.get("repair_suspects") or []),
+            "attempts": attempts,
+            "reask_groups": reask_groups,
+            "reask_positions": reask_positions,
+            "open_issue": f"{slot} not confirmed by voice; "
+                          f"{why}",
+            "do_not_reask": do_not_reask,
+            "whisper": whisper,
+            "note": "warm handoff: packet reaches the next "
+                    "channel/human before they greet the caller; "
+                    "eliminated/suspect contents never travel "
+                    "(counts only) so the packet cannot become "
+                    "a spoken menu"}

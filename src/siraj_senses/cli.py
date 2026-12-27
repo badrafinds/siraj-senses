@@ -58,6 +58,10 @@ def main(argv=None):
     rb.add_argument("--sources-json", help='reading->source map JSON, e.g. {"15":"ocr","50":"asr"}; needs --db')
     rb.add_argument("--db", help="journal db: record read-back outcomes per source (with --reply + --sources-json)")
     rb.add_argument("--history-json", help='verdict history JSON for this slot, e.g. ["inconclusive","impossible_produced"]: returns the budget next action (retry changed / escalate channel)')
+    rb.add_argument("--packet", action="store_true",
+                    help="file is a read-back plan: with --history-json, print the warm-handoff escalation packet instead of the next action")
+    rb.add_argument("--trigger", default="budget_exhausted",
+                    help="escalation trigger with --packet: budget_exhausted/caller_requested/risk")
     rb.add_argument("--identifier", action="store_true",
                     help="identifier claim/conflict/plan: NATO-word read-back, eliminated readings never offered")
     ci = sub.add_parser("check-id", help="validate an identifier check digit (luhn/gs1/isbn10/isbn13/iban/verhoeff/damm); extra values = checksum tie-break; --repair names repair suspects (single ? = erasure)")
@@ -214,7 +218,7 @@ def main(argv=None):
         return 0 if out.get("valid", out.get("decisive")) else 1
     if a.cmd == "readback":
         from .readback import (apply_identifier_readback,
-                               apply_readback,
+                               apply_readback, escalation_packet,
                                parse_identifier_reply,
                                parse_readback_reply,
                                plan_identifier_readback, plan_readback,
@@ -228,6 +232,12 @@ def main(argv=None):
         try:
             with open(a.file) as fh:
                 data = json.load(fh)
+            if a.history_json and a.packet:
+                out = escalation_packet(
+                    data, json.loads(a.history_json),
+                    trigger=a.trigger)
+                _print(out)
+                return 1
             if a.history_json:
                 out = readback_next_action(
                     json.loads(a.history_json))

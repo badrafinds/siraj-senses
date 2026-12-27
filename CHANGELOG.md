@@ -1,5 +1,24 @@
 # Changelog
 ## Unreleased
+- **Escalation context packet** (`readback.escalation_packet` /
+  `splice_refused_entry`): escalating without context is a cold
+  transfer -- the human starts from zero and the caller repeats
+  everything, which is what makes handoffs hated. When the
+  read-back budget escalates (or immediately on
+  `trigger="caller_requested"`/`"risk"` -- never make a caller ask
+  twice), the packet carries slot/scheme/stakes, offered readings,
+  the caller's own productions and verdicts, localised reask
+  groups/positions, a one-line whisper, and an explicit
+  `do_not_reask` list. Two inventions: menu-proof handoff --
+  eliminated readings and repair suspects travel as counts only,
+  never contents, so the packet cannot be read aloud as options;
+  and failure-kind diagnosis -- silence twice = dead voice channel
+  (type/show first), impossible values twice = hard-to-say value
+  (keypad/type first), same budget, different next channel.
+  Refuses before budget exhaustion and after a success; splice
+  refusals now count into the same per-slot budget. Tool
+  `senses_identifier_readback` plan+history route, CLI
+  `readback --packet --history-json`, example 18. Tests 321 -> 336.
 - **Read-back budget + E-set targeted re-ask**
   (`readback.readback_next_action` / `eset_reask_positions` /
   `splice_identifier_positions`): a verify loop that repeats the
