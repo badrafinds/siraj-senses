@@ -267,3 +267,258 @@ def apply_readback(journal, plan, reply, sources, weight=1.0):
             note=f"readback {slot}={verdict['value']} "
                  f"{verdict['verdict']}"))
     return {**verdict, "recorded": recorded}
+
+
+# --- Identifier read-back: NATO encoding-switch -------------------
+# Alphanumeric capture is all-or-nothing: word accuracy 98.4% still
+# left only 81.7% of whole identifiers right (SNuC corpus, Barker
+# et al. LREC 2022), because codes have no linguistic prior to
+# rescue a misheard character and the E-set letters (B C D E G P
+# T V Z) are near-homophones at telephone bandwidth. The NATO
+# alphabet exists exactly for this: each letter becomes a distinct
+# multi-syllable word. So identifier confirmation switches encoding
+# twice over -- letters as NATO words, digits as digit words --
+# and the human produces the whole string, never approves it.
+# Two rules the numeric protocol did not need, invented here:
+# eliminated readings and repair suspects are NEVER spoken in the
+# prompt (offering an impossible reading invites yes-bias toward
+# it; offering a suspect turns a guess into a menu), and a produced
+# value that fails its own checksum is not a correction -- it
+# cannot be the issued identifier, so it journals nothing and the
+# agent asks again (the human may simply have misspoken; sources
+# are not refuted by an impossible value).
+
+_NATO = {
+    "A": "alfa", "B": "bravo", "C": "charlie", "D": "delta",
+    "E": "echo", "F": "foxtrot", "G": "golf", "H": "hotel",
+    "I": "india", "J": "juliett", "K": "kilo", "L": "lima",
+    "M": "mike", "N": "november", "O": "oscar", "P": "papa",
+    "Q": "quebec", "R": "romeo", "S": "sierra", "T": "tango",
+    "U": "uniform", "V": "victor", "W": "whiskey", "X": "xray",
+    "Y": "yankee", "Z": "zulu",
+}
+_WORD_NATO = {w: c for c, w in _NATO.items()}
+_WORD_NATO.update({"alpha": "A", "juliet": "J", "x": None})
+del _WORD_NATO["x"]  # bare letter names are the E-set trap itself
+
+
+def _clean_identifier(value):
+    if not isinstance(value, str):
+        raise ValueError(f"not an identifier reading: {value!r}")
+    text = re.sub(r"[\s\-]", "", value).upper()
+    if not text or not text.isalnum():
+        raise ValueError(f"not an identifier reading: {value!r}")
+    return text
+
+
+def identifier_words(value):
+    """'DE89' -> 'delta echo eight nine'. Letters NATO, digits
+    digit-words, one character one word. Anything that is not
+    alphanumeric refuses rather than being silently dropped."""
+    text = _clean_identifier(value)
+    return " ".join(_NATO[ch] if ch.isalpha()
+                    else _DIGIT_WORDS[int(ch)] for ch in text)
+
+
+def plan_identifier_readback(item, stakes="normal"):
+    """Plan confirmation for an identifier claim/conflict dict
+    from fuse() (identifier_slot_agreement,
+    identifier_checksum_tiebreak, identifier_slot_mismatch,
+    identifier_checksum_failure).
+
+    Only well-formed readings are offered: a tie-break survivor,
+    or rival readings the checksum could not eliminate.
+    Eliminated readings and repair suspects are carried in the
+    plan for attribution but never spoken -- the prompt must not
+    put an impossible value in the human's mouth. A checksum
+    failure offers nothing and asks for the whole identifier
+    produced character by character. Exact agreement at
+    low/normal stakes is implicit, as with numbers."""
+    if stakes not in _STAKES:
+        raise ValueError(f"stakes must be one of {_STAKES}, "
+                         f"got {stakes!r}")
+    if not isinstance(item, dict):
+        raise ValueError("item must be a fusion identifier "
+                         "claim/conflict dict")
+    slot = item.get("slot") or "identifier"
+    eliminated = [_clean_identifier(v)
+                  for v in item.get("eliminated") or []]
+    suspects = [_clean_identifier(v)
+                for v in item.get("repair_suspects") or []]
+    survivor = item.get("survivor") or item.get("value")
+    if survivor:
+        offered = [_clean_identifier(survivor)]
+    else:
+        offered = [r for r in (_clean_identifier(v) for v in
+                               item.get("readings") or [])
+                   if r not in eliminated]
+    if not offered and not eliminated and not suspects:
+        raise ValueError("item carries no identifier reading "
+                         "to confirm")
+    reasons = []
+    if item.get("kind") == "identifier_checksum_tiebreak":
+        reasons.append("checksum_tiebreak_survivor_unconfirmed")
+    if len(offered) > 1:
+        reasons.append("well_formed_rivals")
+    if not offered:
+        reasons.append("no_well_formed_reading")
+    if stakes in ("high", "critical"):
+        reasons.append(f"{stakes}_stakes")
+    spoken = [{"value": v, "spoken_words": identifier_words(v)}
+              for v in offered]
+    plan = {"kind": "identifier_readback", "slot": slot,
+            "scheme": item.get("scheme"), "stakes": stakes,
+            "reasons": reasons, "readings": spoken,
+            "eliminated": eliminated, "repair_suspects": suspects,
+            "note": "eliminated readings and repair suspects are "
+                    "never spoken: offering an impossible value "
+                    "invites yes-bias, offering a suspect turns "
+                    "a guess into a menu"}
+    if not reasons:
+        return {**plan, "mode": "implicit", "prompt": None,
+                "note": "independent agreement on a well-formed "
+                        "identifier at low/normal stakes: "
+                        "mention it, do not spend a turn"}
+    how = ("character by character -- NATO words for letters, "
+           "digit words for digits")
+    if len(spoken) == 1:
+        prompt = (f"I have {slot} {spoken[0]['spoken_words']}. "
+                  f"Say it back {how}, or produce the correct "
+                  f"one whole.")
+    elif spoken:
+        options = " or ".join(s["spoken_words"] for s in spoken)
+        prompt = (f"For {slot} I have more than one well-formed "
+                  f"reading: {options}. Produce the correct one "
+                  f"{how}.")
+    else:
+        prompt = (f"I could not read a well-formed {slot}. "
+                  f"Produce the whole identifier {how}.")
+    return {**plan, "mode": "explicit", "prompt": prompt}
+
+
+def _reply_identifier(text):
+    """Identifier a reply actually produces, or None. NATO words
+    and digit words count; a typed alphanumeric token counts
+    (typing is a different channel from hearing); bare letter
+    names and yes/roger produce nothing -- they are the
+    confusion class this protocol exists to avoid."""
+    if not isinstance(text, str):
+        return None
+    out, started = [], False
+    for tok in re.findall(r"[a-z0-9]+", text.lower()):
+        if tok in _WORD_NATO:
+            out.append(_WORD_NATO[tok]); started = True
+        elif tok in _WORD_DIGIT:
+            out.append(_WORD_DIGIT[tok]); started = True
+        elif tok.isdigit():
+            out.extend(tok); started = True
+        elif len(tok) >= 4 and any(c.isdigit() for c in tok):
+            out.extend(tok.upper()); started = True
+        elif started:
+            break  # production ended; trailing words are not it
+    return "".join(out) or None
+
+
+def parse_identifier_reply(plan, reply):
+    """Judge a reply against a plan_identifier_readback() plan.
+
+    confirmed: produced value matches an offered reading.
+    corrected: produced a different value that passes its own
+    checksum (matching a repair suspect is named -- the human
+    produced it unprompted, which is evidence, not a menu pick).
+    impossible_produced: produced value is an eliminated reading
+    or fails its checksum -- it cannot be the issued identifier,
+    so nothing is confirmed, corrected or journaled; ask again.
+    inconclusive: nothing (or only a fragment) produced."""
+    offered = [r["value"] for r in plan["readings"]]
+    produced = _reply_identifier(reply)
+    shortest = min((len(v) for v in offered), default=4)
+    if produced is None or len(produced) < shortest:
+        return {"verdict": "inconclusive", "value": None,
+                "journal_outcome": None,
+                "note": "reply produced no whole identifier; "
+                        "yes/roger/bare letter names confirm "
+                        "nothing -- ask for NATO words and "
+                        "digit words, character by character"}
+    if produced in offered:
+        return {"verdict": "confirmed", "value": produced,
+                "journal_outcome": "verified",
+                "note": "identifier produced in NATO/digit-word "
+                        "encoding matches the reading"}
+    scheme = plan.get("scheme")
+    impossible = produced in (plan.get("eliminated") or [])
+    if not impossible and scheme:
+        from .checkdigit import identifier_check
+        try:
+            impossible = not identifier_check(produced,
+                                              scheme)["valid"]
+        except ValueError:
+            impossible = True  # wrong shape cannot be issued
+        if scheme == "isbn13" and produced[:3] not in ("978",
+                                                       "979"):
+            impossible = True  # Bookland: a barcode, not an ISBN
+    if impossible:
+        return {"verdict": "impossible_produced",
+                "value": produced, "journal_outcome": None,
+                "note": "produced value cannot be the issued "
+                        "identifier (eliminated reading or "
+                        "checksum/shape failure); nothing "
+                        "journaled -- ask again, check the "
+                        "scheme label"}
+    note = ("full produced identifier is the corrected value "
+            "(restart-whole, never a patch)")
+    if produced in (plan.get("repair_suspects") or []):
+        note += ("; it matches a repair suspect the human was "
+                 "never offered, so production -- not a menu "
+                 "pick -- is the evidence")
+    return {"verdict": "corrected", "value": produced,
+            "journal_outcome": "refuted", "note": note}
+
+
+def apply_identifier_readback(journal, plan, reply, sources,
+                              weight=1.0):
+    """Judge an identifier reply AND journal per source, closing
+    repair -> re-read -> credibility for identifiers.
+
+    ``sources`` maps offered AND eliminated readings to their
+    source(s). Confirmed: the offered reading's sources verify,
+    every other source (rival or eliminated -- an impossible
+    reading is now proven wrong) refutes, unless it also
+    produced the winner. Corrected: everyone refutes, nobody
+    verifies (no sense produced the true value, even when it
+    matches a repair suspect). Inconclusive and
+    impossible_produced record NOTHING."""
+    if not isinstance(sources, dict):
+        raise ValueError("sources must map reading -> source(s)")
+    offered = [r["value"] for r in plan["readings"]]
+    known = offered + list(plan.get("eliminated") or [])
+    unknown = [k for k in sources if k not in known]
+    if unknown:
+        raise ValueError(f"sources for readings not in plan: "
+                         f"{unknown} (plan readings: {known})")
+
+    def sources_of(reading):
+        raw = sources.get(reading) or []
+        if isinstance(raw, str):
+            raw = [raw]
+        return [str(s) for s in raw if str(s).strip()]
+
+    verdict = parse_identifier_reply(plan, reply)
+    if verdict["verdict"] not in ("confirmed", "corrected"):
+        return {**verdict, "recorded": []}
+    if verdict["verdict"] == "confirmed":
+        winners = sources_of(verdict["value"])
+        losers = [s for r in known if r != verdict["value"]
+                  for s in sources_of(r) if s not in winners]
+        outcomes = [(s, True) for s in dict.fromkeys(winners)]
+        outcomes += [(s, False) for s in dict.fromkeys(losers)]
+    else:
+        everyone = [s for r in known for s in sources_of(r)]
+        outcomes = [(s, False) for s in dict.fromkeys(everyone)]
+    slot = plan.get("slot") or "identifier"
+    recorded = [journal.record_outcome(
+        source, verified, weight=weight,
+        note=f"identifier readback {slot}={verdict['value']} "
+             f"{verdict['verdict']}")
+        for source, verified in outcomes]
+    return {**verdict, "recorded": recorded}

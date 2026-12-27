@@ -91,7 +91,7 @@ class Tools(unittest.TestCase):
         tools = tool_schemas()
         self.assertEqual({t["name"] for t in tools},
             {"senses_look","senses_listen","senses_speak","senses_voices","senses_fuse",
-             "senses_turn_check", "senses_doctor","senses_credibility","senses_record_outcome","senses_reconcile", "senses_readback", "senses_identifier_check", "senses_replay","senses_read_document","senses_vad","senses_stream_listen"})
+             "senses_turn_check", "senses_doctor","senses_credibility","senses_record_outcome","senses_reconcile", "senses_readback", "senses_identifier_check", "senses_identifier_readback", "senses_replay","senses_read_document","senses_vad","senses_stream_listen"})
         for t in tools:
             self.assertEqual(t["inputSchema"]["type"], "object")
             self.assertTrue(t["description"])

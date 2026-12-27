@@ -57,6 +57,8 @@ def main(argv=None):
     rb.add_argument("--reply", help="human reply to judge against the plan in the file")
     rb.add_argument("--sources-json", help='reading->source map JSON, e.g. {"15":"ocr","50":"asr"}; needs --db')
     rb.add_argument("--db", help="journal db: record read-back outcomes per source (with --reply + --sources-json)")
+    rb.add_argument("--identifier", action="store_true",
+                    help="identifier claim/conflict/plan: NATO-word read-back, eliminated readings never offered")
     ci = sub.add_parser("check-id", help="validate an identifier check digit (luhn/gs1/isbn10/isbn13/iban/verhoeff/damm); extra values = checksum tie-break; --repair names repair suspects (single ? = erasure)")
     ci.add_argument("scheme"); ci.add_argument("values", nargs="+")
     ci.add_argument("--repair", action="store_true",
@@ -210,8 +212,17 @@ def main(argv=None):
         _print(out)
         return 0 if out.get("valid", out.get("decisive")) else 1
     if a.cmd == "readback":
-        from .readback import (apply_readback, parse_readback_reply,
-                               plan_readback)
+        from .readback import (apply_identifier_readback,
+                               apply_readback,
+                               parse_identifier_reply,
+                               parse_readback_reply,
+                               plan_identifier_readback, plan_readback)
+        plan_fn = (plan_identifier_readback if a.identifier
+                   else plan_readback)
+        parse_fn = (parse_identifier_reply if a.identifier
+                    else parse_readback_reply)
+        apply_fn = (apply_identifier_readback if a.identifier
+                    else apply_readback)
         try:
             with open(a.file) as fh:
                 data = json.load(fh)
@@ -222,18 +233,19 @@ def main(argv=None):
                 from .journal import EventJournal
                 journal = EventJournal(a.db)
                 try:
-                    out = apply_readback(
+                    out = apply_fn(
                         journal, data, a.reply,
                         json.loads(a.sources_json))
                 finally:
                     journal.close()
             else:
-                out = (parse_readback_reply(data, a.reply) if a.reply
-                       else plan_readback(data, a.stakes))
+                out = (parse_fn(data, a.reply) if a.reply
+                       else plan_fn(data, a.stakes))
         except (ValueError, TypeError, KeyError, OSError) as e:
             _print({"error": "bad_readback", "hint": str(e)}); return 1
         _print(out)
-        return 1 if out.get("verdict") == "inconclusive" else 0
+        return 1 if out.get("verdict") in ("inconclusive",
+                                              "impossible_produced") else 0
     if a.cmd == "reconcile":
         from .reconcile import reconcile_invoice
         try:

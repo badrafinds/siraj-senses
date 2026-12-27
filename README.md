@@ -75,6 +75,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/12_checkdigit_readback.py](examples/12_checkdigit_readback.py) — checksum tie-break eliminates, never confirms; read-back verdicts journal per source so credibility learns
 - [examples/13_identifier_repair.py](examples/13_identifier_repair.py) — identifier repair suspects (erasure fill reconstructed-not-read, transposition/glyph suspects, ambiguity counted), Verhoeff/Damm catch the 09↔90 swap Luhn misses
 - [examples/14_identifier_fusion.py](examples/14_identifier_fusion.py) — identifier slots in fusion: checksum as a third sense (agree-valid accepts, agree-impossible conflicts, tie-break eliminates never confirms)
+- [examples/15_identifier_readback.py](examples/15_identifier_readback.py) — identifier outcome loop: NATO-word read-back, eliminated readings never offered, verdicts journal per source
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -222,6 +223,7 @@ slot conflicts (incl. spoken number words), journal-driven
 credibility, arithmetic reconciliation and numeric slot
 agreement, read-back confirmation (outcomes auto-journaled per
 source) and check-digit identifier validation (incl. Verhoeff/Damm) and
-identifier repair suspects and identifier slots in fusion — 269 tests.
+identifier repair suspects, identifier slots in fusion and the
+NATO identifier read-back outcome loop — 288 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

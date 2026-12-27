@@ -176,6 +176,26 @@ def tool_schemas():
                          "reply": {"type": "string"},
                          "sources": {"type": "object"},
                          "journal_path": {"type": "string"}}}},
+        {"name": "senses_identifier_readback", "description":
+         "Identifier outcome loop for an identifier claim/conflict "
+         "from senses_fuse: NATO encoding-switch read-back -- "
+         "letters as NATO words (delta echo), digits as digit "
+         "words, human produces the whole identifier; eliminated "
+         "readings and repair suspects are never spoken in the "
+         "prompt (offering an impossible value invites yes-bias). "
+         "A produced value failing its own checksum is "
+         "impossible_produced and journals nothing. Pass item "
+         "(+stakes) to plan, or plan+reply to judge; "
+         "sources+journal_path journals the verdict per source "
+         "so credibility learns. Agreement at low/normal stakes "
+         "is implicit.",
+         "inputSchema": {"type": "object",
+          "properties": {"item": {"type": "object"},
+                         "stakes": {"type": "string"},
+                         "plan": {"type": "object"},
+                         "reply": {"type": "string"},
+                         "sources": {"type": "object"},
+                         "journal_path": {"type": "string"}}}},
         {"name": "senses_identifier_check", "description":
          "Check-digit validation for an identifier a sense read "
          "(scheme luhn/gs1/isbn10/isbn13/iban/verhoeff/damm): a "
@@ -285,6 +305,31 @@ def dispatch(name, args=None, senses=None):
                                                 args["reply"])
                 return plan_readback(args["claim"],
                                      args.get("stakes", "normal"))
+            except (ValueError, TypeError, KeyError) as e:
+                return {"error": "bad_readback", "hint": str(e)}
+        if name == "senses_identifier_readback":
+            from .readback import (apply_identifier_readback,
+                                   parse_identifier_reply,
+                                   plan_identifier_readback)
+            try:
+                if "reply" in args and "sources" in args:
+                    if not args.get("journal_path"):
+                        return {"error": "bad_readback", "hint":
+                                "sources given but no journal_path: "
+                                "outcomes would be recorded nowhere"}
+                    from .journal import EventJournal
+                    journal = EventJournal(args["journal_path"])
+                    try:
+                        return apply_identifier_readback(
+                            journal, args["plan"], args["reply"],
+                            args["sources"])
+                    finally:
+                        journal.close()
+                if "reply" in args:
+                    return parse_identifier_reply(args["plan"],
+                                                  args["reply"])
+                return plan_identifier_readback(
+                    args["item"], args.get("stakes", "normal"))
             except (ValueError, TypeError, KeyError) as e:
                 return {"error": "bad_readback", "hint": str(e)}
         if name == "senses_doctor":

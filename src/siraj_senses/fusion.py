@@ -363,7 +363,8 @@ def _identifier_claims(ev, discounts):
                 f"{', '.join(eliminated)}); checksum eliminates "
                 "the failing side but cannot confirm the survivor",
                 all_events, weaker,
-                {"slot": slot, "readings": sorted(readings),
+                {"slot": slot, "scheme": obs["scheme"],
+                 "readings": sorted(readings),
                  "eliminated": eliminated, "survivor": value})
         elif len(valid) >= 2:
             weaker = min(max(e.confidence for e, _ in rows)
@@ -374,7 +375,9 @@ def _identifier_claims(ev, discounts):
                 "pass their checksum -- well-formed rivals, the "
                 "checksum cannot decide; verify which is meant",
                 all_events, weaker,
-                {"slot": slot, "readings": sorted(readings),
+                {"slot": slot,
+                 "scheme": observations[0][1]["scheme"],
+                 "readings": sorted(readings),
                  "eliminated": sorted(invalid), "survivor": None})
         else:
             # No well-formed reading: every sense agrees on, or
@@ -405,7 +408,9 @@ def _identifier_claims(ev, discounts):
                    + ", ".join(suspects) if suspects else ""),
                 all_events,
                 min(e.confidence for e, _ in rows) * 0.9,
-                {"slot": slot, "readings": sorted(readings),
+                {"slot": slot,
+                 "scheme": observations[0][1]["scheme"],
+                 "readings": sorted(readings),
                  "eliminated": sorted(readings), "survivor": None,
                  "repair_suspects": suspects})
     return claims, conflicts

@@ -1,5 +1,27 @@
 # Changelog
 ## Unreleased
+- **Identifier outcome loop** (`readback.plan_identifier_readback` /
+  `parse_identifier_reply` / `apply_identifier_readback`): fusion
+  could eliminate an impossible identifier but nothing closed the
+  circuit. Now the survivor (or well-formed rivals) is spoken
+  character by character -- letters as NATO words, digits as digit
+  words, because alphanumeric capture is all-or-nothing (98.4%
+  word accuracy, 81.7% whole-identifier, SNuC) and E-set letters
+  (B C D E G P T V Z) are near-homophones. Eliminated readings and
+  repair suspects are NEVER spoken in the prompt: offering an
+  impossible value invites yes-bias, offering a suspect turns a
+  guess into a menu. A checksum failure offers nothing and asks
+  for the whole identifier produced. Produced values are gated by
+  their own checksum: producing an eliminated or checksum-failing
+  value is `impossible_produced` and journals nothing (the human
+  may have misspoken; sources are not refuted by an impossible
+  value); a produced value matching an un-offered repair suspect
+  counts as correction by production, not menu pick. Confirmed
+  credits the winner and refutes rival/eliminated sources;
+  corrected refutes everyone; yes/roger/bare letter names and
+  fragments are inconclusive. Identifier conflicts now carry
+  `scheme`. Tool `senses_identifier_readback` (17 tools), CLI
+  `readback --identifier`, example 15. Tests 269 -> 288.
 - **Identifier slots in fusion** (`checkdigit.extract_identifier_slots`,
   `fusion._identifier_claims`): identifiers were skipped as
   arithmetic, so a misread ISBN flowed through unchecked. Now
