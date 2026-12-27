@@ -28,6 +28,13 @@ CREATE TABLE IF NOT EXISTS outcomes(
   weight REAL NOT NULL,
   ts REAL NOT NULL,
   note TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS escalations(
+  rowid INTEGER PRIMARY KEY AUTOINCREMENT,
+  slot TEXT, scheme TEXT, channel TEXT NOT NULL,
+  resolved INTEGER NOT NULL, acknowledged INTEGER NOT NULL,
+  repeat_asked TEXT NOT NULL DEFAULT '[]',
+  avoidable_repeat_count INTEGER NOT NULL DEFAULT 0,
+  diagnosis TEXT, trigger TEXT, ts REAL NOT NULL);
 """
 
 class EventJournal:
@@ -112,6 +119,53 @@ class EventJournal:
         return credibility_from_sessions(
             grouped, outcomes=self.outcomes(),
             half_life_days=half_life_days, now=now)
+
+    def record_escalation(self, outcome):
+        """Journal one escalation_outcome dict (readback.py):
+        which channel/human got the packet, whether they picked
+        it up and resolved the slot, and what they re-asked.
+        Feeds learned_channel_order; unacknowledged packets stay
+        visible instead of assumed complete."""
+        if not isinstance(outcome, dict) or \
+                outcome.get("kind") != "escalation_outcome":
+            raise ValueError("outcome must be an "
+                             "escalation_outcome dict")
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO escalations(slot,scheme,channel,"
+                "resolved,acknowledged,repeat_asked,"
+                "avoidable_repeat_count,diagnosis,trigger,ts)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (outcome.get("slot"), outcome.get("scheme"),
+                 outcome["channel"],
+                 1 if outcome["resolved"] else 0,
+                 1 if outcome["acknowledged"] else 0,
+                 json.dumps(outcome.get("repeat_asked") or []),
+                 int(outcome.get("avoidable_repeat_count") or 0),
+                 outcome.get("diagnosis"),
+                 outcome.get("trigger"), time.time()))
+            self._db.commit()
+        return {"slot": outcome.get("slot"),
+                "channel": outcome["channel"],
+                "verdict": outcome.get("verdict"),
+                "recorded": True}
+
+    def escalations(self, slot=None):
+        q, args = ("SELECT slot,scheme,channel,resolved,"
+                   "acknowledged,repeat_asked,"
+                   "avoidable_repeat_count,diagnosis,trigger,ts"
+                   " FROM escalations"), []
+        if slot is not None:
+            q += " WHERE slot=?"; args.append(slot)
+        q += " ORDER BY rowid"
+        return [{"kind": "escalation_outcome", "slot": a,
+                 "scheme": b, "channel": c, "resolved": bool(d),
+                 "acknowledged": bool(e),
+                 "repeat_asked": json.loads(f),
+                 "avoidable_repeat_count": g, "diagnosis": h,
+                 "trigger": i, "ts": j}
+                for a, b, c, d, e, f, g, h, i, j
+                in self._db.execute(q, args).fetchall()]
 
     def export_jsonl(self, path, session=None):
         ev = self.events(session=session, limit=10**9)

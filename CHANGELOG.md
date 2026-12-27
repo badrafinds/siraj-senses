@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Escalation outcome loop** (`readback.escalation_outcome` /
+  `record_escalation_outcome` / `learned_channel_order`, journal
+  `escalations` table): a packet nobody picked up is not a
+  handoff. Each escalation now journals which channel/human got
+  it, whether they acknowledged it, whether the slot resolved,
+  and which packet fields they re-asked anyway -- sliced by
+  reason, because policy re-verification and a value corrected
+  mid-transfer are not packet failures; only avoidable repeats
+  count against handoff quality (repeat-ask rate over
+  acknowledged handoffs, None never fake 0 with no data).
+  Re-asking a field the packet never carried raises: a missing
+  field is not a repeat. Channel routing learns per slot/scheme
+  with Beta shrinkage, but only >=2 acknowledged resolutions may
+  outrank the failure-kind heuristic -- one lucky success is an
+  anecdote; unacknowledged packets credit/debit nobody, and
+  resolution without acknowledgement never credits the channel.
+  `escalation_packet(outcomes=...)` applies the learned order,
+  tool packet+outcome / outcomes routes, CLI
+  `readback --outcome-channel --resolved --db`, example 19.
+  Tests 336 -> 353.
 - **Test-suite stdout hygiene** (maintenance): CLI tests captured
   stdout instead of leaking 102 lines of doctor/voice JSON into the
   test run, and now assert the actual payload (bad_json error,

@@ -205,8 +205,15 @@ def tool_schemas():
          "no-input vs no-match diagnosis, do_not_reask; "
          "eliminated/suspect contents never travel, counts "
          "only; trigger caller_requested/risk escalates "
-         "immediately). Agreement at low/normal stakes is "
-         "implicit.",
+         "immediately; pass outcomes to let journaled "
+         "resolutions outrank the failure-kind channel guess). "
+         "packet+outcome_channel+resolved judges the handoff "
+         "(acknowledged flag, repeat_asked fields with reasons; "
+         "only avoidable re-asks count against it, "
+         "unacknowledged credits nobody) and journals it with "
+         "journal_path; outcomes+slot ranks channels learned "
+         "from real resolutions (>=2 acknowledged wins needed). "
+         "Agreement at low/normal stakes is implicit.",
          "inputSchema": {"type": "object",
           "properties": {"item": {"type": "object"},
                          "stakes": {"type": "string"},
@@ -219,7 +226,15 @@ def tool_schemas():
                          "positions": {"type": "array"},
                          "history": {"type": "array"},
                          "channels": {"type": "array"},
-                         "trigger": {"type": "string"}}}},
+                         "trigger": {"type": "string"},
+                         "packet": {"type": "object"},
+                         "outcome_channel": {"type": "string"},
+                         "resolved": {"type": "boolean"},
+                         "acknowledged": {"type": "boolean"},
+                         "repeat_asked": {"type": "array"},
+                         "outcomes": {"type": "array"},
+                         "slot": {"type": "string"},
+                         "scheme": {"type": "string"}}}},
         {"name": "senses_identifier_check", "description":
          "Check-digit validation for an identifier a sense read "
          "(scheme luhn/gs1/isbn10/isbn13/iban/verhoeff/damm): a "
@@ -333,7 +348,9 @@ def dispatch(name, args=None, senses=None):
                 return {"error": "bad_readback", "hint": str(e)}
         if name == "senses_identifier_readback":
             from .readback import (apply_identifier_readback,
+                                   escalation_outcome,
                                    escalation_packet,
+                                   learned_channel_order,
                                    parse_identifier_reply,
                                    plan_identifier_readback,
                                    readback_next_action,
@@ -353,13 +370,38 @@ def dispatch(name, args=None, senses=None):
                             args["sources"])
                     finally:
                         journal.close()
+                if "packet" in args and "outcome_channel" in args:
+                    outcome = escalation_outcome(
+                        args["packet"], args["outcome_channel"],
+                        args["resolved"],
+                        args.get("acknowledged", True),
+                        args.get("repeat_asked", ()))
+                    if args.get("journal_path"):
+                        from .journal import EventJournal
+                        journal = EventJournal(
+                            args["journal_path"])
+                        try:
+                            journal.record_escalation(outcome)
+                        finally:
+                            journal.close()
+                        outcome["journaled"] = True
+                    return outcome
+                if "outcomes" in args and "plan" not in args:
+                    return learned_channel_order(
+                        args["outcomes"],
+                        slot=args.get("slot"),
+                        scheme=args.get("scheme"),
+                        channels=args.get(
+                            "channels",
+                            ("type", "show", "keypad")))
                 if "history" in args and "plan" in args:
                     return escalation_packet(
                         args["plan"], args["history"],
                         args.get("channels",
                                  ("type", "show", "keypad")),
                         trigger=args.get(
-                            "trigger", "budget_exhausted"))
+                            "trigger", "budget_exhausted"),
+                        outcomes=args.get("outcomes"))
                 if "history" in args:
                     return readback_next_action(
                         args["history"],

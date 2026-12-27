@@ -79,6 +79,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/16_chunked_identifier_readback.py](examples/16_chunked_identifier_readback.py) — chunked IBAN read-back: printed groups of four, boundary echo, slip localised to one group, splice re-production checksum-gated
 - [examples/17_readback_budget.py](examples/17_readback_budget.py) — read-back budget + E-set targeted re-ask: one changed-strategy retry, then switch channel (type/show/keypad) instead of looping the voice prompt; E-set-only slips re-produce just those positions
 - [examples/18_escalation_packet.py](examples/18_escalation_packet.py) — escalation context packet: warm handoff so the caller repeats nothing (attempts, localisation, no-input vs no-match diagnosis, do-not-reask; eliminated/suspect contents never travel, counts only)
+- [examples/19_escalation_outcome.py](examples/19_escalation_outcome.py) — escalation outcome loop: journal which channel/human picked the packet up and resolved the slot, count only avoidable re-asks against handoff quality, and let two acknowledged wins outrank the failure-kind channel guess
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -230,6 +231,6 @@ identifier repair suspects, identifier slots in fusion and the
 NATO identifier read-back outcome loop and chunked long-identifier
 read-back (group localisation + splice) and read-back budget
 with E-set targeted re-ask and the warm-handoff escalation
-context packet — 336 tests.
+context packet and escalation outcome loop — 353 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

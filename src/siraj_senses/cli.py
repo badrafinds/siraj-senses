@@ -62,6 +62,10 @@ def main(argv=None):
                     help="file is a read-back plan: with --history-json, print the warm-handoff escalation packet instead of the next action")
     rb.add_argument("--trigger", default="budget_exhausted",
                     help="escalation trigger with --packet: budget_exhausted/caller_requested/risk")
+    rb.add_argument("--outcome-channel", help="file is an escalation packet: judge the handoff (channel it went to; needs --db to journal, --resolved if it resolved the slot)")
+    rb.add_argument("--resolved", action="store_true", help="with --outcome-channel: the slot was resolved")
+    rb.add_argument("--unacknowledged", action="store_true", help="with --outcome-channel: nobody picked the packet up")
+    rb.add_argument("--repeat-asked", help="with --outcome-channel: comma-separated packet fields re-asked anyway (avoidable repeats)")
     rb.add_argument("--identifier", action="store_true",
                     help="identifier claim/conflict/plan: NATO-word read-back, eliminated readings never offered")
     ci = sub.add_parser("check-id", help="validate an identifier check digit (luhn/gs1/isbn10/isbn13/iban/verhoeff/damm); extra values = checksum tie-break; --repair names repair suspects (single ? = erasure)")
@@ -218,7 +222,8 @@ def main(argv=None):
         return 0 if out.get("valid", out.get("decisive")) else 1
     if a.cmd == "readback":
         from .readback import (apply_identifier_readback,
-                               apply_readback, escalation_packet,
+                               apply_readback, escalation_outcome,
+                               escalation_packet,
                                parse_identifier_reply,
                                parse_readback_reply,
                                plan_identifier_readback, plan_readback,
@@ -232,6 +237,24 @@ def main(argv=None):
         try:
             with open(a.file) as fh:
                 data = json.load(fh)
+            if a.outcome_channel:
+                out = escalation_outcome(
+                    data, a.outcome_channel, a.resolved,
+                    acknowledged=not a.unacknowledged,
+                    repeat_asked=[f.strip() for f in
+                                  (a.repeat_asked or "").split(",")
+                                  if f.strip()])
+                if a.db:
+                    from .journal import EventJournal
+                    journal = EventJournal(a.db)
+                    try:
+                        journal.record_escalation(out)
+                    finally:
+                        journal.close()
+                    out["journaled"] = True
+                _print(out)
+                return 0 if out["verdict"] in (
+                    "resolved_clean", "resolved_with_repeat") else 1
             if a.history_json and a.packet:
                 out = escalation_packet(
                     data, json.loads(a.history_json),

@@ -908,7 +908,7 @@ def splice_refused_entry(reason):
 
 
 def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
-                      trigger="budget_exhausted"):
+                      trigger="budget_exhausted", outcomes=None):
     """Warm-handoff packet for a read-back slot that is leaving
     the voice loop -- to another channel or to a human who must
     not restart from zero.
@@ -997,6 +997,20 @@ def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
     recommended = next((c for c in prefer if c in available),
                        None)
     slot = plan.get("slot") or "value"
+    # Outcome loop: journaled resolutions for this slot/scheme can
+    # outrank the failure-kind heuristic, but only on real evidence
+    # (>=2 acknowledged resolutions on one channel -- one lucky
+    # success never rewires routing).
+    learned = None
+    channel_basis = "failure_kind_heuristic"
+    if outcomes:
+        learned = learned_channel_order(
+            outcomes, slot=slot, scheme=plan.get("scheme"),
+            channels=available, heuristic_order=prefer)
+        if learned["basis"] == "learned_from_outcomes" and \
+                learned["recommended_first_channel"] in available:
+            recommended = learned["recommended_first_channel"]
+            channel_basis = "learned_from_outcomes"
     offered = [r["value"] for r in plan["readings"]]
     action = nxt["action"]
     if action not in ("escalate_channel", "escalate_human"):
@@ -1037,6 +1051,8 @@ def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
             "trigger": trigger, "action": action,
             "channels": available,
             "recommended_first_channel": recommended,
+            "channel_basis": channel_basis,
+            "learned_channel": learned,
             "diagnosis": diagnosis, "diagnosis_note": why,
             "failures": failures, "failure_kinds": kinds,
             "offered_readings": offered,
@@ -1055,3 +1071,174 @@ def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
                     "eliminated/suspect contents never travel "
                     "(counts only) so the packet cannot become "
                     "a spoken menu"}
+
+
+# --- Escalation outcome loop (handoff quality) --------------------
+# A packet nobody picked up is not a handoff, and a channel that
+# resolved a slot twice is evidence, not a heuristic. Handoff QA
+# scores repeat-ask rate (human re-asks what the packet already
+# carried) sliced by reason: policy re-verification and a value
+# corrected mid-transfer are NOT packet failures, so only
+# "avoidable" repeats count against handoff quality. Channel
+# learning mirrors credibility.py: shrinkage, evidence threshold,
+# unacknowledged packets credit/debit nobody (delivery failure is
+# its own signal), and resolution without acknowledgement never
+# credits the channel -- somebody else fixed it.
+
+_REPEAT_REASONS = ("avoidable", "policy_reverification",
+                   "corrected_during_transfer", "packet_late",
+                   "field_hidden")
+_PACKET_FIELDS = ("slot", "scheme", "stakes", "offered_readings",
+                  "attempts", "reask_groups", "reask_positions",
+                  "diagnosis", "open_issue", "do_not_reask")
+
+
+def escalation_outcome(packet, channel, resolved,
+                       acknowledged=True, repeat_asked=()):
+    """Judge one escalated packet after the fact.
+
+    ``channel`` is where it actually went (a packet channel or
+    "human"); ``acknowledged`` means that channel/human picked it
+    up; ``repeat_asked`` names packet fields the receiver re-asked
+    anyway, as strings (avoidable) or {"field","reason"} dicts.
+    Re-asking a field the packet never carried raises -- that is a
+    missing field, not a repeat, and must not pollute the rate."""
+    if not isinstance(packet, dict) or \
+            packet.get("kind") != "escalation_packet":
+        raise ValueError("packet must be an escalation_packet dict")
+    allowed = list(packet.get("channels") or []) + ["human"]
+    if channel not in allowed:
+        raise ValueError(f"channel {channel!r} not in packet "
+                         f"channels {allowed}")
+    if not isinstance(resolved, bool) or \
+            not isinstance(acknowledged, bool):
+        raise ValueError("resolved/acknowledged must be bool")
+    repeats = []
+    for item in repeat_asked or ():
+        if isinstance(item, dict):
+            field = item.get("field")
+            reason = item.get("reason", "avoidable")
+        else:
+            field, reason = item, "avoidable"
+        if field not in _PACKET_FIELDS or not packet.get(field):
+            raise ValueError(
+                f"repeat_asked field {field!r} was not carried "
+                "by this packet; a missing field is not a repeat")
+        if reason not in _REPEAT_REASONS:
+            raise ValueError(f"repeat reason must be one of "
+                             f"{_REPEAT_REASONS}, got {reason!r}")
+        repeats.append({"field": field, "reason": reason,
+                        "counts_against_handoff":
+                            reason == "avoidable"})
+    avoidable = [r for r in repeats
+                 if r["counts_against_handoff"]]
+    if not acknowledged:
+        verdict = "unacknowledged"
+    elif resolved and avoidable:
+        verdict = "resolved_with_repeat"
+    elif resolved:
+        verdict = "resolved_clean"
+    else:
+        verdict = "unresolved"
+    return {"kind": "escalation_outcome",
+            "slot": packet.get("slot"),
+            "scheme": packet.get("scheme"),
+            "diagnosis": packet.get("diagnosis"),
+            "trigger": packet.get("trigger"),
+            "channel": channel, "resolved": resolved,
+            "acknowledged": acknowledged,
+            "repeat_asked": repeats,
+            "avoidable_repeat_count": len(avoidable),
+            "verdict": verdict,
+            "credits_channel": bool(acknowledged and resolved),
+            "note": "unacknowledged = delivery failure, credits/"
+                    "debits no channel; only avoidable repeats "
+                    "count against handoff quality (policy "
+                    "re-verification is not a packet failure)"}
+
+
+def record_escalation_outcome(journal, packet, channel, resolved,
+                              acknowledged=True, repeat_asked=()):
+    """Judge + journal one escalation outcome in one call."""
+    outcome = escalation_outcome(packet, channel, resolved,
+                                 acknowledged, repeat_asked)
+    journal.record_escalation(outcome)
+    outcome["journaled"] = True
+    return outcome
+
+
+def learned_channel_order(outcomes, slot=None, scheme=None,
+                          channels=_CHANNELS,
+                          heuristic_order=None):
+    """Rank escalation channels from journaled outcomes.
+
+    Only outcomes for the same slot (and scheme, when given)
+    count. Score is Beta(1,1)-shrunk resolution rate over
+    ACKNOWLEDGED handoffs; a channel needs >=2 acknowledged
+    resolutions before learned evidence may outrank the heuristic
+    (one lucky success is an anecdote). Repeat-ask rate uses
+    acknowledged handoffs as denominator -- an unacknowledged
+    packet cannot be re-asked from -- and counts avoidable
+    repeats only. Rates are None, never fake 0, with no data."""
+    channels = list(channels or [])
+    unknown = [c for c in channels if c not in _CHANNELS]
+    if unknown:
+        raise ValueError(f"unknown channels {unknown}; "
+                         f"known: {list(_CHANNELS)}")
+    order = [c for c in (heuristic_order or _CHANNELS)
+             if c in channels]
+    order += [c for c in channels if c not in order]
+    stats = {c: {"channel": c, "acknowledged": 0, "resolved": 0,
+                 "unacknowledged": 0} for c in channels}
+    acked = avoidable_handoffs = unacked = matched = 0
+    for o in outcomes or []:
+        if not isinstance(o, dict):
+            raise ValueError("outcomes must be outcome dicts")
+        if slot is not None and o.get("slot") != slot:
+            continue
+        if scheme is not None and o.get("scheme") != scheme:
+            continue
+        matched += 1
+        ch = o.get("channel")
+        if not o.get("acknowledged", True):
+            unacked += 1
+            if ch in stats:
+                stats[ch]["unacknowledged"] += 1
+            continue
+        acked += 1
+        if o.get("avoidable_repeat_count") or any(
+                r.get("counts_against_handoff", True)
+                for r in o.get("repeat_asked") or []
+                if isinstance(r, dict)):
+            avoidable_handoffs += 1
+        if ch in stats:
+            stats[ch]["acknowledged"] += 1
+            if o.get("resolved"):
+                stats[ch]["resolved"] += 1
+    ranked = []
+    for c in order:
+        st = dict(stats[c])
+        st["score"] = round((st["resolved"] + 1) /
+                            (st["acknowledged"] + 2), 4)
+        st["evidence"] = st["resolved"] >= 2
+        ranked.append(st)
+    ranked.sort(key=lambda st: (-st["evidence"], -st["score"],
+                                order.index(st["channel"])))
+    learned = bool(ranked and ranked[0]["evidence"])
+    recommended = (ranked[0]["channel"] if learned
+                   else (order[0] if order else None))
+    return {"kind": "learned_channel_order", "slot": slot,
+            "scheme": scheme, "matched_outcomes": matched,
+            "acknowledged_handoffs": acked,
+            "unacknowledged_handoffs": unacked,
+            "avoidable_repeat_handoffs": avoidable_handoffs,
+            "repeat_ask_rate": (round(avoidable_handoffs / acked, 4)
+                                if acked else None),
+            "channels_ranked": ranked,
+            "recommended_first_channel": recommended,
+            "basis": ("learned_from_outcomes" if learned
+                      else "failure_kind_heuristic"),
+            "note": "learned only on >=2 acknowledged resolutions "
+                    "for this slot/scheme; unacknowledged packets "
+                    "credit/debit nobody; repeat rate counts "
+                    "avoidable re-asks over acknowledged handoffs"}
