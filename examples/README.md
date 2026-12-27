@@ -59,6 +59,8 @@ missing and what it would unlock instead of faking a result
 - [29_degradation_gates.py](29_degradation_gates.py) — every sense honest without models
 - [30_gate_extensions.py](30_gate_extensions.py) — speak() mirror, sayability audit, scanned-PDF census
 - [31_external_relationships.py](31_external_relationships.py) — a macro-free DOCX can still phone home; targets redacted, never fetched
+- [32_pdf_action_ladder.py](32_pdf_action_ladder.py) — PDF action type x trigger; hex-obfuscated names deobfuscated
+- [33_pdf_embedded_files.py](33_pdf_embedded_files.py) — embedded attachments ranked extension x disguise x opener
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

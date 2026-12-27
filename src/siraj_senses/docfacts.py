@@ -72,14 +72,116 @@ _PDF_CENSUS = {  # raw-name census: scanned-vs-text routing signals
     "embedded_font_files": rb"/FontFile[23]?(?![a-zA-Z0-9])",
     "image_xobjects": rb"/Subtype\s*/Image(?![a-zA-Z])",
 }
+# Embedded-file payload ladder. A PDF is a container: /Names
+# /EmbeddedFiles (or a FileAttachment annotation) carries whole
+# files text extraction never reads. Presence alone is not
+# suspicion -- PDF/A-3 hybrid invoices embed XML by design --
+# so the verdict is extension x disguise x opener: an .exe is a
+# payload carrier, invoice.pdf.exe is a disguised one, and a
+# .SettingContent-ms is the bypass attackers chose precisely
+# because Acrobat blocks .exe attachments but not that one
+# (TA505, 2018). A macro document is the next rung (HP Wolf
+# 2022: embedded Word doc fetched an exploit). Beside a
+# /Launch or JavaScript opener the PDF is a self-contained
+# dropper; alone, the attachment still needs a human click.
+_PDF_EMBED_CENSUS = {
+    "embedded_files_name_tree": rb"/EmbeddedFiles(?![a-zA-Z])",
+    "embedded_file_streams": rb"/Type\s*/EmbeddedFile(?![a-zA-Z])",
+    "filespecs": rb"/Type\s*/Filespec(?![a-zA-Z])",
+    "file_attachment_annotations":
+        rb"/Subtype\s*/FileAttachment(?![a-zA-Z])",
+}
+_EMBED_RANKS = [
+    (5, "executable_or_script_payload",
+     {"exe", "dll", "bat", "cmd", "com", "scr", "msi", "ps1",
+      "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta", "jar",
+      "sh", "apk", "dmg", "pkg", "deb", "run", "cpl", "inf",
+      "reg", "gadget", "msp", "pif", "application", "xbap"}),
+    (5, "settings_or_shortcut_bypass",
+     {"settingcontent-ms", "lnk", "url", "scf", "diagcab",
+      "msc", "msh", "msh1", "msh2", "library-ms", "search-ms"}),
+    (4, "macro_enabled_document",
+     {"docm", "dotm", "xlsm", "xltm", "xlam", "pptm", "potm",
+      "ppam", "ppsm", "sldm"}),
+    (3, "office_document_carrier",
+     {"doc", "docx", "dot", "xls", "xlsx", "xlt", "ppt", "pptx",
+      "rtf", "odt", "ods", "odp", "xps"}),
+    (3, "nested_archive_uninspected",
+     {"zip", "rar", "7z", "tar", "gz", "bz2", "xz", "iso",
+      "img", "cab", "ace", "arj"}),
+    (2, "nested_pdf_uninspected", {"pdf"}),
+    (1, "data_attachment",
+     {"xml", "txt", "csv", "json", "png", "jpg", "jpeg", "gif",
+      "svg", "mp3", "mp4", "wav", "ics", "vcf", "md"}),
+]
+_BENIGN_INNER = {"pdf", "doc", "docx", "xls", "xlsx", "txt",
+                 "jpg", "jpeg", "png", "xml", "zip"}
+
+
+def _pdf_literal(raw):
+    """Unescape a PDF literal-string body (bytes -> str)."""
+    out, i = bytearray(), 0
+    while i < len(raw):
+        c = raw[i:i + 1]
+        if c == b"\\" and i + 1 < len(raw):
+            nxt = raw[i + 1:i + 2]
+            if nxt in b"nrtbf":
+                out += {b"n": b"\n", b"r": b"\r", b"t": b"\t",
+                        b"b": b"\b", b"f": b"\f"}[nxt]
+                i += 2
+            elif nxt.isdigit():
+                j = i + 1
+                while j < min(i + 4, len(raw)) and raw[j:j + 1].isdigit():
+                    j += 1
+                out.append(int(raw[i + 1:j], 8) & 0xFF)
+                i = j
+            elif nxt in (b"\r", b"\n"):   # line continuation
+                i += 2
+                if nxt == b"\r" and raw[i:i + 1] == b"\n":
+                    i += 1
+            else:
+                out += nxt
+                i += 2
+        else:
+            out += c
+            i += 1
+    if out[:2] in (b"\xfe\xff", b"\xff\xfe"):
+        return bytes(out).decode("utf-16", "replace")
+    return bytes(out).decode("latin-1", "replace")
+
+
+def _attachment_verdict(name):
+    clean = name.strip().rstrip(". ")
+    parts = clean.rsplit(".", 2)
+    ext = parts[-1].lower() if len(parts) > 1 else ""
+    rank, verdict = 2, "unknown_type_uninspected"
+    for r, v, exts in _EMBED_RANKS:
+        if ext in exts:
+            rank, verdict = r, v
+            break
+    disguises = []
+    if (len(parts) == 3 and parts[1].lower() in _BENIGN_INNER
+            and rank >= 4):
+        disguises.append("double_extension_disguise")
+    if any(ch in name for ch in "\u202a\u202b\u202c\u202d\u202e"
+                                 "\u2066\u2067\u2068\u2069"):
+        disguises.append("bidi_control_disguise")
+        rank = max(rank, 4)
+    if clean != name.strip():
+        disguises.append("trailing_dot_or_space")
+    return {"name": name[:200], "extension": ext or None,
+            "rank": rank, "verdict": verdict,
+            "disguises": disguises}
 
 
 def _pdf_facts(path, facts):
     facts["format"] = "pdf"
     counts, page_objs, eofs = [], 0, 0
     census = dict.fromkeys(_PDF_CENSUS, 0)
+    embed = dict.fromkeys(_PDF_EMBED_CENSUS, 0)
     actions = dict.fromkeys(_PDF_ACTIONS, 0)
     active, plain_active, uri_targets = set(), set(), set()
+    attach_names, af_relationships = set(), set()
     encrypt, objstm, acroform, sig = False, False, False, False
     tail = b""
     with open(path, "rb") as f:
@@ -114,6 +216,26 @@ def _pdf_facts(path, facts):
             for m in re.finditer(rb"/URI\s*\(([^)]{1,2048})\)", deob):
                 if len(uri_targets) < 64:
                     uri_targets.add(m.group(1)[:2048])
+            for key, pat in _PDF_EMBED_CENSUS.items():
+                embed[key] += len(re.findall(pat, deob))
+            # candidate attachment names: /F and /UF string values.
+            # Only emitted when an embedded-file marker exists --
+            # /F also names Launch/SubmitForm targets, which are
+            # not attachments and must not be labelled as such.
+            for m in re.finditer(
+                    rb"/(?:UF|F)\s*\(((?:\\.|[^()\\]){1,512})\)", deob):
+                if len(attach_names) < 64:
+                    attach_names.add(_pdf_literal(m.group(1)))
+            for m in re.finditer(
+                    rb"/(?:UF|F)\s*<([0-9A-Fa-f\s]{4,1024})>", deob):
+                if len(attach_names) < 64:
+                    try:
+                        attach_names.add(_pdf_literal(bytes.fromhex(
+                            re.sub(rb"\s", b"", m.group(1)).decode())))
+                    except ValueError:
+                        pass
+            for m in re.finditer(rb"/AFRelationship\s*/(\w+)", deob):
+                af_relationships.add(m.group(1).decode())
             encrypt = encrypt or bool(re.search(rb"/Encrypt(?![a-zA-Z])", buf))
             objstm = objstm or b"/ObjStm" in buf
             acroform = acroform or b"/AcroForm" in buf
@@ -130,6 +252,8 @@ def _pdf_facts(path, facts):
                 actions[kind] -= len(re.findall(
                     rb"/S\s*/" + kind.encode() + rb"(?![a-zA-Z])",
                     deob_tail))
+            for key, pat in _PDF_EMBED_CENSUS.items():
+                embed[key] -= len(re.findall(pat, deob_tail))
     eofs += tail.count(b"%%EOF")
     page_objs += len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", tail))
     for key, pat in _PDF_CENSUS.items():
@@ -138,6 +262,13 @@ def _pdf_facts(path, facts):
     for kind in _PDF_ACTIONS:
         actions[kind] += len(re.findall(
             rb"/S\s*/" + kind.encode() + rb"(?![a-zA-Z])", deob_tail))
+    for key, pat in _PDF_EMBED_CENSUS.items():
+        embed[key] += len(re.findall(pat, deob_tail))
+    has_embedded = any(embed.values())
+    attachments = (sorted((_attachment_verdict(n)
+                           for n in attach_names if n.strip()),
+                          key=lambda a: (-a["rank"], a["name"]))
+                   if has_embedded else [])
     facts.update({
         "revisions": eofs,              # incremental updates append %%EOF
         "encrypted": encrypt,
@@ -154,6 +285,10 @@ def _pdf_facts(path, facts):
         "uri_targets": [_redact_target(t.decode("latin-1"))
                         for t in sorted(uri_targets)[:20]],
         "uri_target_count": len(uri_targets),
+        "embedded_files": embed,
+        "attachments": attachments[:20],
+        "attachment_count": len(attachments),
+        "af_relationships": sorted(af_relationships),
         **census,
         "census_basis": ("raw_names_object_streams_may_hide_counts"
                          if objstm else "raw_names"),
@@ -242,6 +377,37 @@ def _pdf_facts(path, facts):
         facts["issues"].append("pdf_obfuscated_active_names_evasion")
     if facts["page_count"] is None:
         facts["issues"].append("pdf_page_count_unknown")
+    # Embedded payload x opener: extraction ignores attachments
+    # (parse_ready unchanged, named), but a payload beside a
+    # Launch/JavaScript opener is a self-contained dropper --
+    # the script asks the reader to open the file it carried in.
+    top = attachments[0]["rank"] if attachments else 0
+    opener = bool(actions.get("Launch") or js_present)
+    if has_embedded and top >= 4 and opener:
+        embed_risk, embed_rank = "embedded_payload_with_opener_dropper", 5
+    elif has_embedded and top >= 4:
+        embed_risk, embed_rank = "embedded_payload_carrier", top
+    elif has_embedded and top == 3:
+        embed_risk, embed_rank = "embedded_document_or_archive_carrier", 3
+    elif has_embedded:
+        embed_risk = "embedded_files_uninspected_by_extraction"
+        embed_rank = max(top, 1)
+    else:
+        embed_risk, embed_rank = None, 0
+    facts["pdf_embedded_risk"] = embed_risk
+    facts["pdf_embedded_rank"] = embed_rank
+    facts["pdf_embedded_basis"] = ("filespec_name_census_x_extension_"
+                                   "x_opener_cooccurrence_raw_names")
+    if has_embedded:
+        facts["issues"].append(
+            "pdf_embedded_files_uninspected_by_text_extraction")
+    if embed_rank >= 5:
+        facts["issues"].append(
+            "pdf_embedded_payload_do_not_open_attachment")
+    elif embed_rank >= 3:
+        facts["issues"].append("pdf_embedded_carrier_inspect_before_open")
+    if any(a["disguises"] for a in attachments):
+        facts["issues"].append("pdf_attachment_name_disguise_suspect")
     facts["parse_ready"] = not encrypt and eofs > 0
 
 

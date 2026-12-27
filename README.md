@@ -94,6 +94,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/30_gate_extensions.py](examples/30_gate_extensions.py) — gate extensions: speak() degradation mirror + sayability audit (Piper does no text normalization), stream pre-ASR silence gate, two-signal scanned-PDF census + OCR route on empty extraction
 - [examples/31_external_relationships.py](examples/31_external_relationships.py) — external relationships: a macro-free DOCX can still phone home (remote template fetched on open, tracking-pixel image, UNC credential leak) ranked by what happens without a click, targets redacted, never fetched
 - [examples/32_pdf_action_ladder.py](examples/32_pdf_action_ladder.py) — PDF action ladder: the same /URI is a hyperlink on click and a no-click phish under /OpenAction; type x trigger ranking, hex-obfuscated names (/J#61vaScript) deobfuscated, URI targets redacted
+- [examples/33_pdf_embedded_files.py](examples/33_pdf_embedded_files.py) — PDF embedded files: attachments text extraction never reads, ranked extension x disguise x opener (PDF/A-3 XML low, .SettingContent-ms bypass and invoice.pdf.exe top, payload + JavaScript opener = self-contained dropper)
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -257,6 +258,7 @@ total-wait cap, half-open voice probe, probe ramp with
 decay-weighted ack p90 and censored bound, degradation mirrors
 and gates on every sense, sayability audit and scanned-PDF OCR
 routing, external-relationship fetch-on-open ladder, PDF action
-ladder with hex-name deobfuscation — 521 tests.
+ladder with hex-name deobfuscation, embedded-file payload
+ladder — 529 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

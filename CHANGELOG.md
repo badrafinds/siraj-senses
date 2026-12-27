@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **PDF embedded-file payload ladder** (`docfacts`): a PDF is a
+  container and text extraction never reads its attachments, so
+  document_facts now censuses /EmbeddedFiles//Filespec/
+  /EmbeddedFile/FileAttachment markers and ranks each named
+  attachment extension x disguise x opener. Presence alone is
+  not suspicion (PDF/A-3 XML invoices rank 1, AFRelationship
+  named); executable/script and settings/shortcut bypasses
+  (.SettingContent-ms -- the type Acrobat does not block) rank
+  5, macro documents 4, office/archive carriers 3, nested PDF
+  and unknown types 2. Double-extension and bidi-control name
+  disguises are named; a payload beside a /Launch or
+  JavaScript opener is a self-contained dropper. Launch/
+  SubmitForm /F targets are never mislabelled attachments;
+  parse_ready unchanged (extraction ignores attachments).
+  Example 33. Tests 521 -> 529.
 - **PDF action ladder + hex-name deobfuscation** (`docfacts`): the
   OOXML fetch-on-open ladder's PDF mirror. Action type alone never
   decides -- /URI on a link is a hyperlink, under /OpenAction it is
