@@ -152,6 +152,8 @@ def _exif_leak_tags(seg):
             if len(e) < 12:
                 return
             tag = struct.unpack(endian + "H", e[:2])[0]
+            if tag == 0x0112:
+                found.append("__orientation__")
             if tag in _EXIF_LEAK_TAGS:
                 found.append(_EXIF_LEAK_TAGS[tag])
             if tag == 0x8769:            # Exif sub-IFD: serials live here
@@ -308,7 +310,12 @@ def _container_walk(path, fmt, size_bytes):
                 name = f"APP{marker - 0xE0}" if 0xE0 <= marker <= 0xEF else hex(marker)
                 census[name] = census.get(name, 0) + 1
                 if marker == 0xE1 and seg[:6] == b"Exif\x00\x00":
-                    leaks.extend(_exif_leak_tags(seg) or ["exif"])
+                    raw_tags = _exif_leak_tags(seg)
+                    tags = [t for t in raw_tags if t != "__orientation__"]
+                    # orientation-only EXIF (our stripper's output)
+                    # leaks nothing; a bare EXIF block still counts
+                    if tags or "__orientation__" not in raw_tags:
+                        leaks.extend(tags or ["exif"])
                 elif marker == 0xE1 and b"xmp" in seg[:40].lower():
                     leaks.append("xmp_packet")
                 elif marker == 0xEB or b"jumb" in seg[:16].lower():
@@ -516,3 +523,343 @@ def image_facts(path):
         facts["portrait"] = facts["display_height"] > facts["display_width"]
     _trailing_and_leaks(path, facts)
     return facts
+
+# --- Selective lossless stripper (run #35) -------------------------
+# Detection without the fix is half a gate, but nuking every
+# metadata block is its own harm: dropping EXIF flips portrait
+# photos sideways (orientation lives there), dropping ICC shifts
+# wide-gamut colour, and dropping C2PA silently ends the
+# provenance chain -- privacy and provenance now conflict, so the
+# strip must be selective. Container-level only: pixel payload is
+# copied byte-for-byte (never re-encoded) and the receipt PROVES
+# it -- payload SHA-256 recomputed on input and output, plus
+# image_facts re-run on the output. Honest boundary: data hidden
+# in the pixels themselves (LSB steganography, invisible
+# watermarks) is NOT removed and the receipt says so.
+
+def _copy_range(fin, fout, start, end):
+    fin.seek(start)
+    left = end - start
+    while left > 0:
+        chunk = fin.read(min(65536, left))
+        if not chunk:
+            raise ValueError("unexpected end of file while stripping")
+        fout.write(chunk)
+        left -= len(chunk)
+
+
+def _hash_range(f, start, end, h):
+    f.seek(start)
+    left = end - start
+    while left > 0:
+        chunk = f.read(min(65536, left))
+        if not chunk:
+            break
+        h.update(chunk)
+        left -= len(chunk)
+
+
+def _payload_hash(path, fmt, logical_end):
+    """SHA-256 of the pixel payload only, per container structure."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        if fmt == "jpeg":
+            i = 2
+            while i + 4 <= logical_end:
+                f.seek(i)
+                two = f.read(2)
+                if len(two) < 2 or two[0] != 0xFF:
+                    break
+                if two[1] == 0xDA:                    # SOS..EOI verbatim
+                    _hash_range(f, i, logical_end, h)
+                    break
+                if two[1] in (0x01, 0xD9) or 0xD0 <= two[1] <= 0xD8:
+                    i += 2; continue
+                seg_len = struct.unpack(">H", f.read(2))[0]
+                i += 2 + seg_len
+        elif fmt == "png":
+            i = 8
+            while i + 8 <= logical_end:
+                f.seek(i)
+                length = struct.unpack(">I", f.read(4))[0]
+                ctype = f.read(4)
+                if ctype in (b"IDAT", b"fdAT"):
+                    _hash_range(f, i + 8, i + 8 + length, h)
+                i += 12 + length
+                if ctype == b"IEND":
+                    break
+        elif fmt == "webp":
+            i = 12
+            while i + 8 <= logical_end:
+                f.seek(i)
+                ctype = f.read(4)
+                length = struct.unpack("<I", f.read(4))[0]
+                if ctype in (b"VP8 ", b"VP8L", b"ALPH", b"ANMF", b"ANIM"):
+                    _hash_range(f, i + 8, i + 8 + length, h)
+                i += 8 + length + (length & 1)
+        elif fmt == "gif":
+            data = f.read(logical_end)
+            i = 13
+            if len(data) > 10 and data[10] & 0x80:
+                i += 3 * (2 ** ((data[10] & 7) + 1))
+            while i < len(data):
+                b = data[i]
+                if b == 0x3B:
+                    break
+                if b == 0x21:                         # extension: skip
+                    i += 2
+                    while i < len(data) and data[i]:
+                        i += 1 + data[i]
+                    i += 1
+                elif b == 0x2C:                       # image descriptor
+                    start = i
+                    i += 10
+                    if i - 1 < len(data) and data[i - 1] & 0x80:
+                        i += 3 * (2 ** ((data[i - 1] & 7) + 1))
+                    i += 1                            # LZW min code size
+                    while i < len(data) and data[i]:
+                        i += 1 + data[i]
+                    i += 1
+                    h.update(data[start:i])
+                else:
+                    break
+    return h.hexdigest()
+
+
+def _orientation_segment(orientation):
+    """Minimal EXIF APP1 carrying ONLY the orientation tag."""
+    tiff = (b"II" + struct.pack("<HI", 42, 8) + struct.pack("<H", 1)
+            + struct.pack("<HHI", 0x0112, 3, 1)
+            + struct.pack("<HH", orientation, 0)
+            + struct.pack("<I", 0))
+    app1 = b"Exif\x00\x00" + tiff
+    return b"\xff\xe1" + struct.pack(">H", len(app1) + 2) + app1
+
+
+def strip_image_metadata(path, output_path, keep_provenance=True,
+                         keep_orientation=True, keep_icc=True):
+    """Losslessly strip metadata leaks + trailing bytes; receipt dict.
+
+    Selective by default: orientation (portrait photos stay upright),
+    ICC colour profile and C2PA provenance are KEPT unless the caller
+    opts out -- each opt-out is named in the receipt warnings.
+    Pixel payload is copied verbatim and proven by recomputed
+    SHA-256 on both files; image_facts is re-run on the output.
+    Refuses (ValueError, no output written) unknown/BMP formats,
+    truncated files whose logical end was not found, and in-place
+    stripping. Pixel-hidden data (LSB stego, invisible watermark)
+    is not removed -- the receipt says so.
+    """
+    import os
+    if os.path.abspath(str(path)) == os.path.abspath(str(output_path)):
+        raise ValueError("output_path must differ from path (never in-place)")
+    before = image_facts(path)
+    fmt = before["format"]
+    if fmt not in ("jpeg", "png", "webp", "gif"):
+        raise ValueError(f"cannot losslessly strip format {fmt!r} "
+                         "(jpeg/png/webp/gif only; nothing written)")
+    logical_end = before.get("logical_end")
+    if not logical_end:
+        raise ValueError("logical end not found (truncated?); "
+                         "refusing to strip what cannot be walked")
+    removed, kept, warnings = [], [], []
+    orientation = before.get("exif_orientation")
+    with open(path, "rb") as fin, open(output_path, "wb") as fout:
+        if fmt == "jpeg":
+            fout.write(b"\xff\xd8")
+            if orientation and orientation != 1 and keep_orientation:
+                fout.write(_orientation_segment(orientation))
+                kept.append("exif_orientation_only")
+            i = 2
+            while i + 2 <= logical_end:
+                fin.seek(i)
+                two = fin.read(2)
+                marker = two[1]
+                if marker == 0xD9:
+                    fout.write(two); break
+                if marker == 0x01 or 0xD0 <= marker <= 0xD8:
+                    fout.write(two); i += 2; continue
+                seg_len = struct.unpack(">H", fin.read(2))[0]
+                seg_end = i + 2 + seg_len
+                if marker == 0xDA:                    # SOS: rest verbatim
+                    _copy_range(fin, fout, i, logical_end)
+                    break
+                head = fin.read(min(seg_len - 2, 32))
+                name = (f"APP{marker - 0xE0}" if 0xE0 <= marker <= 0xEF
+                        else "COM" if marker == 0xFE else hex(marker))
+                if 0xE0 <= marker <= 0xEF or marker == 0xFE:
+                    if marker == 0xE0 or marker == 0xEE:
+                        keep = True                   # JFIF / Adobe
+                    elif marker == 0xE2 and head.startswith(b"ICC_PROFILE"):
+                        keep = keep_icc
+                        (kept if keep else removed).append("icc_profile")
+                    elif marker == 0xEB:
+                        keep = keep_provenance
+                        (kept if keep else removed).append("c2pa_provenance")
+                    else:
+                        keep = False
+                        removed.append(name + (
+                            ":exif" if head.startswith(b"Exif") else
+                            ":xmp" if b"xmp" in head.lower() else ""))
+                    if keep and marker not in (0xE2, 0xEB):
+                        kept.append(name)
+                    if keep:
+                        _copy_range(fin, fout, i, seg_end)
+                else:
+                    _copy_range(fin, fout, i, seg_end)
+                i = seg_end
+        elif fmt == "png":
+            fout.write(b"\x89PNG\r\n\x1a\n")
+            i = 8
+            while i + 8 <= logical_end:
+                fin.seek(i)
+                length = struct.unpack(">I", fin.read(4))[0]
+                ctype = fin.read(4).decode("latin1")
+                chunk_end = i + 12 + length
+                if ctype in ("tEXt", "zTXt", "iTXt", "eXIf", "tIME"):
+                    removed.append(ctype)
+                elif ctype == "caBX":
+                    (kept if keep_provenance else removed).append(
+                        "c2pa_provenance")
+                    if keep_provenance:
+                        _copy_range(fin, fout, i, chunk_end)
+                elif ctype == "iCCP":
+                    (kept if keep_icc else removed).append("icc_profile")
+                    if keep_icc:
+                        _copy_range(fin, fout, i, chunk_end)
+                else:
+                    _copy_range(fin, fout, i, chunk_end)
+                i = chunk_end
+                if ctype == "IEND":
+                    break
+        elif fmt == "webp":
+            fout.write(b"RIFF\x00\x00\x00\x00WEBP")
+            i = 12
+            while i + 8 <= logical_end:
+                fin.seek(i)
+                ctype = fin.read(4).decode("latin1")
+                length = struct.unpack("<I", fin.read(4))[0]
+                chunk_end = i + 8 + length + (length & 1)
+                if ctype in ("EXIF", "XMP "):
+                    removed.append(ctype.strip())
+                elif ctype == "ICCP":
+                    (kept if keep_icc else removed).append("icc_profile")
+                    if keep_icc:
+                        _copy_range(fin, fout, i, chunk_end)
+                elif ctype == "C2PA":
+                    (kept if keep_provenance else removed).append(
+                        "c2pa_provenance")
+                    if keep_provenance:
+                        _copy_range(fin, fout, i, chunk_end)
+                elif ctype == "VP8X":
+                    fin.seek(i)
+                    chunk = bytearray(fin.read(chunk_end - i))
+                    flags = chunk[8]
+                    flags &= ~0x08                    # EXIF flag
+                    flags &= ~0x04                    # XMP flag
+                    if not keep_icc:
+                        flags &= ~0x20                # ICC flag
+                    chunk[8] = flags
+                    fout.write(bytes(chunk))
+                else:
+                    _copy_range(fin, fout, i, chunk_end)
+                i = chunk_end
+            out_size = fout.tell()
+            fout.seek(4)
+            fout.write(struct.pack("<I", out_size - 8))
+        elif fmt == "gif":
+            fin.seek(0)
+            head = fin.read(13)
+            header_end = 13
+            if head[10] & 0x80:
+                header_end += 3 * (2 ** ((head[10] & 7) + 1))
+            _copy_range(fin, fout, 0, header_end)
+            i = header_end
+            while i < logical_end:
+                fin.seek(i)
+                b = fin.read(1)
+                if b == b"\x3b":
+                    fout.write(b); break
+                if b == b"\x21":
+                    label = fin.read(1)
+                    # collect sub-blocks (extensions are small)
+                    blocks, j = [], i + 2
+                    while True:
+                        fin.seek(j)
+                        n = fin.read(1)
+                        if not n:
+                            raise ValueError("truncated GIF extension")
+                        blocks.append(fin.read(n[0]) if n[0] else b"")
+                        j += 1 + n[0]
+                        if n[0] == 0:
+                            break
+                    ident = blocks[0][:11] if blocks else b""
+                    if label == b"\xf9":
+                        _copy_range(fin, fout, i, j)  # graphic control
+                    elif label == b"\xff" and ident in (
+                            b"NETSCAPE2.0", b"ANIMEXTS1.0"):
+                        kept.append("gif_animation_loop")
+                        _copy_range(fin, fout, i, j)
+                    else:
+                        removed.append({0xFE: "gif_comment",
+                                        0x01: "gif_plain_text",
+                                        0xFF: "gif_application"}.get(
+                                            label[0], "gif_extension"))
+                    i = j
+                elif b == b"\x2c":
+                    fin.seek(i + 9)
+                    packed = fin.read(1)[0]
+                    j = i + 10
+                    if packed & 0x80:
+                        j += 3 * (2 ** ((packed & 7) + 1))
+                    j += 1                            # LZW min code size
+                    while True:
+                        fin.seek(j)
+                        n = fin.read(1)
+                        if not n:
+                            raise ValueError("truncated GIF image data")
+                        j += 1 + n[0]
+                        if n[0] == 0:
+                            break
+                    _copy_range(fin, fout, i, j)
+                    i = j
+                else:
+                    raise ValueError("unwalkable GIF block; nothing trusted")
+    if before.get("trailing_bytes"):
+        removed.append(f"trailing_bytes:{before['trailing_bytes']}")
+    if orientation and orientation != 1 and not keep_orientation:
+        warnings.append("orientation_dropped_photo_may_display_sideways")
+    if "c2pa_provenance" in removed:
+        warnings.append("provenance_removed_credential_chain_ended")
+    if "c2pa_provenance" in kept:
+        warnings.append("provenance_kept_binding_not_verified_may_need_resign")
+    if not keep_icc and "icc_profile" in removed:
+        warnings.append("icc_dropped_colours_may_shift")
+    warnings.append("pixel_hidden_data_not_removed_lsb_or_watermark_survives")
+    after = image_facts(output_path)
+    payload_before = _payload_hash(path, fmt, logical_end)
+    payload_after = _payload_hash(output_path, fmt,
+                                  after.get("logical_end") or 0)
+    remaining = [x for x in after.get("metadata_leaks", [])
+                 if not (x == "c2pa_provenance" and keep_provenance)]
+    return {
+        "format": fmt, "input": str(path), "output": str(output_path),
+        "bytes_before": before["bytes"], "bytes_after": after["bytes"],
+        "removed": sorted(set(removed)), "kept": sorted(set(kept)),
+        "warnings": warnings,
+        "trailing_bytes_removed": before.get("trailing_bytes") or 0,
+        "payload_sha256_before": payload_before,
+        "payload_sha256_after": payload_after,
+        "payload_identical": payload_before == payload_after,
+        "share_gate_before": before.get("share_gate"),
+        "share_gate_after": after.get("share_gate"),
+        "remaining_leaks": remaining,
+        "verdict": ("ready_to_share" if not remaining
+                    and after.get("trailing_bytes") == 0
+                    and payload_before == payload_after
+                    else "inspect_receipt_before_sharing"),
+        "basis": "container-level segment/chunk filter, pixel payload "
+                 "copied verbatim and hash-proven, image_facts re-run "
+                 "on output; values never echoed",
+    }

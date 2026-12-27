@@ -97,6 +97,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/33_pdf_embedded_files.py](examples/33_pdf_embedded_files.py) — PDF embedded files: attachments text extraction never reads, ranked extension x disguise x opener (PDF/A-3 XML low, .SettingContent-ms bypass and invoice.pdf.exe top, payload + JavaScript opener = self-contained dropper)
 - [examples/34_ooxml_embedded_objects.py](examples/34_ooxml_embedded_objects.py) — OOXML embedded objects: altChunk imports an RTF on open, OLE Package hides a program behind an icon, declared content types lie (.xml as application/rtf); ranked part x magic x import-trigger x size-share
 - [examples/35_image_container.py](examples/35_image_container.py) — a picture is a container: bytes after the logical end (JPEG EOI/PNG IEND/GIF trailer) ranked magic x size-share, EXIF GPS/serial/PNG-text leak census presence-only, one share_gate verdict
+- [examples/36_image_strip.py](examples/36_image_strip.py) — selective lossless strip: leaks + trailing bytes removed at container level, pixel payload SHA-256 proven identical, orientation/ICC/C2PA provenance kept by default (opt-outs warned), receipt verdict
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).

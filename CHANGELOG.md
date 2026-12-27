@@ -1,5 +1,18 @@
 # Changelog
 ## Unreleased
+- **Selective lossless image stripper** (`imaging.strip_image_metadata`,
+  `senses_strip_image` tool): detection without the fix is half a
+  gate, but nuking all metadata flips portrait photos (orientation
+  lives in EXIF), shifts wide-gamut colour (ICC) and silently ends
+  the C2PA provenance chain. Container-level segment/chunk filter
+  for JPEG/PNG/WebP/GIF removes EXIF/XMP/IPTC/comments/PNG text/
+  trailing bytes, copies pixel payload verbatim and PROVES it
+  (payload SHA-256 recomputed on input and output, image_facts
+  re-run on output, receipt verdict). Orientation (minimal
+  one-tag EXIF), ICC and C2PA kept by default; opt-outs named in
+  warnings. Refuses in-place/unknown/truncated with no output.
+  Pixel-hidden data (LSB stego, invisible watermark) is not
+  removed and the receipt says so. Example 36. Tests 547 -> 557.
 - **Image container ladder** (`imaging`): a picture is a
   container. Decoders stop at the logical end (JPEG EOI, PNG
   IEND, GIF trailer, declared BMP/WebP size) and ignore what

@@ -37,6 +37,21 @@ def tool_schemas():
          "echoed), share_gate verdict. Unknown/truncated say so.",
          "inputSchema": {"type": "object", "required": ["image_path"],
           "properties": {"image_path": {"type": "string"}}}},
+        {"name": "senses_strip_image", "description":
+         "Losslessly strip image metadata leaks + trailing bytes "
+         "before sharing: container-level segment/chunk filter, "
+         "pixel payload copied verbatim and SHA-256 proven, "
+         "orientation/ICC/C2PA provenance kept by default "
+         "(opt-outs named in receipt warnings), image_facts "
+         "re-run on output. Pixel-hidden data (LSB/watermark) "
+         "is NOT removed and the receipt says so.",
+         "inputSchema": {"type": "object",
+          "required": ["image_path", "output_path"],
+          "properties": {"image_path": {"type": "string"},
+                         "output_path": {"type": "string"},
+                         "keep_provenance": {"type": "boolean"},
+                         "keep_orientation": {"type": "boolean"},
+                         "keep_icc": {"type": "boolean"}}}},
         {"name": "senses_audio_facts", "description":
          "Audio signal facts with zero models: WAV format/rate/"
          "channels/duration, peak+RMS dBFS, clipped fraction, DC "
@@ -696,6 +711,18 @@ def dispatch(name, args=None, senses=None):
                 return image_facts(args["image_path"])
             except FileNotFoundError as e:
                 return {"error": "image_not_found", "hint": str(e)}
+        if name == "senses_strip_image":
+            from .imaging import strip_image_metadata
+            try:
+                return strip_image_metadata(
+                    args["image_path"], args["output_path"],
+                    keep_provenance=args.get("keep_provenance", True),
+                    keep_orientation=args.get("keep_orientation", True),
+                    keep_icc=args.get("keep_icc", True))
+            except FileNotFoundError as e:
+                return {"error": "image_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_audio_facts":
             from .audio import audio_facts
             try:
