@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Read-back budget + E-set targeted re-ask**
+  (`readback.readback_next_action` / `eset_reask_positions` /
+  `splice_identifier_positions`): a verify loop that repeats the
+  same voice prompt is how callers quit. Per slot/step (counter
+  resets on success): one failure earns one retry with a changed,
+  narrower strategy (shorter prompt / localised group / E-set
+  positions only -- never verbatim), a second failure escalates
+  channel (type / show / keypad in caller order, prompt None so
+  the voice loop cannot continue by accident; no channel = human
+  handoff with context). An impossible production differing from
+  the closest offered reading only at E-set letters (B C D E G P
+  T V Z, the near-homophone class) now localises to
+  `reask_positions` (contents never spoken); re-producing only
+  those positions in NATO splices into the PRIOR production --
+  never the offered reading -- and stays checksum-gated. Tool
+  `senses_identifier_readback` gains history + positions routes,
+  CLI `readback --history-json`, example 17. Tests 305 -> 321.
 - **Chunked identifier read-back** (`readback.identifier_chunks` /
   `chunked_identifier_words` / `splice_identifier_group`): a flat
   22-character IBAN production makes one omission shift everything

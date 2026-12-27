@@ -193,7 +193,15 @@ def tool_schemas():
          "localised (reask_groups, contents never spoken) and "
          "plan+prior_produced+group_index+reply splices one "
          "re-produced group into the prior production, checksum-"
-         "gated. Agreement at low/normal stakes is implicit.",
+         "gated. An impossible production differing only at "
+         "E-set letters (B C D E G P T V Z) localises to "
+         "reask_positions; plan+prior_produced+positions+reply "
+         "splices only those NATO re-productions into the prior "
+         "production. Pass history (verdicts for this slot) for "
+         "the read-back budget: one changed-strategy retry, "
+         "then escalate channel (type/show/keypad), never loop "
+         "the voice prompt. Agreement at low/normal stakes is "
+         "implicit.",
          "inputSchema": {"type": "object",
           "properties": {"item": {"type": "object"},
                          "stakes": {"type": "string"},
@@ -202,7 +210,10 @@ def tool_schemas():
                          "sources": {"type": "object"},
                          "journal_path": {"type": "string"},
                          "prior_produced": {"type": "string"},
-                         "group_index": {"type": "integer"}}}},
+                         "group_index": {"type": "integer"},
+                         "positions": {"type": "array"},
+                         "history": {"type": "array"},
+                         "channels": {"type": "array"}}}},
         {"name": "senses_identifier_check", "description":
          "Check-digit validation for an identifier a sense read "
          "(scheme luhn/gs1/isbn10/isbn13/iban/verhoeff/damm): a "
@@ -318,7 +329,9 @@ def dispatch(name, args=None, senses=None):
             from .readback import (apply_identifier_readback,
                                    parse_identifier_reply,
                                    plan_identifier_readback,
-                                   splice_identifier_group)
+                                   readback_next_action,
+                                   splice_identifier_group,
+                                   splice_identifier_positions)
             try:
                 if "reply" in args and "sources" in args:
                     if not args.get("journal_path"):
@@ -333,6 +346,15 @@ def dispatch(name, args=None, senses=None):
                             args["sources"])
                     finally:
                         journal.close()
+                if "history" in args:
+                    return readback_next_action(
+                        args["history"],
+                        args.get("channels",
+                                 ("type", "show", "keypad")))
+                if "positions" in args:
+                    return splice_identifier_positions(
+                        args["plan"], args["prior_produced"],
+                        args["positions"], args["reply"])
                 if "group_index" in args:
                     return splice_identifier_group(
                         args["plan"], args["prior_produced"],

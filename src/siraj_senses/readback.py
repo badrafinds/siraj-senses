@@ -575,10 +575,19 @@ def parse_identifier_reply(plan, reply):
                      f"only in group(s) {diff}, so re-produce "
                      f"only those groups (contents not spoken) "
                      f"instead of restarting the whole string")
+        positions = eset_reask_positions(produced, offered) \
+            if offered else None
+        if positions:
+            note += (f"; it differs only at E-set letter "
+                     f"position(s) {positions}, so re-produce "
+                     f"only those in NATO (contents not spoken) "
+                     f"and the rest stands")
         return {"verdict": "impossible_produced",
                 "value": produced, "journal_outcome": None,
                 "differing_groups": diff,
-                "reask_groups": diff or [], "note": note}
+                "reask_groups": diff or [],
+                "reask_positions": positions or [],
+                "note": note}
     note = ("full produced identifier is the corrected value "
             "(restart-whole, never a patch)")
     if produced in (plan.get("repair_suspects") or []):
@@ -688,3 +697,171 @@ def apply_identifier_readback(journal, plan, reply, sources,
              f"{verdict['verdict']}")
         for source, verified in outcomes]
     return {**verdict, "recorded": recorded}
+
+
+# --- Read-back budget + E-set targeted re-ask ---------------------
+# Voice repair ladders that work change strategy on every rung and
+# stop early: one shorter/narrower reprompt, then switch channel
+# (keypad / type it / show it) or hand off -- repeating the same
+# prompt verbatim is the primary abandonment driver, and a third
+# identical ask proves the channel, not the human, is failing.
+# Counters are per step/slot and reset on success, so one stumble
+# does not punish every later value. Two inventions on top:
+# (1) the budget is failure-kind aware in its retry strategy --
+# inconclusive (nothing produced) narrows the ask, impossible /
+# group mismatch narrows to the localised group/positions, never
+# a verbatim repeat; (2) E-set localisation -- when an impossible
+# production differs from the closest offered reading ONLY at
+# E-set letters (B C D E G P T V Z, the near-homophone class),
+# only those positions are re-produced in NATO and the rest of
+# the human's own production stands, spliced exactly like a
+# group (into the prior production, never the offered reading).
+
+E_SET = frozenset("BCDEGPTVZ")
+_FAILURE_VERDICTS = ("inconclusive", "impossible_produced",
+                     "group_length_mismatch")
+_SUCCESS_VERDICTS = ("confirmed", "corrected")
+_CHANNELS = ("type", "show", "keypad")
+
+
+def eset_reask_positions(produced, offered):
+    """1-based positions to re-produce when ``produced`` differs
+    from the closest same-length offered reading only at E-set
+    letters, else None. Contents are never returned -- naming a
+    position must not speak what belongs there (a menu, not
+    production). A digit difference, a non-E-set letter, or a
+    length change localises nothing here."""
+    produced = _clean_identifier(produced)
+    best = None
+    for value in offered:
+        value = _clean_identifier(value)
+        if len(value) != len(produced):
+            continue
+        diffs = [(i + 1, a, b) for i, (a, b) in enumerate(
+            zip(produced, value)) if a != b]
+        if diffs and all(a in E_SET and b in E_SET
+                         for _, a, b in diffs):
+            positions = [i for i, _, _ in diffs]
+            if best is None or len(positions) < len(best):
+                best = positions
+    return best
+
+
+def splice_identifier_positions(plan, prior_produced, positions,
+                                reply):
+    """Judge re-produced E-set positions against the production
+    that localised them. Same soundness rule as the group splice:
+    every other character was already produced by the human, so
+    splicing into THEIR string completes it; splicing into the
+    offered reading would confirm characters nobody produced.
+    Refuses positions that are not exactly the E-set difference,
+    a wrong-length re-production, and gates the spliced value by
+    checksum exactly like a whole production."""
+    offered = [r["value"] for r in plan["readings"]]
+    if not offered:
+        raise ValueError("plan offers no reading to localise "
+                         "against; produce the whole identifier")
+    prior = _clean_identifier(prior_produced)
+    expected = eset_reask_positions(prior, offered)
+    if expected is None:
+        raise ValueError("prior production does not differ from "
+                         "an offered reading only at E-set "
+                         "letters; restart whole")
+    if list(positions) != expected:
+        raise ValueError(f"E-set difference is at positions "
+                         f"{expected}, not {list(positions)}; "
+                         f"re-produce exactly those or restart")
+    produced = _reply_identifier(reply)
+    if produced is None or len(produced) != len(expected):
+        return {"verdict": "inconclusive", "value": None,
+                "journal_outcome": None,
+                "reask_positions": expected,
+                "note": "re-production must carry exactly "
+                        f"{len(expected)} character(s), NATO "
+                        "words for letters; nothing journaled"}
+    chars = list(prior)
+    for pos, ch in zip(expected, produced):
+        chars[pos - 1] = ch
+    verdict = parse_identifier_reply(
+        plan, identifier_words("".join(chars)))
+    verdict["spliced_from_positions"] = expected
+    return verdict
+
+
+def readback_next_action(history, channels=_CHANNELS, budget=2):
+    """What to do after a sequence of read-back verdicts for ONE
+    slot/step. ``history`` is verdict strings or verdict dicts,
+    oldest first. Success resets the counter (per-step, not
+    per-call). Below budget: retry once with a CHANGED, narrower
+    strategy -- never the same prompt verbatim. At budget:
+    escalate channel (type / show / keypad, in the caller's
+    available order) with prompt None, so no caller can loop the
+    voice prompt by accident; no channel available means hand
+    off to a human. Unknown verdicts/channels raise."""
+    if not isinstance(budget, int) or isinstance(budget, bool) \
+            or budget < 1:
+        raise ValueError(f"budget must be an int >= 1, "
+                         f"got {budget!r}")
+    channels = list(channels or [])
+    unknown_ch = [c for c in channels if c not in _CHANNELS]
+    if unknown_ch:
+        raise ValueError(f"unknown channels {unknown_ch}; "
+                         f"known: {list(_CHANNELS)}")
+    verdicts = []
+    for item in history or []:
+        verdict = item.get("verdict") if isinstance(item, dict) \
+            else item
+        if verdict not in _FAILURE_VERDICTS + _SUCCESS_VERDICTS:
+            raise ValueError(f"unknown read-back verdict: "
+                             f"{verdict!r}")
+        verdicts.append(item)
+    failures = 0
+    for item in reversed(verdicts):
+        verdict = item.get("verdict") if isinstance(item, dict) \
+            else item
+        if verdict in _SUCCESS_VERDICTS:
+            break
+        failures += 1
+    if verdicts and failures == 0:
+        return {"action": "done", "failures": 0,
+                "remaining": budget, "prompt": None,
+                "strategy": None, "channels": [],
+                "note": "last verdict resolved the slot; the "
+                        "per-step counter resets for the next "
+                        "value"}
+    if failures >= budget:
+        if channels:
+            return {"action": "escalate_channel",
+                    "failures": failures, "remaining": 0,
+                    "prompt": None, "strategy": None,
+                    "channels": channels,
+                    "note": f"{failures} failed voice attempts "
+                            "for this slot: the channel is "
+                            "failing, not the human -- switch "
+                            "to " + "/".join(channels) +
+                            " instead of asking again by voice"}
+        return {"action": "escalate_human", "failures": failures,
+                "remaining": 0, "prompt": None, "strategy": None,
+                "channels": [],
+                "note": f"{failures} failed voice attempts and "
+                        "no alternate channel available: hand "
+                        "off with context, do not loop the prompt"}
+    last = verdicts[-1] if verdicts else None
+    last_verdict = last.get("verdict") if isinstance(last, dict) \
+        else last
+    if isinstance(last, dict) and last.get("reask_positions"):
+        strategy = "reask_eset_positions_only"
+    elif isinstance(last, dict) and last.get("reask_groups"):
+        strategy = "reask_localised_groups_only"
+    elif last_verdict == "inconclusive":
+        strategy = "shorter_prompt_with_example"
+    elif last_verdict in _FAILURE_VERDICTS:
+        strategy = "narrower_prompt_changed_wording"
+    else:
+        strategy = "initial_prompt"
+    return {"action": "retry" if failures else "ask",
+            "failures": failures,
+            "remaining": budget - failures, "prompt": None,
+            "strategy": strategy, "channels": [],
+            "note": "change strategy on every rung; never "
+                    "repeat the same prompt verbatim"}

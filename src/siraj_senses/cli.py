@@ -57,6 +57,7 @@ def main(argv=None):
     rb.add_argument("--reply", help="human reply to judge against the plan in the file")
     rb.add_argument("--sources-json", help='reading->source map JSON, e.g. {"15":"ocr","50":"asr"}; needs --db')
     rb.add_argument("--db", help="journal db: record read-back outcomes per source (with --reply + --sources-json)")
+    rb.add_argument("--history-json", help='verdict history JSON for this slot, e.g. ["inconclusive","impossible_produced"]: returns the budget next action (retry changed / escalate channel)')
     rb.add_argument("--identifier", action="store_true",
                     help="identifier claim/conflict/plan: NATO-word read-back, eliminated readings never offered")
     ci = sub.add_parser("check-id", help="validate an identifier check digit (luhn/gs1/isbn10/isbn13/iban/verhoeff/damm); extra values = checksum tie-break; --repair names repair suspects (single ? = erasure)")
@@ -216,7 +217,8 @@ def main(argv=None):
                                apply_readback,
                                parse_identifier_reply,
                                parse_readback_reply,
-                               plan_identifier_readback, plan_readback)
+                               plan_identifier_readback, plan_readback,
+                               readback_next_action)
         plan_fn = (plan_identifier_readback if a.identifier
                    else plan_readback)
         parse_fn = (parse_identifier_reply if a.identifier
@@ -226,6 +228,12 @@ def main(argv=None):
         try:
             with open(a.file) as fh:
                 data = json.load(fh)
+            if a.history_json:
+                out = readback_next_action(
+                    json.loads(a.history_json))
+                _print(out)
+                return 0 if out["action"] in ("ask", "retry",
+                                              "done") else 1
             if a.reply and a.sources_json:
                 if not a.db:
                     raise ValueError("--sources-json needs --db so "
@@ -244,8 +252,9 @@ def main(argv=None):
         except (ValueError, TypeError, KeyError, OSError) as e:
             _print({"error": "bad_readback", "hint": str(e)}); return 1
         _print(out)
-        return 1 if out.get("verdict") in ("inconclusive",
-                                              "impossible_produced") else 0
+        return 1 if out.get("verdict") in (
+            "inconclusive", "impossible_produced",
+            "group_length_mismatch") else 0
     if a.cmd == "reconcile":
         from .reconcile import reconcile_invoice
         try:

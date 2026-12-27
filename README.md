@@ -77,6 +77,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/14_identifier_fusion.py](examples/14_identifier_fusion.py) — identifier slots in fusion: checksum as a third sense (agree-valid accepts, agree-impossible conflicts, tie-break eliminates never confirms)
 - [examples/15_identifier_readback.py](examples/15_identifier_readback.py) — identifier outcome loop: NATO-word read-back, eliminated readings never offered, verdicts journal per source
 - [examples/16_chunked_identifier_readback.py](examples/16_chunked_identifier_readback.py) — chunked IBAN read-back: printed groups of four, boundary echo, slip localised to one group, splice re-production checksum-gated
+- [examples/17_readback_budget.py](examples/17_readback_budget.py) — read-back budget + E-set targeted re-ask: one changed-strategy retry, then switch channel (type/show/keypad) instead of looping the voice prompt; E-set-only slips re-produce just those positions
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -226,6 +227,7 @@ agreement, read-back confirmation (outcomes auto-journaled per
 source) and check-digit identifier validation (incl. Verhoeff/Damm) and
 identifier repair suspects, identifier slots in fusion and the
 NATO identifier read-back outcome loop and chunked long-identifier
-read-back (group localisation + splice) — 305 tests.
+read-back (group localisation + splice) and read-back budget
+with E-set targeted re-ask — 321 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐
