@@ -45,6 +45,19 @@ def tool_schemas():
          "are named, not decoded by guessing.",
          "inputSchema": {"type": "object", "required": ["audio_path"],
           "properties": {"audio_path": {"type": "string"}}}},
+        {"name": "senses_document_facts", "description":
+         "Document container facts with zero models, before any "
+         "parser runs: format from magic/container (never the "
+         "extension; a lying name is flagged), PDF version/"
+         "revisions/encryption/page-count-with-basis/raw "
+         "active-content names, ZIP/OOXML/EPUB central-directory "
+         "claims (compression ratio, zip-bomb shape, macro parts, "
+         "traversal/duplicate/encrypted entries -- nothing "
+         "extracted), capped core properties, text encoding/lines, "
+         "and a parse_ready verdict. Absence of flags is not proof "
+         "of safety; the scan basis is named.",
+         "inputSchema": {"type": "object", "required": ["document_path"],
+          "properties": {"document_path": {"type": "string"}}}},
         {"name": "senses_listen", "description":
          "Hear audio: Silero VAD (ONNX) voice windows + Whisper "
          "transcript segments, VAD-confirmed on one timeline.",
@@ -663,6 +676,12 @@ def dispatch(name, args=None, senses=None):
                 return audio_facts(args["audio_path"])
             except FileNotFoundError as e:
                 return {"error": "audio_not_found", "hint": str(e)}
+        if name == "senses_document_facts":
+            from .docfacts import document_facts
+            try:
+                return document_facts(args["document_path"])
+            except FileNotFoundError as e:
+                return {"error": "document_not_found", "hint": str(e)}
         if name == "senses_listen":
             from .pipeline import Senses
             return (senses or Senses()).listen(args["audio_path"],

@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Zero-model documents: container facts + parse-ready verdict**
+  (`docfacts.document_facts`, `senses_document_facts` tool,
+  `document` CLI): completes the eyes/ears/documents zero-model
+  trio. Format from magic/container, never the extension -- a
+  lying name is flagged (PDF as .docx, macro project under a
+  macro-free .xlsx). PDF: version, revisions (incremental-update
+  %%EOF count), encryption, page count with its basis (pages-tree
+  /Count, visible page objects, or unknown under object streams),
+  raw active-content names (/JavaScript, /OpenAction, /Launch...)
+  with the scan basis named -- absence is not proof of safety.
+  ZIP/OOXML/EPUB/ODF: central-directory claims only, nothing
+  extracted -- entries, claimed uncompressed size, compression
+  ratio with zip-bomb shape (>100:1 past 50 MiB), macro parts,
+  traversal/duplicate/encrypted entries, nested archives, core
+  properties read capped with DOCTYPE refused. OLE2/RTF named not
+  inspected; text encoding/lines/longest line. Example 28.
+  Tests 468 -> 480.
 - **Zero-model ears: audio facts + ASR-readiness verdict**
   (`audio.audio_facts`, `senses_audio_facts` tool, `audio` CLI):
   pure-stdlib WAV container + sample facts (PCM 8/16/24/32 and

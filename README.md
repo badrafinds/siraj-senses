@@ -89,6 +89,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/25_probe_ramp_censored.py](examples/25_probe_ramp_censored.py) — probe ramp + decay-weighted ack p90 + censored bound: voice budget returns one try per clean pair, last quarter's fast acks cannot shrink today's window, and >=10% never-acknowledged hops name the window too short instead of hiding the tail
 - [examples/26_image_facts.py](examples/26_image_facts.py) — zero-model eyes: header facts (EXIF display size, animation frames, progressive JPEG) and look() that degrades honestly instead of failing all-or-nothing
 - [examples/27_audio_facts.py](examples/27_audio_facts.py) — zero-model ears: WAV signal facts (peak/RMS dBFS, clipping, silence, dead/split channel) and an ASR-readiness verdict before any model runs
+- [examples/28_document_facts.py](examples/28_document_facts.py) — zero-model documents: container facts before any parser (lying extension, PDF encryption/active content, macro parts, zip-bomb shape) and a parse-ready verdict
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -249,6 +250,6 @@ flip-flop, distinct-day debounce so one bad shift cannot
 rewrite layout, receiver-targeted whisper for the culprit
 screen only, and decaying clean counter-evidence), hop journal with p90-learned ack windows,
 total-wait cap, half-open voice probe, probe ramp with
-decay-weighted ack p90 and censored bound — 468 tests.
+decay-weighted ack p90 and censored bound — 480 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

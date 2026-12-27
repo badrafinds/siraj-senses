@@ -44,6 +44,8 @@ def main(argv=None):
     lk.add_argument("file")
     au = sub.add_parser("audio", help="zero-model ears: WAV signal facts + ASR-readiness verdict (peak/RMS/clipping/silence/dead channel)")
     au.add_argument("file")
+    dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
+    dc.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
     vd.add_argument("file"); vd.add_argument("--db"); vd.add_argument("--session")
     st = sub.add_parser("stream", help="streaming ears: replay a WAV as live PCM, utterances print as they close")
@@ -175,6 +177,11 @@ def main(argv=None):
     if a.cmd == "audio":
         from .tools import dispatch
         out = dispatch("senses_audio_facts", {"audio_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "document":
+        from .tools import dispatch
+        out = dispatch("senses_document_facts", {"document_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "vad":
