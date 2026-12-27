@@ -222,7 +222,14 @@ def tool_schemas():
          "learns the voice budget a slot starts with: exhausted "
          "twice + >=2 acknowledged wins on one channel starts "
          "there (budget 0), exhausted twice without channel "
-         "evidence keeps one voice try. "
+         "evidence keeps one voice try. Learned evidence decays "
+         "with a 30-day half-life (pass now=<epoch> with dated "
+         "outcomes; stale wins stop rewiring routing, undated "
+         "outcomes are counted). outcomes+field_ranking ranks "
+         "packet fields re-asked avoidably; at most one field "
+         "(>=2 re-asks, >=1.0 decayed weight) is promoted into "
+         "the next packet whisper as check-first, menu-risk "
+         "contents never spoken. "
          "Agreement at low/normal stakes is implicit.",
          "inputSchema": {"type": "object",
           "properties": {"item": {"type": "object"},
@@ -248,7 +255,11 @@ def tool_schemas():
                          "elapsed_seconds": {"type": "number"},
                          "tried_channels": {"type": "array"},
                          "ack_timeout_seconds": {"type": "number"},
-                         "starting_budget": {"type": "boolean"}}}},
+                         "starting_budget": {"type": "boolean"},
+                         "field_ranking": {"type": "boolean"},
+                         "now": {"type": "number"},
+                         "ts": {"type": "number"},
+                         "half_life_days": {"type": "number"}}}},
         {"name": "senses_identifier_check", "description":
          "Check-digit validation for an identifier a sense read "
          "(scheme luhn/gs1/isbn10/isbn13/iban/verhoeff/damm): a "
@@ -365,6 +376,7 @@ def dispatch(name, args=None, senses=None):
                                    escalation_outcome,
                                    escalation_packet,
                                    learned_channel_order,
+                                   repeat_ask_field_ranking,
                                    learned_starting_budget,
                                    reescalation_check,
                                    parse_identifier_reply,
@@ -398,7 +410,8 @@ def dispatch(name, args=None, senses=None):
                         args["packet"], args["outcome_channel"],
                         args["resolved"],
                         args.get("acknowledged", True),
-                        args.get("repeat_asked", ()))
+                        args.get("repeat_asked", ()),
+                        ts=args.get("ts"))
                     if args.get("journal_path"):
                         from .journal import EventJournal
                         journal = EventJournal(
@@ -410,6 +423,15 @@ def dispatch(name, args=None, senses=None):
                         outcome["journaled"] = True
                     return outcome
                 if "outcomes" in args and \
+                        args.get("field_ranking"):
+                    return repeat_ask_field_ranking(
+                        args["outcomes"],
+                        slot=args.get("slot"),
+                        scheme=args.get("scheme"),
+                        now=args.get("now"),
+                        half_life_days=args.get(
+                            "half_life_days", 30.0))
+                if "outcomes" in args and \
                         args.get("starting_budget"):
                     return learned_starting_budget(
                         args["outcomes"],
@@ -417,7 +439,10 @@ def dispatch(name, args=None, senses=None):
                         scheme=args.get("scheme"),
                         channels=args.get(
                             "channels",
-                            ("type", "show", "keypad")))
+                            ("type", "show", "keypad")),
+                        now=args.get("now"),
+                        half_life_days=args.get(
+                            "half_life_days", 30.0))
                 if "outcomes" in args and "plan" not in args:
                     return learned_channel_order(
                         args["outcomes"],
@@ -425,7 +450,10 @@ def dispatch(name, args=None, senses=None):
                         scheme=args.get("scheme"),
                         channels=args.get(
                             "channels",
-                            ("type", "show", "keypad")))
+                            ("type", "show", "keypad")),
+                        now=args.get("now"),
+                        half_life_days=args.get(
+                            "half_life_days", 30.0))
                 if "history" in args and "plan" in args:
                     return escalation_packet(
                         args["plan"], args["history"],
@@ -433,7 +461,10 @@ def dispatch(name, args=None, senses=None):
                                  ("type", "show", "keypad")),
                         trigger=args.get(
                             "trigger", "budget_exhausted"),
-                        outcomes=args.get("outcomes"))
+                        outcomes=args.get("outcomes"),
+                        now=args.get("now"),
+                        half_life_days=args.get(
+                            "half_life_days", 30.0))
                 if "history" in args:
                     return readback_next_action(
                         args["history"],
@@ -441,7 +472,10 @@ def dispatch(name, args=None, senses=None):
                                  ("type", "show", "keypad")),
                         outcomes=args.get("outcomes"),
                         slot=args.get("slot"),
-                        scheme=args.get("scheme"))
+                        scheme=args.get("scheme"),
+                        now=args.get("now"),
+                        half_life_days=args.get(
+                            "half_life_days", 30.0))
                 if "positions" in args:
                     return splice_identifier_positions(
                         args["plan"], args["prior_produced"],

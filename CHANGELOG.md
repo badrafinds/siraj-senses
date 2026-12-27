@@ -1,5 +1,28 @@
 # Changelog
 ## Unreleased
+- **Repeat-ask field ranking + channel decay**
+  (`readback.repeat_ask_field_ranking`): the packet layout now
+  learns from its own failures. The field receivers re-ask
+  avoidably most is promoted into the next packet's whisper as
+  check-first -- at most ONE field, because operator attention
+  is scarce and a panel of ten things makes the human slower;
+  menu-risk contents (offered readings/attempts) never enter the
+  whisper. Promotion needs >=2 avoidable re-asks with >=1.0
+  decayed weight: one re-ask is an anecdote, two from last
+  quarter are stale. Policy re-verification / corrected / late /
+  hidden re-asks are excluded and counted, never designed away;
+  unacknowledged packets cannot be re-asked from. Learned
+  channel evidence decays with the same 30-day half-life as
+  credibility (>=2 raw wins AND >=1.5 decayed wins to outrank
+  the heuristic; raw counts kept honest beside effective ones),
+  so a channel that worked last quarter stops rewiring today's
+  routing and starting budget. Decay reference is explicit
+  `now=` or the latest dated outcome -- reproducible, never a
+  hidden wall-clock; undated outcomes weigh 1 and are counted;
+  future timestamps raise (clock skew named). Journal preserves
+  outcome `ts`. Tool outcomes+field_ranking route, CLI
+  `readback --field-ranking --now`, example 21.
+  Tests 370 -> 388.
 - **Re-escalation + learned starting budget**
   (`readback.reescalation_check` / `learned_starting_budget`):
   delivery is not acknowledgement -- a packet nobody picked up

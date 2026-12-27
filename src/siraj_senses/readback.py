@@ -789,7 +789,8 @@ def splice_identifier_positions(plan, prior_produced, positions,
 
 
 def readback_next_action(history, channels=_CHANNELS, budget=2,
-                         outcomes=None, slot=None, scheme=None):
+                         outcomes=None, slot=None, scheme=None,
+                         now=None, half_life_days=30.0):
     """What to do after a sequence of read-back verdicts for ONE
     slot/step. ``history`` is verdict strings or verdict dicts,
     oldest first. Success resets the counter (per-step, not
@@ -830,7 +831,8 @@ def readback_next_action(history, channels=_CHANNELS, budget=2,
     if outcomes:
         starting = learned_starting_budget(
             outcomes, slot=slot, scheme=scheme,
-            channels=channels, base_budget=budget)
+            channels=channels, base_budget=budget,
+            now=now, half_life_days=half_life_days)
         if starting["voice_budget"] < budget:
             budget = starting["voice_budget"]
         if starting["start_channel"] in channels:
@@ -927,7 +929,8 @@ def splice_refused_entry(reason):
 
 
 def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
-                      trigger="budget_exhausted", outcomes=None):
+                      trigger="budget_exhausted", outcomes=None,
+                      now=None, half_life_days=30.0):
     """Warm-handoff packet for a read-back slot that is leaving
     the voice loop -- to another channel or to a human who must
     not restart from zero.
@@ -1021,11 +1024,16 @@ def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
     # (>=2 acknowledged resolutions on one channel -- one lucky
     # success never rewires routing).
     learned = None
+    field_ranking = None
     channel_basis = "failure_kind_heuristic"
     if outcomes:
         learned = learned_channel_order(
             outcomes, slot=slot, scheme=plan.get("scheme"),
-            channels=available, heuristic_order=prefer)
+            channels=available, heuristic_order=prefer,
+            now=now, half_life_days=half_life_days)
+        field_ranking = repeat_ask_field_ranking(
+            outcomes, slot=slot, scheme=plan.get("scheme"),
+            now=now, half_life_days=half_life_days)
         if learned["basis"] == "learned_from_outcomes" and \
                 learned["recommended_first_channel"] in available:
             recommended = learned["recommended_first_channel"]
@@ -1055,7 +1063,26 @@ def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
             f"the slip is already localised to {where}; the "
             "rest of the caller's production stands -- do not "
             "restart the whole string")
-    whisper = (f"{slot}"
+    promoted = (field_ranking or {}).get("promoted_field")
+    promoted_line = None
+    if promoted:
+        top = field_ranking["fields_ranked"][0]
+        # Contents of menu-risk fields never enter the whisper
+        # (it may be read aloud); safe scalars/localisation do.
+        safe = {"diagnosis": diagnosis,
+                "reask_groups": reask_groups or None,
+                "reask_positions": reask_positions or None,
+                "slot": slot, "scheme": plan.get("scheme"),
+                "stakes": plan.get("stakes")}
+        detail = (f"={safe[promoted]}"
+                  if safe.get(promoted) not in (None, [], "")
+                  else " (in packet)")
+        promoted_line = (
+            f"check first: {promoted}{detail} -- re-asked "
+            f"avoidably {top['avoidable_reasks']}x in past "
+            "handoffs, do not re-ask it")
+    whisper = ((promoted_line + "; ") if promoted_line else "") + \
+        (f"{slot}"
                + (f" ({plan['scheme']})" if plan.get("scheme")
                   else "")
                + f": {failures} failed voice attempt(s), "
@@ -1072,6 +1099,8 @@ def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
             "recommended_first_channel": recommended,
             "channel_basis": channel_basis,
             "learned_channel": learned,
+            "repeat_ask_fields": field_ranking,
+            "promoted_field": promoted,
             "diagnosis": diagnosis, "diagnosis_note": why,
             "failures": failures, "failure_kinds": kinds,
             "offered_readings": offered,
@@ -1111,9 +1140,151 @@ _PACKET_FIELDS = ("slot", "scheme", "stakes", "offered_readings",
                   "attempts", "reask_groups", "reask_positions",
                   "diagnosis", "open_issue", "do_not_reask")
 
+def _decay_weight(ts, now, half_life_days):
+    """Exponential half-life weight for one outcome.
+
+    Undated outcomes (hand-built dicts, pre-journal data) weigh 1.0
+    and are counted as undated by callers -- unknown age must not
+    silently decay to nothing, nor silently pretend to be fresh.
+    A future timestamp raises: clock skew named, not clamped into
+    weight > 1 evidence."""
+    if half_life_days is not None and (
+            isinstance(half_life_days, bool) or
+            not isinstance(half_life_days, (int, float)) or
+            not math.isfinite(half_life_days) or
+            half_life_days <= 0):
+        raise ValueError("half_life_days must be > 0 or None, "
+                         f"got {half_life_days!r}")
+    if ts is None or half_life_days is None:
+        return 1.0
+    if isinstance(ts, bool) or not isinstance(ts, (int, float)) \
+            or not math.isfinite(ts):
+        raise ValueError(f"outcome ts must be a finite number, "
+                         f"got {ts!r}")
+    if now is None:
+        raise ValueError("now unresolved for dated outcome")
+    if isinstance(now, bool) or not isinstance(now, (int, float)) \
+            or not math.isfinite(now):
+        raise ValueError(f"now must be a finite number, "
+                         f"got {now!r}")
+    age_days = (now - ts) / 86400.0
+    if age_days < 0:
+        raise ValueError("outcome ts is in the future relative "
+                         "to now (clock skew); refusing weight "
+                         "> 1 evidence")
+    return 0.5 ** (age_days / half_life_days)
+
+
+def _resolve_now(outcomes, slot, scheme, now):
+    """Decay reference time. Explicit now wins; otherwise the
+    latest dated matched outcome is 'now' -- reproducible from
+    the data itself, never a hidden wall-clock read, and fresh
+    journal evidence weighs ~1 exactly as before decay existed.
+    Pass now= to judge staleness against real today."""
+    if now is not None:
+        return now
+    dated = [o["ts"] for o in outcomes or []
+             if isinstance(o, dict)
+             and isinstance(o.get("ts"), (int, float))
+             and not isinstance(o.get("ts"), bool)
+             and (slot is None or o.get("slot") == slot)
+             and (scheme is None or o.get("scheme") == scheme)]
+    return max(dated) if dated else None
+
+
+def repeat_ask_field_ranking(outcomes, slot=None, scheme=None,
+                             now=None, half_life_days=30.0):
+    """Which packet field do receivers re-ask avoidably most?
+
+    Agent-assist attention is the scarce resource: surfacing ten
+    things makes the human slower, so at most ONE field is
+    promoted into the whisper line. Only acknowledged handoffs
+    count (a packet nobody opened cannot be re-asked from) and
+    only avoidable repeats count against layout -- policy
+    re-verification must never be designed away. Evidence is
+    decay-weighted (30-day half-life default, like credibility):
+    a field re-asked twice last quarter is not today's layout
+    bug. Promotion needs >=2 raw avoidable re-asks AND >=1.0
+    decayed weight, so one recent repeat (anecdote) and two
+    ancient ones (stale) both fail. Rates are None, never fake
+    0, with no acknowledged handoffs."""
+    now = _resolve_now(outcomes, slot, scheme, now)
+    stats = {}
+    acked = undated = matched = 0
+    eff_acked = 0.0
+    for o in outcomes or []:
+        if not isinstance(o, dict):
+            raise ValueError("outcomes must be outcome dicts")
+        if slot is not None and o.get("slot") != slot:
+            continue
+        if scheme is not None and o.get("scheme") != scheme:
+            continue
+        matched += 1
+        if not o.get("acknowledged", True):
+            continue
+        w = _decay_weight(o.get("ts"), now, half_life_days)
+        if o.get("ts") is None:
+            undated += 1
+        acked += 1
+        eff_acked += w
+        seen = set()
+        for r in o.get("repeat_asked") or []:
+            if not isinstance(r, dict):
+                continue
+            field = r.get("field")
+            if field not in _PACKET_FIELDS:
+                raise ValueError(
+                    f"repeat_asked field {field!r} is not a "
+                    f"packet field {_PACKET_FIELDS}")
+            st = stats.setdefault(field, {
+                "field": field, "avoidable_reasks": 0,
+                "effective_avoidable_reasks": 0.0,
+                "excluded_reasks": 0})
+            if r.get("counts_against_handoff", True):
+                if field in seen:
+                    continue  # one handoff, one vote per field
+                seen.add(field)
+                st["avoidable_reasks"] += 1
+                st["effective_avoidable_reasks"] += w
+            else:
+                st["excluded_reasks"] += 1
+    ranked = []
+    for st in stats.values():
+        st = dict(st)
+        st["effective_avoidable_reasks"] = round(
+            st["effective_avoidable_reasks"], 4)
+        st["avoidable_rate"] = (
+            round(st["effective_avoidable_reasks"] / eff_acked, 4)
+            if eff_acked else None)
+        st["promotable"] = bool(
+            st["avoidable_reasks"] >= 2 and
+            st["effective_avoidable_reasks"] >= 1.0)
+        ranked.append(st)
+    ranked.sort(key=lambda st: (
+        -st["effective_avoidable_reasks"],
+        -st["avoidable_reasks"],
+        _PACKET_FIELDS.index(st["field"])))
+    promoted = next((st["field"] for st in ranked
+                     if st["promotable"]), None)
+    return {"kind": "repeat_ask_field_ranking", "slot": slot,
+            "scheme": scheme, "matched_outcomes": matched,
+            "acknowledged_handoffs": acked,
+            "effective_acknowledged_handoffs": round(eff_acked, 4),
+            "undated_outcomes": undated,
+            "half_life_days": half_life_days,
+            "fields_ranked": ranked,
+            "promoted_field": promoted,
+            "note": "at most one field promoted (operator "
+                    "attention is scarce); promotion needs >=2 "
+                    "avoidable re-asks with >=1.0 decayed "
+                    "weight; policy/corrected/late/hidden "
+                    "re-asks are excluded, never designed away"}
+
+
 
 def escalation_outcome(packet, channel, resolved,
-                       acknowledged=True, repeat_asked=()):
+                       acknowledged=True, repeat_asked=(),
+                       ts=None):
     """Judge one escalated packet after the fact.
 
     ``channel`` is where it actually went (a packet channel or
@@ -1132,6 +1303,11 @@ def escalation_outcome(packet, channel, resolved,
     if not isinstance(resolved, bool) or \
             not isinstance(acknowledged, bool):
         raise ValueError("resolved/acknowledged must be bool")
+    if ts is not None and (isinstance(ts, bool) or
+            not isinstance(ts, (int, float)) or
+            not math.isfinite(ts)):
+        raise ValueError(f"ts must be a finite epoch number, "
+                         f"got {ts!r}")
     repeats = []
     for item in repeat_asked or ():
         if isinstance(item, dict):
@@ -1165,7 +1341,7 @@ def escalation_outcome(packet, channel, resolved,
             "diagnosis": packet.get("diagnosis"),
             "trigger": packet.get("trigger"),
             "channel": channel, "resolved": resolved,
-            "acknowledged": acknowledged,
+            "acknowledged": acknowledged, "ts": ts,
             "repeat_asked": repeats,
             "avoidable_repeat_count": len(avoidable),
             "verdict": verdict,
@@ -1177,10 +1353,12 @@ def escalation_outcome(packet, channel, resolved,
 
 
 def record_escalation_outcome(journal, packet, channel, resolved,
-                              acknowledged=True, repeat_asked=()):
+                              acknowledged=True, repeat_asked=(),
+                              ts=None):
     """Judge + journal one escalation outcome in one call."""
     outcome = escalation_outcome(packet, channel, resolved,
-                                 acknowledged, repeat_asked)
+                                 acknowledged, repeat_asked,
+                                 ts=ts)
     journal.record_escalation(outcome)
     outcome["journaled"] = True
     return outcome
@@ -1188,7 +1366,8 @@ def record_escalation_outcome(journal, packet, channel, resolved,
 
 def learned_channel_order(outcomes, slot=None, scheme=None,
                           channels=_CHANNELS,
-                          heuristic_order=None):
+                          heuristic_order=None, now=None,
+                          half_life_days=30.0):
     """Rank escalation channels from journaled outcomes.
 
     Only outcomes for the same slot (and scheme, when given)
@@ -1207,9 +1386,13 @@ def learned_channel_order(outcomes, slot=None, scheme=None,
     order = [c for c in (heuristic_order or _CHANNELS)
              if c in channels]
     order += [c for c in channels if c not in order]
+    now = _resolve_now(outcomes, slot, scheme, now)
     stats = {c: {"channel": c, "acknowledged": 0, "resolved": 0,
-                 "unacknowledged": 0} for c in channels}
-    acked = avoidable_handoffs = unacked = matched = 0
+                 "unacknowledged": 0,
+                 "effective_acknowledged": 0.0,
+                 "effective_resolved": 0.0} for c in channels}
+    acked = avoidable_handoffs = unacked = matched = undated = 0
+    eff_acked = eff_avoidable = 0.0
     for o in outcomes or []:
         if not isinstance(o, dict):
             raise ValueError("outcomes must be outcome dicts")
@@ -1224,22 +1407,37 @@ def learned_channel_order(outcomes, slot=None, scheme=None,
             if ch in stats:
                 stats[ch]["unacknowledged"] += 1
             continue
+        w = _decay_weight(o.get("ts"), now, half_life_days)
+        if o.get("ts") is None:
+            undated += 1
         acked += 1
+        eff_acked += w
         if o.get("avoidable_repeat_count") or any(
                 r.get("counts_against_handoff", True)
                 for r in o.get("repeat_asked") or []
                 if isinstance(r, dict)):
             avoidable_handoffs += 1
+            eff_avoidable += w
         if ch in stats:
             stats[ch]["acknowledged"] += 1
+            stats[ch]["effective_acknowledged"] += w
             if o.get("resolved"):
                 stats[ch]["resolved"] += 1
+                stats[ch]["effective_resolved"] += w
     ranked = []
     for c in order:
         st = dict(stats[c])
-        st["score"] = round((st["resolved"] + 1) /
-                            (st["acknowledged"] + 2), 4)
-        st["evidence"] = st["resolved"] >= 2
+        st["effective_acknowledged"] = round(
+            st["effective_acknowledged"], 4)
+        st["effective_resolved"] = round(
+            st["effective_resolved"], 4)
+        st["score"] = round((st["effective_resolved"] + 1) /
+                            (st["effective_acknowledged"] + 2), 4)
+        # Raw >=2 wins AND >=1.5 decayed wins: two wins 60 days
+        # ago (0.25 each at 30-day half-life) are history, not
+        # today's routing evidence.
+        st["evidence"] = bool(st["resolved"] >= 2 and
+                              st["effective_resolved"] >= 1.5)
         ranked.append(st)
     ranked.sort(key=lambda st: (-st["evidence"], -st["score"],
                                 order.index(st["channel"])))
@@ -1251,16 +1449,21 @@ def learned_channel_order(outcomes, slot=None, scheme=None,
             "acknowledged_handoffs": acked,
             "unacknowledged_handoffs": unacked,
             "avoidable_repeat_handoffs": avoidable_handoffs,
-            "repeat_ask_rate": (round(avoidable_handoffs / acked, 4)
-                                if acked else None),
+            "repeat_ask_rate": (round(eff_avoidable / eff_acked, 4)
+                                if eff_acked else None),
+            "undated_outcomes": undated,
+            "half_life_days": half_life_days,
             "channels_ranked": ranked,
             "recommended_first_channel": recommended,
             "basis": ("learned_from_outcomes" if learned
                       else "failure_kind_heuristic"),
             "note": "learned only on >=2 acknowledged resolutions "
-                    "for this slot/scheme; unacknowledged packets "
-                    "credit/debit nobody; repeat rate counts "
-                    "avoidable re-asks over acknowledged handoffs"}
+                    "with >=1.5 decayed weight (30-day half-life "
+                    "default) for this slot/scheme; unacknowledged "
+                    "packets credit/debit nobody; repeat rate "
+                    "counts avoidable re-asks over acknowledged "
+                    "handoffs; undated outcomes weigh 1 and are "
+                    "counted, never silently fresh"}
 
 
 # --- Re-escalation + learned starting budget -----------------------
@@ -1384,7 +1587,8 @@ def reescalation_check(packet, elapsed_seconds, acknowledged=False,
 
 
 def learned_starting_budget(outcomes, slot=None, scheme=None,
-                            channels=_CHANNELS, base_budget=2):
+                            channels=_CHANNELS, base_budget=2,
+                            now=None, half_life_days=30.0):
     """Voice budget a slot STARTS with, learned from escalations.
 
     Two budget-exhausted escalations for this slot/scheme prove
@@ -1414,7 +1618,8 @@ def learned_starting_budget(outcomes, slot=None, scheme=None,
         if o.get("trigger") == "budget_exhausted":
             exhausted += 1
     learned = learned_channel_order(
-        outcomes, slot=slot, scheme=scheme, channels=channels)
+        outcomes, slot=slot, scheme=scheme, channels=channels,
+        now=now, half_life_days=half_life_days)
     if exhausted >= 2 and \
             learned["basis"] == "learned_from_outcomes" and \
             learned["recommended_first_channel"]:

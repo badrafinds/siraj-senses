@@ -143,7 +143,10 @@ class EventJournal:
                  json.dumps(outcome.get("repeat_asked") or []),
                  int(outcome.get("avoidable_repeat_count") or 0),
                  outcome.get("diagnosis"),
-                 outcome.get("trigger"), time.time()))
+                 outcome.get("trigger"),
+                 outcome.get("ts")
+                 if outcome.get("ts") is not None
+                 else time.time()))
             self._db.commit()
         return {"slot": outcome.get("slot"),
                 "channel": outcome["channel"],

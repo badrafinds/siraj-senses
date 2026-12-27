@@ -70,6 +70,11 @@ def main(argv=None):
     rb.add_argument("--tried-channels", help="with --elapsed-seconds: comma-separated channels already sent to unacknowledged, current hop last")
     rb.add_argument("--acknowledged", action="store_true", help="with --elapsed-seconds: the packet was acknowledged (stops the chain)")
     rb.add_argument("--repeat-asked", help="with --outcome-channel: comma-separated packet fields re-asked anyway (avoidable repeats)")
+    rb.add_argument("--outcomes-json", help="journaled escalation outcomes JSON list: with --packet, learned channel + promoted field; alone with --field-ranking, rank re-asked fields")
+    rb.add_argument("--field-ranking", action="store_true", help="file is an outcomes JSON list: rank packet fields re-asked avoidably (decay-weighted)")
+    rb.add_argument("--now", type=float, help="epoch seconds 'now' for decay of dated outcomes (reproducible, never hidden wall-clock)")
+    rb.add_argument("--slot", help="with --field-ranking: only this slot")
+    rb.add_argument("--scheme", help="with --field-ranking: only this scheme")
     rb.add_argument("--identifier", action="store_true",
                     help="identifier claim/conflict/plan: NATO-word read-back, eliminated readings never offered")
     ci = sub.add_parser("check-id", help="validate an identifier check digit (luhn/gs1/isbn10/isbn13/iban/verhoeff/damm); extra values = checksum tie-break; --repair names repair suspects (single ? = erasure)")
@@ -232,6 +237,7 @@ def main(argv=None):
                                parse_readback_reply,
                                plan_identifier_readback, plan_readback,
                                readback_next_action,
+                               repeat_ask_field_ranking,
                                reescalation_check)
         plan_fn = (plan_identifier_readback if a.identifier
                    else plan_readback)
@@ -270,10 +276,19 @@ def main(argv=None):
                 _print(out)
                 return 0 if out["verdict"] in (
                     "resolved_clean", "resolved_with_repeat") else 1
+            if a.field_ranking:
+                out = repeat_ask_field_ranking(
+                    data, slot=a.slot, scheme=a.scheme,
+                    now=a.now)
+                _print(out)
+                return 0
             if a.history_json and a.packet:
                 out = escalation_packet(
                     data, json.loads(a.history_json),
-                    trigger=a.trigger)
+                    trigger=a.trigger,
+                    outcomes=(json.loads(a.outcomes_json)
+                              if a.outcomes_json else None),
+                    now=a.now)
                 _print(out)
                 return 1
             if a.history_json:
