@@ -10,6 +10,23 @@ class T(unittest.TestCase):
                 SenseEvent(Modality.OCR,"text",.9,text="Total",bbox=(.1,.1,.5,.2))])
         self.assertEqual(r["grounding_links"][0]["on_object"],"invoice")
         self.assertEqual(r["summary"]["read_text"],"Total")
+    def test_contained_tie_grounds_to_smallest_box(self):
+        # Regression (Ali Renan): table and bottle both contain the
+        # label OCR at score 1.0; first-box-wins grounded to table.
+        table=SenseEvent(Modality.VISION,"table",.95,bbox=(0,0,1,1))
+        bottle=SenseEvent(Modality.VISION,"bottle",.9,bbox=(.4,.3,.6,.7))
+        label=SenseEvent(Modality.OCR,"text",.9,text="Cola",bbox=(.45,.45,.55,.55))
+        for objects in ([table,bottle],[bottle,table]):
+            r=fuse(objects+[label])
+            self.assertEqual(r["grounding_links"][0]["on_object"],"bottle")
+            self.assertEqual(r["grounding_links"][0]["score"],1.0)
+    def test_contained_equal_area_tie_is_deterministic(self):
+        label=SenseEvent(Modality.OCR,"text",.9,text="Cola",bbox=(.45,.45,.55,.55))
+        a=SenseEvent(Modality.VISION,"alpha",.9,bbox=(.4,.3,.6,.7))
+        b=SenseEvent(Modality.VISION,"beta",.9,bbox=(.4,.3,.6,.7))
+        for objects in ([a,b],[b,a]):
+            r=fuse(objects+[label])
+            self.assertEqual(r["grounding_links"][0]["on_object"],"alpha")
     def test_low_confidence_dropped(self):
         r=fuse([SenseEvent(Modality.VISION,"ghost",.1,bbox=(0,0,1,1))])
         self.assertEqual(r["summary"]["objects"],0)

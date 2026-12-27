@@ -49,6 +49,10 @@ def _contains(outer, inner):
             and outer[2] >= inner[2] and outer[3] >= inner[3])
 
 
+def _area(box):
+    return max(0.0, box[2] - box[0]) * max(0.0, box[3] - box[1])
+
+
 def corroboration_score(support, credibility=None):
     """Discounted noisy-OR over independent modalities.
 
@@ -256,9 +260,19 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
     for t in groundable:
         best = None
         for o in objects:
-            score = 1.0 if _contains(o.bbox, t.bbox) else _iou(o.bbox, t.bbox)
-            if best is None or score > best[1]:
-                best = (o, score)
+            contained = _contains(o.bbox, t.bbox)
+            score = 1.0 if contained else _iou(o.bbox, t.bbox)
+            # Contained ties all score 1.0: the smallest containing
+            # box is the specific object the text sits on (a bottle
+            # label grounds to the bottle, not the table under it).
+            # Then higher confidence, then label/id, so the winner
+            # never depends on detection order.
+            rank = (score, -_area(o.bbox) if contained else 0.0,
+                    o.confidence)
+            if (best is None or rank > best[2]
+                    or (rank == best[2]
+                        and (o.label, o.id) < (best[0].label, best[0].id))):
+                best = (o, score, rank)
         if best and best[1] > 0:
             links.append({"text_event": t.id, "text": t.text,
                           "on_object": best[0].label,
