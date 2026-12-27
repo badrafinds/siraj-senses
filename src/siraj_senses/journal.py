@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS escalations(
   resolved INTEGER NOT NULL, acknowledged INTEGER NOT NULL,
   repeat_asked TEXT NOT NULL DEFAULT '[]',
   avoidable_repeat_count INTEGER NOT NULL DEFAULT 0,
-  diagnosis TEXT, trigger TEXT, ts REAL NOT NULL);
+  diagnosis TEXT, trigger TEXT, ts REAL NOT NULL,
+  ack_latency_seconds REAL, hop INTEGER NOT NULL DEFAULT 1);
 """
 
 class EventJournal:
@@ -43,6 +44,16 @@ class EventJournal:
         self._lock = threading.Lock()
         self._db = sqlite3.connect(self.path, check_same_thread=False)
         self._db.executescript(_SCHEMA)
+        # Migrate pre-hop journals in place; old rows keep NULL
+        # latency (unmeasured, never invented) and hop 1.
+        cols = {r[1] for r in self._db.execute(
+            "PRAGMA table_info(escalations)")}
+        if "ack_latency_seconds" not in cols:
+            self._db.execute("ALTER TABLE escalations ADD COLUMN"
+                             " ack_latency_seconds REAL")
+        if "hop" not in cols:
+            self._db.execute("ALTER TABLE escalations ADD COLUMN"
+                             " hop INTEGER NOT NULL DEFAULT 1")
         self._db.commit()
 
     def record(self, events, session=None):
@@ -134,8 +145,9 @@ class EventJournal:
             self._db.execute(
                 "INSERT INTO escalations(slot,scheme,channel,"
                 "resolved,acknowledged,repeat_asked,"
-                "avoidable_repeat_count,diagnosis,trigger,ts)"
-                " VALUES(?,?,?,?,?,?,?,?,?,?)",
+                "avoidable_repeat_count,diagnosis,trigger,ts,"
+                "ack_latency_seconds,hop)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                 (outcome.get("slot"), outcome.get("scheme"),
                  outcome["channel"],
                  1 if outcome["resolved"] else 0,
@@ -146,7 +158,9 @@ class EventJournal:
                  outcome.get("trigger"),
                  outcome.get("ts")
                  if outcome.get("ts") is not None
-                 else time.time()))
+                 else time.time(),
+                 outcome.get("ack_latency_seconds"),
+                 int(outcome.get("hop") or 1)))
             self._db.commit()
         return {"slot": outcome.get("slot"),
                 "channel": outcome["channel"],
@@ -156,7 +170,8 @@ class EventJournal:
     def escalations(self, slot=None):
         q, args = ("SELECT slot,scheme,channel,resolved,"
                    "acknowledged,repeat_asked,"
-                   "avoidable_repeat_count,diagnosis,trigger,ts"
+                   "avoidable_repeat_count,diagnosis,trigger,ts,"
+                   "ack_latency_seconds,hop"
                    " FROM escalations"), []
         if slot is not None:
             q += " WHERE slot=?"; args.append(slot)
@@ -166,8 +181,9 @@ class EventJournal:
                  "acknowledged": bool(e),
                  "repeat_asked": json.loads(f),
                  "avoidable_repeat_count": g, "diagnosis": h,
-                 "trigger": i, "ts": j}
-                for a, b, c, d, e, f, g, h, i, j
+                 "trigger": i, "ts": j,
+                 "ack_latency_seconds": k, "hop": l}
+                for a, b, c, d, e, f, g, h, i, j, k, l
                 in self._db.execute(q, args).fetchall()]
 
     def export_jsonl(self, path, session=None):

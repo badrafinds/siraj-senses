@@ -378,6 +378,8 @@ def dispatch(name, args=None, senses=None):
                                    learned_channel_order,
                                    repeat_ask_field_ranking,
                                    learned_starting_budget,
+                                   learned_ack_window,
+                                   escalation_wait_plan,
                                    reescalation_check,
                                    parse_identifier_reply,
                                    plan_identifier_readback,
@@ -404,14 +406,22 @@ def dispatch(name, args=None, senses=None):
                         args["packet"], args["elapsed_seconds"],
                         args.get("acknowledged", False),
                         args.get("tried_channels", ()),
-                        args.get("ack_timeout_seconds"))
+                        args.get("ack_timeout_seconds"),
+                        outcomes=args.get("outcomes"),
+                        total_elapsed_seconds=args.get(
+                            "total_elapsed_seconds"),
+                        total_wait_seconds=args.get(
+                            "total_wait_seconds"))
                 if "packet" in args and "outcome_channel" in args:
                     outcome = escalation_outcome(
                         args["packet"], args["outcome_channel"],
                         args["resolved"],
                         args.get("acknowledged", True),
                         args.get("repeat_asked", ()),
-                        ts=args.get("ts"))
+                        ts=args.get("ts"),
+                        ack_latency_seconds=args.get(
+                            "ack_latency_seconds"),
+                        hop=args.get("hop", 1))
                     if args.get("journal_path"):
                         from .journal import EventJournal
                         journal = EventJournal(
@@ -422,6 +432,20 @@ def dispatch(name, args=None, senses=None):
                             journal.close()
                         outcome["journaled"] = True
                     return outcome
+                if "packet" in args and args.get("wait_plan"):
+                    return escalation_wait_plan(
+                        args["packet"],
+                        outcomes=args.get("outcomes"),
+                        total_wait_seconds=args.get(
+                            "total_wait_seconds"))
+                if "outcomes" in args and \
+                        args.get("ack_window"):
+                    return learned_ack_window(
+                        args["outcomes"],
+                        channel=args.get("channel"),
+                        slot=args.get("slot"),
+                        scheme=args.get("scheme"),
+                        stakes=args.get("stakes", "normal"))
                 if "outcomes" in args and \
                         args.get("field_ranking"):
                     return repeat_ask_field_ranking(

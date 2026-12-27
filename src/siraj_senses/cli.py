@@ -72,6 +72,11 @@ def main(argv=None):
     rb.add_argument("--repeat-asked", help="with --outcome-channel: comma-separated packet fields re-asked anyway (avoidable repeats)")
     rb.add_argument("--outcomes-json", help="journaled escalation outcomes JSON list: with --packet, learned channel + promoted field; alone with --field-ranking, rank re-asked fields")
     rb.add_argument("--field-ranking", action="store_true", help="file is an outcomes JSON list: rank packet fields re-asked avoidably (decay-weighted)")
+    rb.add_argument("--ack-latency-seconds", type=float, help="with --outcome-channel: measured seconds from hop sent to acknowledgement")
+    rb.add_argument("--hop", type=int, default=1, help="with --outcome-channel: which escalation hop this was (1-based)")
+    rb.add_argument("--total-elapsed-seconds", type=float, help="with --elapsed-seconds: seconds since the FIRST hop (total caller wait)")
+    rb.add_argument("--total-wait-seconds", type=float, help="with --elapsed-seconds: caller total patience cap (default by stakes)")
+    rb.add_argument("--wait-plan", action="store_true", help="file is an escalation packet: per-hop ack windows fitting the total-wait cap (uses --outcomes-json latencies)")
     rb.add_argument("--now", type=float, help="epoch seconds 'now' for decay of dated outcomes (reproducible, never hidden wall-clock)")
     rb.add_argument("--slot", help="with --field-ranking: only this slot")
     rb.add_argument("--scheme", help="with --field-ranking: only this scheme")
@@ -238,6 +243,7 @@ def main(argv=None):
                                plan_identifier_readback, plan_readback,
                                readback_next_action,
                                repeat_ask_field_ranking,
+                               escalation_wait_plan,
                                reescalation_check)
         plan_fn = (plan_identifier_readback if a.identifier
                    else plan_readback)
@@ -254,7 +260,12 @@ def main(argv=None):
                     acknowledged=a.acknowledged,
                     tried_channels=[c.strip() for c in
                                     (a.tried_channels or "")
-                                    .split(",") if c.strip()])
+                                    .split(",") if c.strip()],
+                    outcomes=(json.loads(a.outcomes_json)
+                              if a.outcomes_json else None),
+                    total_elapsed_seconds=
+                    a.total_elapsed_seconds,
+                    total_wait_seconds=a.total_wait_seconds)
                 _print(out)
                 return 0 if out["action"] in (
                     "wait", "stop_acknowledged") else 1
@@ -264,7 +275,9 @@ def main(argv=None):
                     acknowledged=not a.unacknowledged,
                     repeat_asked=[f.strip() for f in
                                   (a.repeat_asked or "").split(",")
-                                  if f.strip()])
+                                  if f.strip()],
+                    ack_latency_seconds=a.ack_latency_seconds,
+                    hop=a.hop)
                 if a.db:
                     from .journal import EventJournal
                     journal = EventJournal(a.db)
@@ -276,6 +289,14 @@ def main(argv=None):
                 _print(out)
                 return 0 if out["verdict"] in (
                     "resolved_clean", "resolved_with_repeat") else 1
+            if a.wait_plan:
+                out = escalation_wait_plan(
+                    data,
+                    outcomes=(json.loads(a.outcomes_json)
+                              if a.outcomes_json else None),
+                    total_wait_seconds=a.total_wait_seconds)
+                _print(out)
+                return 0
             if a.field_ranking:
                 out = repeat_ask_field_ranking(
                     data, slot=a.slot, scheme=a.scheme,

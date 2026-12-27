@@ -1,5 +1,27 @@
 # Changelog
 ## Unreleased
+- **Hop journal + total-wait cap + voice recovery probe**
+  (`readback.learned_ack_window` / `escalation_wait_plan`):
+  ack windows stop being defaults. Each escalation hop journals
+  its measured `ack_latency_seconds` and hop number (journal
+  migrates in place; old rows keep NULL latency, never invented),
+  and the window becomes the p90 of measured latencies per
+  channel (>=5 samples, clamped [15s, 2x stakes default]; mean
+  hides the tail that stampedes). Unacknowledged hops are
+  censored -- latency on an unacked packet raises, never averaged
+  at the cutoff. Per-hop windows work backward from the caller's
+  total patience (`escalation_wait_plan`, stakes caps, 15s floor,
+  shrink to fit, cap below floor raises); `reescalation_check`
+  shrinks later hops to the remaining total and ends in
+  `terminal_total_wait_exceeded` when patience is spent, even
+  with channels untried -- acknowledgement still beats the cap.
+  Recovery is a circuit-breaker half-open probe: two consecutive
+  clean `learned_skip_voice` resolutions earn exactly one voice
+  try back (a learned skip must not be permanent); a failed
+  probe breaks the streak and re-opens the skip. Tool
+  outcomes+ack_window / packet+wait_plan routes, CLI
+  `readback --ack-latency-seconds --hop --total-elapsed-seconds
+  --wait-plan`, example 22. Tests 388 -> 411.
 - **Repeat-ask field ranking + channel decay**
   (`readback.repeat_ask_field_ranking`): the packet layout now
   learns from its own failures. The field receivers re-ask

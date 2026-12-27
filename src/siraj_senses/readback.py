@@ -914,7 +914,7 @@ _FAILURE_KINDS = {"inconclusive": "no_input",
                   "group_length_mismatch": "shape",
                   "splice_refused": "shape"}
 _ESCALATION_TRIGGERS = ("budget_exhausted", "caller_requested",
-                        "risk")
+                        "risk", "learned_skip_voice")
 
 
 def splice_refused_entry(reason):
@@ -1284,7 +1284,7 @@ def repeat_ask_field_ranking(outcomes, slot=None, scheme=None,
 
 def escalation_outcome(packet, channel, resolved,
                        acknowledged=True, repeat_asked=(),
-                       ts=None):
+                       ts=None, ack_latency_seconds=None, hop=1):
     """Judge one escalated packet after the fact.
 
     ``channel`` is where it actually went (a packet channel or
@@ -1303,6 +1303,21 @@ def escalation_outcome(packet, channel, resolved,
     if not isinstance(resolved, bool) or \
             not isinstance(acknowledged, bool):
         raise ValueError("resolved/acknowledged must be bool")
+    if isinstance(hop, bool) or not isinstance(hop, int) or hop < 1:
+        raise ValueError(f"hop must be an int >= 1, got {hop!r}")
+    if ack_latency_seconds is not None:
+        if isinstance(ack_latency_seconds, bool) or \
+                not isinstance(ack_latency_seconds, (int, float)) or \
+                not math.isfinite(ack_latency_seconds) or \
+                ack_latency_seconds < 0:
+            raise ValueError("ack_latency_seconds must be a "
+                             "finite number >= 0, got "
+                             f"{ack_latency_seconds!r}")
+        if not acknowledged:
+            raise ValueError("ack_latency_seconds on an "
+                             "unacknowledged packet is censored "
+                             "data dressed as a measurement; "
+                             "leave it None")
     if ts is not None and (isinstance(ts, bool) or
             not isinstance(ts, (int, float)) or
             not math.isfinite(ts)):
@@ -1342,6 +1357,8 @@ def escalation_outcome(packet, channel, resolved,
             "trigger": packet.get("trigger"),
             "channel": channel, "resolved": resolved,
             "acknowledged": acknowledged, "ts": ts,
+            "ack_latency_seconds": ack_latency_seconds,
+            "hop": hop,
             "repeat_asked": repeats,
             "avoidable_repeat_count": len(avoidable),
             "verdict": verdict,
@@ -1354,11 +1371,14 @@ def escalation_outcome(packet, channel, resolved,
 
 def record_escalation_outcome(journal, packet, channel, resolved,
                               acknowledged=True, repeat_asked=(),
-                              ts=None):
+                              ts=None, ack_latency_seconds=None,
+                              hop=1):
     """Judge + journal one escalation outcome in one call."""
     outcome = escalation_outcome(packet, channel, resolved,
                                  acknowledged, repeat_asked,
-                                 ts=ts)
+                                 ts=ts,
+                                 ack_latency_seconds=
+                                 ack_latency_seconds, hop=hop)
     journal.record_escalation(outcome)
     outcome["journaled"] = True
     return outcome
@@ -1492,7 +1512,9 @@ _ACK_TIMEOUTS = {"low": 900, "normal": 300, "high": 120,
 
 
 def reescalation_check(packet, elapsed_seconds, acknowledged=False,
-                       tried_channels=(), ack_timeout_seconds=None):
+                       tried_channels=(), ack_timeout_seconds=None,
+                       outcomes=None, total_elapsed_seconds=None,
+                       total_wait_seconds=None):
     """Decide wait / stop / re-route for an unacknowledged packet.
 
     ``elapsed_seconds`` is time since the CURRENT hop was sent;
@@ -1524,8 +1546,19 @@ def reescalation_check(packet, elapsed_seconds, acknowledged=False,
             any(c not in allowed for c in tried):
         raise ValueError(f"tried_channels {tried} must be unique "
                          f"members of packet channels {allowed}")
+    stakes = packet.get("stakes") or "normal"
+    window_basis = "explicit_override"
     if ack_timeout_seconds is None:
-        timeout = _ACK_TIMEOUTS.get(packet.get("stakes"), 300)
+        if outcomes:
+            w = learned_ack_window(
+                outcomes, channel=tried[-1],
+                slot=packet.get("slot"),
+                scheme=packet.get("scheme"), stakes=stakes)
+            timeout, window_basis = w["ack_window_seconds"], \
+                w["basis"]
+        else:
+            timeout = _ACK_TIMEOUTS.get(stakes, 300)
+            window_basis = "stakes_default"
     elif isinstance(ack_timeout_seconds, bool) or \
             not isinstance(ack_timeout_seconds, (int, float)) or \
             ack_timeout_seconds <= 0:
@@ -1533,12 +1566,40 @@ def reescalation_check(packet, elapsed_seconds, acknowledged=False,
                          f"{ack_timeout_seconds!r}")
     else:
         timeout = ack_timeout_seconds
+    if total_wait_seconds is None:
+        cap = _TOTAL_WAIT.get(stakes, 1200)
+    elif isinstance(total_wait_seconds, bool) or \
+            not isinstance(total_wait_seconds, (int, float)) or \
+            total_wait_seconds <= 0:
+        raise ValueError("total_wait_seconds must be > 0, got "
+                         f"{total_wait_seconds!r}")
+    else:
+        cap = total_wait_seconds
+    if total_elapsed_seconds is None:
+        total_elapsed = elapsed_seconds
+    elif isinstance(total_elapsed_seconds, bool) or \
+            not isinstance(total_elapsed_seconds, (int, float)) or \
+            total_elapsed_seconds < elapsed_seconds:
+        raise ValueError("total_elapsed_seconds must be >= "
+                         "elapsed_seconds (the current hop is "
+                         "inside the total), got "
+                         f"{total_elapsed_seconds!r}")
+    else:
+        total_elapsed = total_elapsed_seconds
+    # Later hops shrink inside the caller's total patience: the
+    # effective window is whichever runs out first.
+    remaining_total = cap - total_elapsed
+    effective = min(timeout, max(remaining_total, 0))
     base = {"kind": "reescalation_check",
             "slot": packet.get("slot"),
             "scheme": packet.get("scheme"),
             "stakes": packet.get("stakes"),
             "elapsed_seconds": elapsed_seconds,
             "ack_timeout_seconds": timeout,
+            "ack_window_basis": window_basis,
+            "effective_window_seconds": effective,
+            "total_elapsed_seconds": total_elapsed,
+            "total_wait_seconds": cap,
             "tried_channels": tried, "hop": len(tried)}
     if acknowledged:
         return {**base, "action": "stop_acknowledged",
@@ -1546,10 +1607,18 @@ def reescalation_check(packet, elapsed_seconds, acknowledged=False,
                 "note": "acknowledged: ownership is taken, the "
                         "chain stops -- even past the deadline, "
                         "a late ack beats a stampede re-route"}
-    if elapsed_seconds < timeout:
+    if remaining_total <= 0:
+        return {**base, "action": "terminal_total_wait_exceeded",
+                "next_channel": None, "remaining_seconds": 0,
+                "note": f"caller has waited {total_elapsed}s of "
+                        f"a {cap}s total patience budget: defined "
+                        "terminal state even with channels "
+                        "untried -- surface it, never spend "
+                        "patience the caller did not give"}
+    if elapsed_seconds < effective:
         return {**base, "action": "wait",
                 "next_channel": None,
-                "remaining_seconds": timeout - elapsed_seconds,
+                "remaining_seconds": effective - elapsed_seconds,
                 "note": f"{tried[-1]} has a bounded window to "
                         "acknowledge; delivery is not "
                         "acknowledgement, so the clock, not the "
@@ -1567,7 +1636,7 @@ def reescalation_check(packet, elapsed_seconds, acknowledged=False,
         return {**base, "action": "reescalate_channel",
                 "next_channel": nxt, "remaining_seconds": 0,
                 "note": f"no acknowledgement from {tried[-1]} "
-                        f"within {timeout}s: ownership moves to "
+                        f"within {effective}s: ownership moves to "
                         f"{nxt} with the same packet -- a "
                         "reminder to the same owner is not "
                         "escalation, and voice already failed"}
@@ -1643,6 +1712,40 @@ def learned_starting_budget(outcomes, slot=None, scheme=None,
         note = ("fewer than two budget-exhausted escalations "
                 "for this slot (caller-requested/risk never "
                 "count): base voice budget stands")
+    # Half-open recovery probe: a learned skip is not permanent.
+    # Two consecutive clean resolutions that STARTED on the
+    # proven channel (trigger learned_skip_voice, acknowledged,
+    # no avoidable repeat) earn exactly one voice try back --
+    # voice may have improved. A failed probe journals a new
+    # budget_exhausted escalation, breaking the streak, and the
+    # skip re-opens. One clean skip is not enough to probe.
+    probe = False
+    clean_skips = 0
+    if budget == 0:
+        for o in reversed(list(outcomes or [])):
+            if slot is not None and o.get("slot") != slot:
+                continue
+            if scheme is not None and o.get("scheme") != scheme:
+                continue
+            if o.get("trigger") == "learned_skip_voice" and \
+                    o.get("acknowledged", True) and \
+                    o.get("resolved") and \
+                    not o.get("avoidable_repeat_count") and \
+                    o.get("channel") == \
+                    learned["recommended_first_channel"]:
+                clean_skips += 1
+            else:
+                break
+        if clean_skips >= 2:
+            probe = True
+            budget, action, basis = 1, "ask", \
+                "half_open_voice_probe"
+            note = (f"learned skip resolved clean {clean_skips}x "
+                    "in a row on "
+                    f"{learned['recommended_first_channel']}: "
+                    "half-open probe -- one voice try back, "
+                    "because a learned skip must not be "
+                    "permanent; a failed probe re-opens it")
     return {"kind": "learned_starting_budget", "slot": slot,
             "scheme": scheme, "matched_outcomes": matched,
             "budget_exhausted_escalations": exhausted,
@@ -1650,5 +1753,169 @@ def learned_starting_budget(outcomes, slot=None, scheme=None,
             "start_action": action,
             "start_channel": (learned["recommended_first_channel"]
                               if budget == 0 else None),
+            "voice_probe": probe,
+            "clean_learned_skips": clean_skips,
             "basis": basis, "learned_channel": learned,
             "note": note}
+
+
+# --- Hop journal tuning: learned ack window + total-wait cap -----
+# An ack timeout derived from a default is a guess; derived from
+# measured ack latency it is a budget. Percentile, not mean: the
+# mean hides the tail that produces stampede re-routes (primary
+# acks just after backup is paged). Unacknowledged hops are
+# CENSORED observations -- latency unknown, never counted as the
+# window value, or the estimate feeds on its own cutoff. And
+# per-hop windows must fit inside the caller's total patience:
+# work backward from the total, later hops shrink, never the
+# reverse. Recovery is a circuit-breaker half-open probe: a
+# learned voice-skip that keeps resolving clean earns exactly
+# ONE voice try back; a failed probe re-opens the skip.
+
+_TOTAL_WAIT = {"low": 3600, "normal": 1200, "high": 600,
+               "critical": 300}
+_MIN_ACK_WINDOW = 15
+
+
+def learned_ack_window(outcomes, channel=None, slot=None,
+                       scheme=None, stakes="normal",
+                       min_samples=5):
+    """Ack window from measured hop latencies, or the default.
+
+    Needs >= ``min_samples`` acknowledged hops with a recorded
+    ``ack_latency_seconds`` (for ``channel`` when given); window
+    is the p90 nearest-rank latency, clamped to
+    [15s, 2x the stakes default] so one slow tail cannot hold a
+    caller hostage and one fast streak cannot stampede. Fewer
+    samples = stakes default, basis named -- never a percentile
+    of three anecdotes. Unacknowledged hops are censored and
+    counted, never averaged in."""
+    if stakes not in _ACK_TIMEOUTS:
+        raise ValueError(f"stakes must be one of "
+                         f"{tuple(_ACK_TIMEOUTS)}, got {stakes!r}")
+    if channel is not None and channel not in _CHANNELS + ("human",):
+        raise ValueError(f"unknown channel {channel!r}")
+    if isinstance(min_samples, bool) or \
+            not isinstance(min_samples, int) or min_samples < 1:
+        raise ValueError("min_samples must be an int >= 1")
+    lat, censored, missing = [], 0, 0
+    for o in outcomes or []:
+        if not isinstance(o, dict):
+            raise ValueError("outcomes must be outcome dicts")
+        if slot is not None and o.get("slot") != slot:
+            continue
+        if scheme is not None and o.get("scheme") != scheme:
+            continue
+        if channel is not None and o.get("channel") != channel:
+            continue
+        if not o.get("acknowledged", True):
+            censored += 1
+            continue
+        v = o.get("ack_latency_seconds")
+        if v is None:
+            missing += 1
+        elif isinstance(v, bool) or \
+                not isinstance(v, (int, float)) or \
+                not math.isfinite(v) or v < 0:
+            raise ValueError(f"ack_latency_seconds {v!r} is not "
+                             "a finite number >= 0")
+        else:
+            lat.append(float(v))
+    default = _ACK_TIMEOUTS[stakes]
+    base = {"kind": "learned_ack_window", "channel": channel,
+            "slot": slot, "scheme": scheme, "stakes": stakes,
+            "samples": len(lat), "min_samples": min_samples,
+            "censored_unacknowledged": censored,
+            "acknowledged_without_latency": missing,
+            "default_seconds": default}
+    if len(lat) < min_samples:
+        return {**base, "ack_window_seconds": default,
+                "p90_seconds": None,
+                "basis": "default_insufficient_samples",
+                "note": f"{len(lat)} measured ack latencies < "
+                        f"{min_samples}: stakes default stands; "
+                        "a percentile of anecdotes is a guess "
+                        "with decimals"}
+    lat.sort()
+    rank = max(1, math.ceil(0.9 * len(lat)))
+    p90 = lat[rank - 1]
+    window = min(max(p90, _MIN_ACK_WINDOW), 2 * default)
+    return {**base, "ack_window_seconds": window,
+            "p90_seconds": p90, "basis": "learned_p90",
+            "note": "p90 of measured ack latency (mean hides "
+                    "the tail that stampedes), clamped to "
+                    f"[{_MIN_ACK_WINDOW}s, {2 * default}s]; "
+                    "unacknowledged hops censored, never "
+                    "counted at the cutoff"}
+
+
+def escalation_wait_plan(packet, outcomes=None,
+                         total_wait_seconds=None):
+    """Per-hop ack windows that fit the caller's total patience.
+
+    Hops are the packet channels in order plus human. Each hop's
+    window is learned (p90) or the stakes default; if the sum
+    exceeds the total-wait cap (stakes default or override),
+    windows shrink proportionally -- later hops never get more
+    than earlier ones after shrinking -- with a 15s floor per
+    hop. A cap too small for the floor raises: a plan that
+    cannot fit must say so, not silently overrun the caller."""
+    if not isinstance(packet, dict) or \
+            packet.get("kind") != "escalation_packet":
+        raise ValueError("packet must be an escalation_packet dict")
+    stakes = packet.get("stakes") or "normal"
+    if total_wait_seconds is None:
+        cap = _TOTAL_WAIT.get(stakes, 1200)
+    elif isinstance(total_wait_seconds, bool) or \
+            not isinstance(total_wait_seconds, (int, float)) or \
+            not math.isfinite(total_wait_seconds) or \
+            total_wait_seconds <= 0:
+        raise ValueError("total_wait_seconds must be > 0, got "
+                         f"{total_wait_seconds!r}")
+    else:
+        cap = total_wait_seconds
+    hops = list(packet.get("channels") or []) + ["human"]
+    if cap < _MIN_ACK_WINDOW * len(hops):
+        raise ValueError(
+            f"total_wait_seconds {cap} cannot give {len(hops)} "
+            f"hops the {_MIN_ACK_WINDOW}s floor each; drop hops "
+            "or raise the cap -- the plan must fit the caller")
+    windows = []
+    for ch in hops:
+        w = learned_ack_window(
+            outcomes, channel=ch, slot=packet.get("slot"),
+            scheme=packet.get("scheme"), stakes=stakes)
+        windows.append({"channel": ch,
+                        "ack_window_seconds":
+                            w["ack_window_seconds"],
+                        "basis": w["basis"],
+                        "samples": w["samples"]})
+    total = sum(w["ack_window_seconds"] for w in windows)
+    shrunk = False
+    if total > cap:
+        shrunk = True
+        scale = cap / total
+        for w in windows:
+            w["ack_window_seconds"] = max(
+                _MIN_ACK_WINDOW,
+                round(w["ack_window_seconds"] * scale))
+        # Floor rounding can still overrun: trim the largest
+        # window above the floor until the plan fits.
+        while sum(w["ack_window_seconds"]
+                  for w in windows) > cap:
+            cand = max(windows,
+                       key=lambda w: w["ack_window_seconds"])
+            if cand["ack_window_seconds"] <= _MIN_ACK_WINDOW:
+                break
+            cand["ack_window_seconds"] -= 1
+        total = sum(w["ack_window_seconds"] for w in windows)
+    return {"kind": "escalation_wait_plan",
+            "slot": packet.get("slot"),
+            "scheme": packet.get("scheme"), "stakes": stakes,
+            "total_wait_seconds": cap,
+            "planned_total_seconds": total,
+            "fits_total_wait": total <= cap,
+            "windows_shrunk_to_fit": shrunk, "hops": windows,
+            "note": "windows work backward from the caller's "
+                    "total patience; per-hop defaults that sum "
+                    "past it shrink, they do not overrun"}
