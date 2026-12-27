@@ -71,7 +71,8 @@ def main(argv=None):
     rb.add_argument("--acknowledged", action="store_true", help="with --elapsed-seconds: the packet was acknowledged (stops the chain)")
     rb.add_argument("--repeat-asked", help="with --outcome-channel: comma-separated packet fields re-asked anyway (avoidable repeats)")
     rb.add_argument("--outcomes-json", help="journaled escalation outcomes JSON list: with --packet, learned channel + promoted field; alone with --field-ranking, rank re-asked fields")
-    rb.add_argument("--field-ranking", action="store_true", help="file is an outcomes JSON list: rank packet fields re-asked avoidably (decay-weighted)")
+    rb.add_argument("--field-ranking", action="store_true", help="file is an outcomes JSON list: rank packet fields re-asked avoidably (60-day decay, per-receiver slicing, hysteresis)")
+    rb.add_argument("--currently-promoted", help="with --field-ranking/--packet: field the last packet promoted; it holds the whisper through the [0.5, 1.0) deadband")
     rb.add_argument("--ack-latency-seconds", type=float, help="with --outcome-channel: measured seconds from hop sent to acknowledgement")
     rb.add_argument("--hop", type=int, default=1, help="with --outcome-channel: which escalation hop this was (1-based)")
     rb.add_argument("--total-elapsed-seconds", type=float, help="with --elapsed-seconds: seconds since the FIRST hop (total caller wait)")
@@ -300,7 +301,8 @@ def main(argv=None):
             if a.field_ranking:
                 out = repeat_ask_field_ranking(
                     data, slot=a.slot, scheme=a.scheme,
-                    now=a.now)
+                    now=a.now,
+                    currently_promoted=a.currently_promoted)
                 _print(out)
                 return 0
             if a.history_json and a.packet:
@@ -309,7 +311,8 @@ def main(argv=None):
                     trigger=a.trigger,
                     outcomes=(json.loads(a.outcomes_json)
                               if a.outcomes_json else None),
-                    now=a.now)
+                    now=a.now,
+                    currently_promoted=a.currently_promoted)
                 _print(out)
                 return 1
             if a.history_json:

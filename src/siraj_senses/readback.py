@@ -930,7 +930,9 @@ def splice_refused_entry(reason):
 
 def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
                       trigger="budget_exhausted", outcomes=None,
-                      now=None, half_life_days=30.0):
+                      now=None, half_life_days=30.0,
+                      field_half_life_days=60.0,
+                      currently_promoted=None):
     """Warm-handoff packet for a read-back slot that is leaving
     the voice loop -- to another channel or to a human who must
     not restart from zero.
@@ -1031,9 +1033,13 @@ def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
             outcomes, slot=slot, scheme=plan.get("scheme"),
             channels=available, heuristic_order=prefer,
             now=now, half_life_days=half_life_days)
+        # Asymmetric decay: channel quality drifts (30d), a
+        # packet-layout bug persists until somebody fixes the
+        # layout (60d) -- same evidence, different half-lives.
         field_ranking = repeat_ask_field_ranking(
             outcomes, slot=slot, scheme=plan.get("scheme"),
-            now=now, half_life_days=half_life_days)
+            now=now, half_life_days=field_half_life_days,
+            currently_promoted=currently_promoted)
         if learned["basis"] == "learned_from_outcomes" and \
                 learned["recommended_first_channel"] in available:
             recommended = learned["recommended_first_channel"]
@@ -1066,7 +1072,11 @@ def escalation_packet(plan, history, channels=_CHANNELS, budget=2,
     promoted = (field_ranking or {}).get("promoted_field")
     promoted_line = None
     if promoted:
-        top = field_ranking["fields_ranked"][0]
+        # The promoted field is not always ranked[0]: a hysteresis
+        # incumbent holds the whisper inside its deadband while a
+        # challenger already out-ranks it on raw evidence.
+        top = next(st for st in field_ranking["fields_ranked"]
+                   if st["field"] == promoted)
         # Contents of menu-risk fields never enter the whisper
         # (it may be read aloud); safe scalars/localisation do.
         safe = {"diagnosis": diagnosis,
@@ -1193,7 +1203,8 @@ def _resolve_now(outcomes, slot, scheme, now):
 
 
 def repeat_ask_field_ranking(outcomes, slot=None, scheme=None,
-                             now=None, half_life_days=30.0):
+                             now=None, half_life_days=60.0,
+                             currently_promoted=None):
     """Which packet field do receivers re-ask avoidably most?
 
     Agent-assist attention is the scarce resource: surfacing ten
@@ -1202,14 +1213,40 @@ def repeat_ask_field_ranking(outcomes, slot=None, scheme=None,
     count (a packet nobody opened cannot be re-asked from) and
     only avoidable repeats count against layout -- policy
     re-verification must never be designed away. Evidence is
-    decay-weighted (30-day half-life default, like credibility):
-    a field re-asked twice last quarter is not today's layout
-    bug. Promotion needs >=2 raw avoidable re-asks AND >=1.0
-    decayed weight, so one recent repeat (anecdote) and two
-    ancient ones (stale) both fail. Rates are None, never fake
-    0, with no acknowledged handoffs."""
+    decay-weighted with a 60-day half-life default -- twice the
+    channel half-life, on purpose: channel quality drifts, but a
+    layout bug persists until somebody fixes the layout, so its
+    evidence must age slower. Promotion needs >=2 raw avoidable
+    re-asks AND >=1.0 decayed weight, so one recent repeat
+    (anecdote) and two ancient ones (stale) both fail.
+
+    Per-receiver slicing (Simpson guard): an aggregate can blame
+    the packet for one receiver's screen. If every avoidable
+    re-ask of a field came from ONE receiver while another
+    receiver took >=2 acknowledged handoffs without re-asking
+    it, the field is receiver_specific -- that receiver's UI,
+    not the layout -- and is not promoted globally. With no
+    clean counter-evidence elsewhere, concentration alone does
+    not block promotion; it is flagged, not hidden.
+
+    Hysteresis (Schmitt trigger): pass currently_promoted, the
+    field the last packet promoted. An incumbent whose decayed
+    evidence has slipped below the 1.0 promotion bar but not
+    below half of it (the deadband) KEEPS the whisper -- a
+    single threshold would flip the check-first field on noise
+    as evidence decays through the line. A challenger displaces
+    a live incumbent only by a full promotion bar of margin
+    (effective >= incumbent + 1.0); below 0.5 the incumbent is
+    demoted outright. Rates are None, never fake 0, with no
+    acknowledged handoffs."""
+    if currently_promoted is not None and \
+            currently_promoted not in _PACKET_FIELDS:
+        raise ValueError(
+            f"currently_promoted {currently_promoted!r} is not "
+            f"a packet field {_PACKET_FIELDS}")
     now = _resolve_now(outcomes, slot, scheme, now)
     stats = {}
+    receiver_acked = {}
     acked = undated = matched = 0
     eff_acked = 0.0
     for o in outcomes or []:
@@ -1227,6 +1264,9 @@ def repeat_ask_field_ranking(outcomes, slot=None, scheme=None,
             undated += 1
         acked += 1
         eff_acked += w
+        receiver = o.get("channel") or "unknown"
+        receiver_acked[receiver] = \
+            receiver_acked.get(receiver, 0) + 1
         seen = set()
         for r in o.get("repeat_asked") or []:
             if not isinstance(r, dict):
@@ -1239,13 +1279,18 @@ def repeat_ask_field_ranking(outcomes, slot=None, scheme=None,
             st = stats.setdefault(field, {
                 "field": field, "avoidable_reasks": 0,
                 "effective_avoidable_reasks": 0.0,
-                "excluded_reasks": 0})
+                "excluded_reasks": 0, "by_receiver": {}})
             if r.get("counts_against_handoff", True):
                 if field in seen:
                     continue  # one handoff, one vote per field
                 seen.add(field)
                 st["avoidable_reasks"] += 1
                 st["effective_avoidable_reasks"] += w
+                by = st["by_receiver"].setdefault(
+                    receiver, {"avoidable_reasks": 0,
+                               "effective_avoidable_reasks": 0.0})
+                by["avoidable_reasks"] += 1
+                by["effective_avoidable_reasks"] += w
             else:
                 st["excluded_reasks"] += 1
     ranked = []
@@ -1256,30 +1301,92 @@ def repeat_ask_field_ranking(outcomes, slot=None, scheme=None,
         st["avoidable_rate"] = (
             round(st["effective_avoidable_reasks"] / eff_acked, 4)
             if eff_acked else None)
+        by_receiver = {}
+        for receiver, by in sorted(st["by_receiver"].items()):
+            by_receiver[receiver] = {
+                "avoidable_reasks": by["avoidable_reasks"],
+                "effective_avoidable_reasks": round(
+                    by["effective_avoidable_reasks"], 4),
+                "acknowledged_handoffs":
+                    receiver_acked.get(receiver, 0)}
+        st["by_receiver"] = by_receiver
+        # Receiver-specific: one receiver re-asks, another took
+        # >=2 handoffs clean. The packet reached both; only one
+        # screen lost the field, so layout is not the culprit.
+        culprits = [r for r, by in by_receiver.items()
+                    if by["avoidable_reasks"]]
+        clean = sorted(
+            r for r, n in receiver_acked.items()
+            if r not in culprits and n >= 2)
+        st["receiver_concentrated"] = len(culprits) == 1
+        st["receiver_specific"] = bool(
+            st["receiver_concentrated"] and clean)
+        st["clean_receivers"] = clean
         st["promotable"] = bool(
             st["avoidable_reasks"] >= 2 and
-            st["effective_avoidable_reasks"] >= 1.0)
+            st["effective_avoidable_reasks"] >= 1.0 and
+            not st["receiver_specific"])
         ranked.append(st)
     ranked.sort(key=lambda st: (
         -st["effective_avoidable_reasks"],
         -st["avoidable_reasks"],
         _PACKET_FIELDS.index(st["field"])))
-    promoted = next((st["field"] for st in ranked
-                     if st["promotable"]), None)
+    by_field = {st["field"]: st for st in ranked}
+    challenger = next((st for st in ranked
+                       if st["promotable"]), None)
+    incumbent = by_field.get(currently_promoted)
+    promoted = None
+    basis = "no_promotable_field"
+    if incumbent is not None and not incumbent["receiver_specific"] \
+            and incumbent["avoidable_reasks"] >= 2 and \
+            incumbent["effective_avoidable_reasks"] >= 0.5:
+        if challenger is None or \
+                challenger["field"] == currently_promoted:
+            promoted = currently_promoted
+            basis = ("promoted_on_evidence"
+                     if incumbent["promotable"]
+                     else "hysteresis_hold")
+        elif challenger["effective_avoidable_reasks"] >= \
+                incumbent["effective_avoidable_reasks"] + 1.0:
+            promoted = challenger["field"]
+            basis = "challenger_displaced_incumbent"
+        else:
+            promoted = currently_promoted
+            basis = "hysteresis_hold"
+    elif challenger is not None:
+        promoted = challenger["field"]
+        basis = ("promoted_after_incumbent_demoted"
+                 if currently_promoted else "promoted_on_evidence")
+    elif currently_promoted and incumbent is not None and \
+            incumbent["receiver_specific"]:
+        basis = "incumbent_receiver_specific"
+    elif currently_promoted:
+        basis = "incumbent_demoted_below_deadband"
     return {"kind": "repeat_ask_field_ranking", "slot": slot,
             "scheme": scheme, "matched_outcomes": matched,
             "acknowledged_handoffs": acked,
             "effective_acknowledged_handoffs": round(eff_acked, 4),
             "undated_outcomes": undated,
             "half_life_days": half_life_days,
+            "acknowledged_by_receiver": dict(
+                sorted(receiver_acked.items())),
             "fields_ranked": ranked,
             "promoted_field": promoted,
+            "promotion_basis": basis,
+            "currently_promoted": currently_promoted,
             "note": "at most one field promoted (operator "
                     "attention is scarce); promotion needs >=2 "
                     "avoidable re-asks with >=1.0 decayed "
-                    "weight; policy/corrected/late/hidden "
+                    "weight at a 60-day half-life (layout bugs "
+                    "age slower than channel quality); a field "
+                    "re-asked by one receiver while another "
+                    "took >=2 handoffs clean is that "
+                    "receiver's UI, not layout, and is not "
+                    "promoted; an incumbent holds the whisper "
+                    "through the [0.5, 1.0) deadband and a "
+                    "challenger needs a full bar of margin to "
+                    "displace it; policy/corrected/late/hidden "
                     "re-asks are excluded, never designed away"}
-
 
 
 def escalation_outcome(packet, channel, resolved,

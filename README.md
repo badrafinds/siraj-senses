@@ -233,9 +233,11 @@ NATO identifier read-back outcome loop and chunked long-identifier
 read-back (group localisation + splice) and read-back budget
 with E-set targeted re-ask and the warm-handoff escalation
 context packet, escalation outcome loop and re-escalation with
-learned starting budget, repeat-ask field ranking with
-30-day-half-life decayed channel evidence, hop journal with
-p90-learned ack windows, total-wait cap and half-open voice
-probe — 411 tests.
+learned starting budget, repeat-ask field ranking (60-day
+layout decay vs 30-day channel decay, per-receiver slicing so
+one receiver's screen is never blamed on packet layout, and
+promotion hysteresis so the check-first whisper does not
+flip-flop), hop journal with p90-learned ack windows,
+total-wait cap and half-open voice probe — 424 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

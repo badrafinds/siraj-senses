@@ -227,9 +227,14 @@ def tool_schemas():
          "outcomes; stale wins stop rewiring routing, undated "
          "outcomes are counted). outcomes+field_ranking ranks "
          "packet fields re-asked avoidably; at most one field "
-         "(>=2 re-asks, >=1.0 decayed weight) is promoted into "
-         "the next packet whisper as check-first, menu-risk "
-         "contents never spoken. "
+         "(>=2 re-asks, >=1.0 decayed weight at a 60-day "
+         "half-life -- layout bugs age slower than channel "
+         "quality) is promoted into the next packet whisper as "
+         "check-first, menu-risk contents never spoken; a field "
+         "re-asked by one receiver while another took >=2 "
+         "handoffs clean is that receiver's UI, not layout; "
+         "currently_promoted holds through the [0.5, 1.0) "
+         "hysteresis deadband. "
          "Agreement at low/normal stakes is implicit.",
          "inputSchema": {"type": "object",
           "properties": {"item": {"type": "object"},
@@ -259,6 +264,8 @@ def tool_schemas():
                          "field_ranking": {"type": "boolean"},
                          "now": {"type": "number"},
                          "ts": {"type": "number"},
+                         "currently_promoted": {"type": "string"},
+                         "field_half_life_days": {"type": "number"},
                          "half_life_days": {"type": "number"}}}},
         {"name": "senses_identifier_check", "description":
          "Check-digit validation for an identifier a sense read "
@@ -454,7 +461,10 @@ def dispatch(name, args=None, senses=None):
                         scheme=args.get("scheme"),
                         now=args.get("now"),
                         half_life_days=args.get(
-                            "half_life_days", 30.0))
+                            "field_half_life_days",
+                            args.get("half_life_days", 60.0)),
+                        currently_promoted=args.get(
+                            "currently_promoted"))
                 if "outcomes" in args and \
                         args.get("starting_budget"):
                     return learned_starting_budget(
@@ -488,7 +498,11 @@ def dispatch(name, args=None, senses=None):
                         outcomes=args.get("outcomes"),
                         now=args.get("now"),
                         half_life_days=args.get(
-                            "half_life_days", 30.0))
+                            "half_life_days", 30.0),
+                        field_half_life_days=args.get(
+                            "field_half_life_days", 60.0),
+                        currently_promoted=args.get(
+                            "currently_promoted"))
                 if "history" in args:
                     return readback_next_action(
                         args["history"],

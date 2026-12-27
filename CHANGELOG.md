@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Promotion hysteresis + asymmetric decay + per-receiver
+  slicing** (`readback.repeat_ask_field_ranking`): the
+  check-first whisper stops flip-flopping and stops blaming
+  layout for one screen. Field evidence now decays at a 60-day
+  half-life while channel evidence stays at 30 -- channel
+  quality drifts, a layout bug persists until fixed, so its
+  evidence ages slower (`field_half_life_days` on the packet
+  and tool routes). Per-receiver slicing: a field re-asked
+  avoidably by one receiver while another took >=2
+  acknowledged handoffs clean is `receiver_specific` -- that
+  receiver's UI, not the packet -- and is not promoted;
+  concentration without clean counter-evidence still promotes
+  and is flagged (`by_receiver`, `clean_receivers`).
+  Hysteresis: `currently_promoted` holds the whisper through
+  the [0.5, 1.0) deadband below the promotion bar, a
+  challenger displaces a live incumbent only by a full bar of
+  margin, and below 0.5 (or receiver-specific) the incumbent
+  is demoted; every outcome names its `promotion_basis`. Tool
+  `currently_promoted`/`field_half_life_days`, CLI
+  `readback --currently-promoted`, example 23. Tests 411 ->
+  424.
 - **Hop journal + total-wait cap + voice recovery probe**
   (`readback.learned_ack_window` / `escalation_wait_plan`):
   ack windows stop being defaults. Each escalation hop journals
