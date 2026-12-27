@@ -457,7 +457,10 @@ def dispatch(name, args=None, senses=None):
                         channel=args.get("channel"),
                         slot=args.get("slot"),
                         scheme=args.get("scheme"),
-                        stakes=args.get("stakes", "normal"))
+                        stakes=args.get("stakes", "normal"),
+                        now=args.get("now"),
+                        half_life_days=args.get(
+                            "half_life_days", 30.0))
                 if "outcomes" in args and \
                         args.get("field_ranking"):
                     return repeat_ask_field_ranking(

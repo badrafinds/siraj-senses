@@ -85,6 +85,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/22_hop_journal.py](examples/22_hop_journal.py) — hop journal + total-wait cap + half-open voice probe: ack windows become the p90 of measured hop latencies, per-hop waits shrink to fit total patience, a learned voice-skip earns one probe back
 - [examples/23_promotion_hysteresis.py](examples/23_promotion_hysteresis.py) — promotion hysteresis + asymmetric decay + per-receiver slicing: the check-first whisper holds through a deadband instead of flip-flopping, layout evidence decays slower than channel evidence, one receiver's screen is not blamed on the packet
 - [examples/24_promotion_debounce.py](examples/24_promotion_debounce.py) — debounce + receiver-targeted whisper + decaying clean veto: two re-asks in one bad shift are one incident, a receiver-specific field whispers only to the culprit screen, stale clean handoffs stop vetoing forever
+- [examples/25_probe_ramp_censored.py](examples/25_probe_ramp_censored.py) — probe ramp + decay-weighted ack p90 + censored bound: voice budget returns one try per clean pair, last quarter's fast acks cannot shrink today's window, and >=10% never-acknowledged hops name the window too short instead of hiding the tail
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -244,6 +245,6 @@ promotion hysteresis so the check-first whisper does not
 flip-flop, distinct-day debounce so one bad shift cannot
 rewrite layout, receiver-targeted whisper for the culprit
 screen only, and decaying clean counter-evidence), hop journal with p90-learned ack windows,
-total-wait cap and half-open voice probe — 436 tests.
+total-wait cap and half-open voice probe — 447 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

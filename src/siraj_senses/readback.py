@@ -1949,15 +1949,26 @@ def learned_starting_budget(outcomes, slot=None, scheme=None,
             else:
                 break
         if clean_skips >= 2:
+            # Probe RAMP, not binary reopen: each clean pair
+            # earns one more voice try (2-3 cleans -> 1,
+            # 4-5 -> 2, ...), capped at base. Jumping 0 ->
+            # base on the first pair would slam a channel
+            # that only proved itself twice back to full
+            # trust; a failed probe breaks the streak and
+            # re-opens the skip at any ramp level.
             probe = True
-            budget, action, basis = 1, "ask", \
+            ramp = min(base_budget, clean_skips // 2)
+            budget, action, basis = ramp, "ask", \
                 "half_open_voice_probe"
             note = (f"learned skip resolved clean {clean_skips}x "
                     "in a row on "
                     f"{learned['recommended_first_channel']}: "
-                    "half-open probe -- one voice try back, "
-                    "because a learned skip must not be "
-                    "permanent; a failed probe re-opens it")
+                    f"half-open probe ramp level {ramp} of "
+                    f"{base_budget} -- voice budget {ramp}, "
+                    "earned one try per clean pair, never "
+                    "slammed back to base; a learned skip "
+                    "must not be permanent, and a failed "
+                    "probe re-opens it")
     return {"kind": "learned_starting_budget", "slot": slot,
             "scheme": scheme, "matched_outcomes": matched,
             "budget_exhausted_escalations": exhausted,
@@ -1966,6 +1977,7 @@ def learned_starting_budget(outcomes, slot=None, scheme=None,
             "start_channel": (learned["recommended_first_channel"]
                               if budget == 0 else None),
             "voice_probe": probe,
+            "probe_ramp_level": (budget if probe else 0),
             "clean_learned_skips": clean_skips,
             "basis": basis, "learned_channel": learned,
             "note": note}
@@ -1991,17 +2003,34 @@ _MIN_ACK_WINDOW = 15
 
 def learned_ack_window(outcomes, channel=None, slot=None,
                        scheme=None, stakes="normal",
-                       min_samples=5):
+                       min_samples=5, now=None,
+                       half_life_days=30.0):
     """Ack window from measured hop latencies, or the default.
 
     Needs >= ``min_samples`` acknowledged hops with a recorded
-    ``ack_latency_seconds`` (for ``channel`` when given); window
-    is the p90 nearest-rank latency, clamped to
-    [15s, 2x the stakes default] so one slow tail cannot hold a
-    caller hostage and one fast streak cannot stampede. Fewer
-    samples = stakes default, basis named -- never a percentile
-    of three anecdotes. Unacknowledged hops are censored and
-    counted, never averaged in."""
+    ``ack_latency_seconds`` (for ``channel`` when given) AND
+    >= half that in decayed weight (30-day half-life default,
+    explicit ``now=`` or latest matched dated outcome -- never
+    a hidden wall clock; undated weigh 1 and are counted).
+    Window is the decay-WEIGHTED p90 (smallest latency whose
+    cumulative normalised weight reaches 0.9), clamped to
+    [15s, 2x the stakes default]: last quarter's fast acks
+    must not shrink today's window, and the unweighted p90 is
+    reported beside it so the decay's effect is auditable.
+    Effective sample size (Kish ESS) is reported too.
+
+    Unacknowledged hops are right-CENSORED: latency is known
+    only to exceed the window that expired. They are counted,
+    never averaged at the cutoff. Censoring bound: once the
+    censored rate reaches 1 - 0.9 = 10% (with >=2 censored
+    and >=10 measured+censored hops, so one timeout in a
+    cold-start lane is not a verdict), the true p90 lies
+    beyond the censoring times -- Kaplan-Meier makes it
+    unbounded there, and the acked-only p90 is a lower bound
+    that understates the tail. The window then never shrinks
+    below the stakes default and ``window_too_short`` is
+    named, instead of extrapolating a number nobody measured.
+    Fewer/staler samples = stakes default, basis named."""
     if stakes not in _ACK_TIMEOUTS:
         raise ValueError(f"stakes must be one of "
                          f"{tuple(_ACK_TIMEOUTS)}, got {stakes!r}")
@@ -2010,7 +2039,13 @@ def learned_ack_window(outcomes, channel=None, slot=None,
     if isinstance(min_samples, bool) or \
             not isinstance(min_samples, int) or min_samples < 1:
         raise ValueError("min_samples must be an int >= 1")
-    lat, censored, missing = [], 0, 0
+    if isinstance(half_life_days, bool) or \
+            not isinstance(half_life_days, (int, float)) or \
+            not math.isfinite(half_life_days) or \
+            half_life_days <= 0:
+        raise ValueError("half_life_days must be a finite "
+                         f"number > 0, got {half_life_days!r}")
+    rows = []
     for o in outcomes or []:
         if not isinstance(o, dict):
             raise ValueError("outcomes must be outcome dicts")
@@ -2020,6 +2055,14 @@ def learned_ack_window(outcomes, channel=None, slot=None,
             continue
         if channel is not None and o.get("channel") != channel:
             continue
+        rows.append(o)
+    if now is None:
+        dated = [o["ts"] for o in rows
+                 if isinstance(o.get("ts"), (int, float))
+                 and not isinstance(o.get("ts"), bool)]
+        now = max(dated) if dated else None
+    lat, censored, missing, undated = [], 0, 0, 0
+    for o in rows:
         if not o.get("acknowledged", True):
             censored += 1
             continue
@@ -2032,37 +2075,90 @@ def learned_ack_window(outcomes, channel=None, slot=None,
             raise ValueError(f"ack_latency_seconds {v!r} is not "
                              "a finite number >= 0")
         else:
-            lat.append(float(v))
+            w = _decay_weight(o.get("ts"), now, half_life_days)
+            if o.get("ts") is None:
+                undated += 1
+            lat.append((float(v), w))
     default = _ACK_TIMEOUTS[stakes]
+    eff = sum(w for _, w in lat)
+    ess = (eff * eff / sum(w * w for _, w in lat)) if lat else 0.0
+    denom = len(lat) + censored
+    censoring_rate = (round(censored / denom, 4)
+                      if denom else None)
+    censored_unbounded = bool(
+        censored >= 2 and denom >= 10
+        and censoring_rate is not None
+        and censoring_rate >= 0.1)
     base = {"kind": "learned_ack_window", "channel": channel,
             "slot": slot, "scheme": scheme, "stakes": stakes,
             "samples": len(lat), "min_samples": min_samples,
+            "effective_samples": round(eff, 4),
+            "effective_sample_size": round(ess, 4),
+            "undated_samples": undated,
+            "half_life_days": half_life_days,
             "censored_unacknowledged": censored,
+            "censoring_rate": censoring_rate,
+            "censored_p90_unbounded": censored_unbounded,
+            "window_too_short": censored_unbounded,
             "acknowledged_without_latency": missing,
             "default_seconds": default}
-    if len(lat) < min_samples:
+    if len(lat) < min_samples or eff < min_samples / 2:
+        basis = ("default_insufficient_samples"
+                 if len(lat) < min_samples
+                 else "default_stale_samples")
         return {**base, "ack_window_seconds": default,
                 "p90_seconds": None,
-                "basis": "default_insufficient_samples",
-                "note": f"{len(lat)} measured ack latencies < "
-                        f"{min_samples}: stakes default stands; "
-                        "a percentile of anecdotes is a guess "
-                        "with decimals"}
+                "unweighted_p90_seconds": None,
+                "basis": basis,
+                "note": f"{len(lat)} measured ack latencies "
+                        f"({round(eff, 4)} decayed) vs "
+                        f"{min_samples} raw / "
+                        f"{min_samples / 2} decayed needed: "
+                        "stakes default stands; a percentile "
+                        "of anecdotes -- or of last quarter's "
+                        "fast acks -- is a guess with decimals"}
     lat.sort()
     rank = max(1, math.ceil(0.9 * len(lat)))
-    p90 = lat[rank - 1]
+    unweighted = lat[rank - 1][0]
+    cum, p90 = 0.0, lat[-1][0]
+    for v, w in lat:
+        cum += w
+        if cum >= 0.9 * eff:
+            p90 = v
+            break
     window = min(max(p90, _MIN_ACK_WINDOW), 2 * default)
+    if censored_unbounded:
+        window = min(2 * default, max(default, window))
+        return {**base, "ack_window_seconds": window,
+                "p90_seconds": p90,
+                "unweighted_p90_seconds": unweighted,
+                "basis": "learned_p90_censored_floor",
+                "note": f"censoring rate {censoring_rate} "
+                        f"({censored}/{denom} hops never "
+                        "acknowledged) reaches the p90 tail: "
+                        "the true p90 lies beyond the expired "
+                        "windows (right-censored, unbounded "
+                        "there), so the acked-only p90 is a "
+                        "lower bound and this window is too "
+                        "short -- it never shrinks below the "
+                        f"{default}s stakes default on "
+                        "evidence that hides its own tail"}
     return {**base, "ack_window_seconds": window,
-            "p90_seconds": p90, "basis": "learned_p90",
-            "note": "p90 of measured ack latency (mean hides "
-                    "the tail that stampedes), clamped to "
+            "p90_seconds": p90,
+            "unweighted_p90_seconds": unweighted,
+            "basis": "learned_p90",
+            "note": "decay-weighted p90 of measured ack "
+                    "latency (mean hides the tail that "
+                    "stampedes; unweighted p90 reported "
+                    "beside it), clamped to "
                     f"[{_MIN_ACK_WINDOW}s, {2 * default}s]; "
                     "unacknowledged hops censored, never "
                     "counted at the cutoff"}
 
 
 def escalation_wait_plan(packet, outcomes=None,
-                         total_wait_seconds=None):
+                         total_wait_seconds=None, now=None,
+                         half_life_days=30.0):
     """Per-hop ack windows that fit the caller's total patience.
 
     Hops are the packet channels in order plus human. Each hop's
@@ -2096,11 +2192,15 @@ def escalation_wait_plan(packet, outcomes=None,
     for ch in hops:
         w = learned_ack_window(
             outcomes, channel=ch, slot=packet.get("slot"),
-            scheme=packet.get("scheme"), stakes=stakes)
+            scheme=packet.get("scheme"), stakes=stakes,
+            now=now, half_life_days=half_life_days)
         windows.append({"channel": ch,
                         "ack_window_seconds":
                             w["ack_window_seconds"],
                         "basis": w["basis"],
+                        "window_too_short":
+                            w["window_too_short"],
+                        "censoring_rate": w["censoring_rate"],
                         "samples": w["samples"]})
     total = sum(w["ack_window_seconds"] for w in windows)
     shrunk = False

@@ -1,5 +1,24 @@
 # Changelog
 ## Unreleased
+- **Probe ramp + ack-window decay + censored bound**
+  (`readback.learned_starting_budget` / `learned_ack_window`):
+  voice recovery ramps -- each clean pair of learned-skip
+  resolutions earns ONE voice try back (`probe_ramp_level`,
+  capped at base), never 0 -> full base on two proofs. Ack
+  windows are now the decay-weighted p90 (30-day half-life,
+  explicit `now=` or latest matched outcome, undated weigh 1
+  and are counted; unweighted p90 and Kish effective sample
+  size reported beside it), and samples decayed below half
+  the minimum fall back to the stakes default
+  (`default_stale_samples`) -- last quarter's fast acks cannot
+  shrink today's window. Censored bound: unacknowledged hops
+  are right-censored (latency beyond the expired window);
+  once censoring reaches the p90 tail (>=10%, >=2 censored,
+  >=10 hops) the true p90 is unbounded there, the acked p90
+  is a lower bound, `window_too_short` is named and the
+  window never shrinks below the stakes default
+  (`learned_p90_censored_floor`). Tool ack_window `now`/
+  `half_life_days`, example 25. Tests 436 -> 447.
 - **Docs consistency guards** (maintenance): README example list
   had drifted -- examples 21-24 shipped unlisted; now linked with
   one-line summaries (each verified runnable). New
