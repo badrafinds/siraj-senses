@@ -31,7 +31,10 @@ def tool_schemas():
          "Image header facts with zero models: format, dimensions "
          "(stored + EXIF-orientation display size), aspect, "
          "megapixels, bit depth/color type, animation frames, "
-         "progressive JPEG, alpha. Unknown/truncated files say so.",
+         "progressive JPEG, alpha, plus container walk: bytes after "
+         "the logical end ranked magic x size-share, metadata-leak "
+         "census presence-only (GPS/serial/text keys, values never "
+         "echoed), share_gate verdict. Unknown/truncated say so.",
          "inputSchema": {"type": "object", "required": ["image_path"],
           "properties": {"image_path": {"type": "string"}}}},
         {"name": "senses_audio_facts", "description":

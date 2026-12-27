@@ -1,5 +1,19 @@
 # Changelog
 ## 0.9.0 — 2026-12-27
+- **Image container ladder** (`imaging`): a picture is a
+  container. Decoders stop at the logical end (JPEG EOI, PNG
+  IEND, GIF trailer, declared BMP/WebP size) and ignore what
+  follows, so appended archives/programs travel invisibly
+  (EOF steganography/polyglot). image_facts now walks the
+  structure to the logical end (never a naive byte search:
+  EXIF thumbnails carry their own EOI, IDAT can spell IEND),
+  ranks trailing bytes magic x size-share (program/script 5,
+  archive polyglot 4, nested document/image or majority-of-file
+  3, unknown/text 2), censuses metadata leaks presence-only
+  (EXIF GPS 4, device serial 3, device/datetime/PNG text keys/
+  XMP/C2PA/IPTC/comments 2; coordinates and values never
+  echoed), names extension mismatches, and ends in one
+  share_gate verdict. Example 35. Tests 538 -> 547.
 - **OOXML embedded-object ladder** (`docfacts`): the PDF
   embedded-file ladder's OOXML mirror. A macro-free DOCX can
   carry a second document -- `embeddings/oleObject*.bin` is an

@@ -100,6 +100,285 @@ def _jpeg_exif_orientation(head):
         i += 2 + seg_len
     return None
 
+# --- Trailing-payload + metadata-leak ladder (run #34) -------------
+# A picture is a container too. Decoders stop at the logical end
+# (JPEG EOI, PNG IEND, GIF trailer, BMP/WebP declared size) and
+# ignore whatever follows, so an appended archive/program travels
+# invisibly (EOF steganography / polyglot; MITRE T1027.003) -- and
+# the header compartment (EXIF GPS, device serials, PNG text keys,
+# XMP/C2PA) leaks where/when/who when an agent re-shares the file.
+# Verdict = trailing magic x size-share, beside a metadata census
+# that reports PRESENCE ONLY: coordinates, serials, comment and
+# text-chunk values are never echoed. Structural walk only --
+# entropy data is scanned for markers, never decoded, and a naive
+# byte search is never used (EXIF thumbnails carry their own EOI,
+# IDAT bytes can spell IEND).
+
+_TRAILING_MAGIC = [
+    (b"MZ", "program_pe", 5), (b"\x7fELF", "program_elf", 5),
+    (b"#!", "script_shebang", 5),
+    (bytes.fromhex("feedface"), "program_macho", 5),
+    (bytes.fromhex("cffaedfe"), "program_macho", 5),
+    (b"PK\x03\x04", "archive_zip_polyglot", 4),
+    (b"Rar!", "archive_rar", 4), (b"7z\xbc\xaf", "archive_7z", 4),
+    (b"\x1f\x8b", "archive_gzip", 4),
+    (b"%PDF", "document_pdf", 3),
+    (bytes.fromhex("d0cf11e0"), "document_ole", 3),
+    (b"\xff\xd8", "nested_jpeg", 3),
+    (b"\x89PNG", "nested_png", 3),
+]
+_EXIF_LEAK_TAGS = {0x8825: "gps", 0x010F: "device_make",
+                   0x0110: "device_model", 0x0132: "datetime",
+                   0x013B: "artist", 0x02BC: "xmp_packet"}
+_EXT_FORMAT = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png",
+               ".gif": "gif", ".bmp": "bmp", ".webp": "webp"}
+
+
+def _exif_leak_tags(seg):
+    """Presence-only leak census from an EXIF APP1 segment body."""
+    found = []
+    tiff = seg[6:]
+    if len(tiff) < 8:
+        return found
+    endian = "<" if tiff[:2] == b"II" else ">" if tiff[:2] == b"MM" else None
+    if endian is None:
+        return found
+    def walk(ifd, depth=0):
+        if depth > 3 or ifd + 2 > len(tiff):
+            return
+        count = struct.unpack(endian + "H", tiff[ifd:ifd + 2])[0]
+        for n in range(min(count, 256)):
+            e = tiff[ifd + 2 + 12 * n:ifd + 14 + 12 * n]
+            if len(e) < 12:
+                return
+            tag = struct.unpack(endian + "H", e[:2])[0]
+            if tag in _EXIF_LEAK_TAGS:
+                found.append(_EXIF_LEAK_TAGS[tag])
+            if tag == 0x8769:            # Exif sub-IFD: serials live here
+                sub = struct.unpack(endian + "I", e[8:12])[0]
+                if sub + 2 <= len(tiff):
+                    c2 = struct.unpack(endian + "H", tiff[sub:sub + 2])[0]
+                    for m in range(min(c2, 256)):
+                        e2 = tiff[sub + 2 + 12 * m:sub + 14 + 12 * m]
+                        if len(e2) < 12:
+                            break
+                        t2 = struct.unpack(endian + "H", e2[:2])[0]
+                        if t2 in (0xA431, 0xA435):
+                            found.append("device_serial")
+                        if t2 == 0x9003:
+                            found.append("datetime_original")
+    walk(struct.unpack(endian + "I", tiff[4:8])[0])
+    return found
+
+
+def _container_walk(path, fmt, size_bytes):
+    """(logical_end|None, metadata_leaks, census) by structural walk."""
+    leaks, census = [], {}
+    with open(path, "rb") as f:
+        if fmt == "png":
+            f.seek(8)
+            while True:
+                hdr = f.read(8)
+                if len(hdr) < 8:
+                    return None, leaks, census
+                length = struct.unpack(">I", hdr[:4])[0]
+                ctype = hdr[4:8].decode("latin1")
+                census[ctype] = census.get(ctype, 0) + 1
+                if ctype in ("tEXt", "zTXt", "iTXt"):
+                    key = f.read(min(length, 80)).split(b"\x00")[0]
+                    leaks.append("png_text:" + key.decode("latin1", "replace")[:40])
+                    f.seek(length - min(length, 80) + 4, 1)
+                elif ctype == "eXIf":
+                    leaks.append("exif")
+                    f.seek(length + 4, 1)
+                elif ctype == "caBX":
+                    leaks.append("c2pa_provenance")
+                    f.seek(length + 4, 1)
+                else:
+                    f.seek(length + 4, 1)
+                if ctype == "IEND":
+                    return f.tell(), leaks, census
+                if f.tell() > size_bytes:
+                    return None, leaks, census
+        if fmt == "bmp":
+            f.seek(2)
+            declared = struct.unpack("<I", f.read(4))[0]
+            return (declared if 54 <= declared <= size_bytes else None), leaks, census
+        if fmt == "webp":
+            f.seek(4)
+            declared = struct.unpack("<I", f.read(4))[0] + 8
+            f.seek(12)
+            while f.tell() + 8 <= min(declared, size_bytes):
+                hdr = f.read(8)
+                ctype = hdr[:4].decode("latin1")
+                length = struct.unpack("<I", hdr[4:8])[0]
+                census[ctype] = census.get(ctype, 0) + 1
+                if ctype == "EXIF":
+                    leaks.append("exif")
+                if ctype == "XMP ":
+                    leaks.append("xmp_packet")
+                f.seek(length + (length & 1), 1)
+            return (declared if declared <= size_bytes else None), leaks, census
+        if fmt == "gif":
+            head = f.read(13)
+            i = 13
+            if len(head) == 13 and head[10] & 0x80:
+                i += 3 * (2 ** ((head[10] & 7) + 1))
+            f.seek(i)
+            def skip_sub():
+                while True:
+                    n = f.read(1)
+                    if not n or n == b"\x00":
+                        return bool(n)
+                    f.seek(n[0], 1)
+            while True:
+                b = f.read(1)
+                if not b:
+                    return None, leaks, census
+                if b == b"\x3b":
+                    return f.tell(), leaks, census
+                if b == b"\x21":
+                    label = f.read(1)
+                    if label == b"\xfe":
+                        leaks.append("gif_comment")
+                    if not skip_sub():
+                        return None, leaks, census
+                elif b == b"\x2c":
+                    packed = f.read(9)
+                    if len(packed) < 9:
+                        return None, leaks, census
+                    if packed[8] & 0x80:
+                        f.seek(3 * (2 ** ((packed[8] & 7) + 1)), 1)
+                    f.read(1)                     # LZW minimum code size
+                    if not skip_sub():
+                        return None, leaks, census
+                else:
+                    return None, leaks, census
+        if fmt == "jpeg":
+            f.seek(2)
+            while True:
+                pos = f.tell()
+                two = f.read(2)
+                if len(two) < 2 or two[0] != 0xFF:
+                    return None, leaks, census
+                marker = two[1]
+                if marker == 0xD9:
+                    return f.tell(), leaks, census
+                if marker == 0x01 or 0xD0 <= marker <= 0xD8:
+                    continue
+                raw = f.read(2)
+                if len(raw) < 2:
+                    return None, leaks, census
+                seg_len = struct.unpack(">H", raw)[0]
+                if seg_len < 2:
+                    return None, leaks, census
+                if marker == 0xDA:                # SOS: entropy scan
+                    f.seek(seg_len - 2, 1)
+                    carry = b""
+                    while True:
+                        chunk = f.read(65536)
+                        if not chunk:
+                            return None, leaks, census
+                        buf = carry + chunk
+                        base = f.tell() - len(buf)
+                        j = 0
+                        while True:
+                            k = buf.find(b"\xff", j)
+                            if k < 0 or k + 1 >= len(buf):
+                                carry = buf[k:] if k >= 0 else b""
+                                break
+                            nxt = buf[k + 1]
+                            if nxt == 0x00 or 0xD0 <= nxt <= 0xD7:
+                                j = k + 2; continue
+                            if nxt == 0xFF:
+                                j = k + 1; continue
+                            if nxt == 0xD9:
+                                return base + k + 2, leaks, census
+                            # another marker (multi-scan): resume walk
+                            f.seek(base + k)
+                            break
+                        else:
+                            continue
+                        if carry == b"" and j == 0:
+                            break
+                        if f.tell() != base + len(buf):
+                            break
+                    continue
+                seg = f.read(seg_len - 2)
+                name = f"APP{marker - 0xE0}" if 0xE0 <= marker <= 0xEF else hex(marker)
+                census[name] = census.get(name, 0) + 1
+                if marker == 0xE1 and seg[:6] == b"Exif\x00\x00":
+                    leaks.extend(_exif_leak_tags(seg) or ["exif"])
+                elif marker == 0xE1 and b"xmp" in seg[:40].lower():
+                    leaks.append("xmp_packet")
+                elif marker == 0xEB or b"jumb" in seg[:16].lower():
+                    leaks.append("c2pa_provenance")
+                elif marker == 0xED:
+                    leaks.append("iptc")
+                elif marker == 0xFE:
+                    leaks.append("jpeg_comment")
+    return None, leaks, census
+
+
+def _trailing_and_leaks(path, facts):
+    fmt, size_bytes = facts["format"], facts["bytes"]
+    import os
+    ext = os.path.splitext(str(path))[1].lower()
+    if ext in _EXT_FORMAT and _EXT_FORMAT[ext] != fmt:
+        facts["extension_mismatch"] = f"{ext} file is really {fmt}"
+    try:
+        end, leaks, census = _container_walk(path, fmt, size_bytes)
+    except (OSError, struct.error):
+        end, leaks, census = None, [], {}
+    leaks = sorted(set(leaks))
+    facts["metadata_leaks"] = leaks
+    facts["metadata_census"] = census
+    if any(x == "gps" for x in leaks):
+        leak_rank, leak_risk = 4, "gps_location_present_strip_before_sharing"
+    elif "device_serial" in leaks:
+        leak_rank, leak_risk = 3, "device_serial_present_strip_before_sharing"
+    elif leaks:
+        leak_rank, leak_risk = 2, "metadata_present_strip_before_sharing"
+    else:
+        leak_rank, leak_risk = 0, None
+    facts["metadata_leak_rank"] = leak_rank
+    facts["metadata_leak_risk"] = leak_risk
+    if end is None:
+        facts.update(logical_end=None, trailing_bytes=None,
+                     trailing_risk="logical_end_not_found_uninspected",
+                     trailing_rank=2)
+    else:
+        trailing = size_bytes - end
+        facts["logical_end"] = end
+        facts["trailing_bytes"] = trailing
+        facts["trailing_share"] = round(trailing / size_bytes, 4) if size_bytes else 0
+        if trailing == 0:
+            facts.update(trailing_magic=None, trailing_risk=None, trailing_rank=0)
+        else:
+            with open(path, "rb") as f:
+                f.seek(end)
+                magic_head = f.read(512)
+            kind, rank = "unknown_bytes", 2
+            for prefix, k, r in _TRAILING_MAGIC:
+                if magic_head.startswith(prefix):
+                    kind, rank = k, r
+                    break
+            else:
+                if magic_head.strip() and all(9 <= c < 127 or c in (10, 13)
+                                              for c in magic_head.strip()):
+                    kind = "text"
+            if rank == 2 and facts["trailing_share"] >= 0.5 and trailing >= 1024:
+                rank, kind = 3, kind + "_majority_of_file"
+            facts.update(trailing_magic=kind, trailing_rank=rank,
+                         trailing_risk="bytes_after_logical_end_" + kind)
+    facts["share_gate"] = (
+        "do_not_share_trailing_payload" if facts["trailing_rank"] >= 3 else
+        "strip_metadata_first" if leak_rank >= 2 else
+        "inspect_trailing_bytes_first" if facts["trailing_rank"] == 2 else
+        "ok_no_trailing_or_leak_found")
+    facts["container_basis"] = "structural walk to logical end; presence-only metadata census, values never echoed"
+
+
 def image_facts(path):
     """Everything the file header honestly proves, pure stdlib.
 
@@ -235,4 +514,5 @@ def image_facts(path):
         swap = facts.get("exif_orientation", 1) >= 5
         facts["display_width"], facts["display_height"] = (h, w) if swap else (w, h)
         facts["portrait"] = facts["display_height"] > facts["display_width"]
+    _trailing_and_leaks(path, facts)
     return facts
