@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **OOXML embedded-object ladder** (`docfacts`): the PDF
+  embedded-file ladder's OOXML mirror. A macro-free DOCX can
+  carry a second document -- `embeddings/oleObject*.bin` is an
+  OLE Package (any file behind a sender-chosen icon), ActiveX
+  parts are controls, and `w:altChunk` imports another part
+  into the body on open, so a wrapper importing an RTF hands
+  Word's RTF parser its OLE objects. document_facts now ranks
+  embedded parts part x magic x import-trigger x size-share:
+  packaged-program magic 5, OLE Package/ActiveX/altChunk-RTF 4,
+  broken altChunk chain and dominant-payload wrappers 3,
+  embedded chart workbook 2. Declared content-type lies
+  (.xml mapped to application/rtf) are named; only 512-byte
+  headers are sniffed, nothing extracted; parse_ready
+  unchanged. Example 34. Tests 529 -> 538.
 - **PDF embedded-file payload ladder** (`docfacts`): a PDF is a
   container and text extraction never reads its attachments, so
   document_facts now censuses /EmbeddedFiles//Filespec/

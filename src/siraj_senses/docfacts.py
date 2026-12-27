@@ -569,6 +569,213 @@ def _external_rels(zf, infos, facts):
         facts["issues"].append("some_rels_parts_not_scanned_capped")
 
 
+# OOXML embedded-object ladder, PDF embedded-file mirror. A
+# macro-free DOCX can still carry a second document: word/
+# embeddings/oleObject1.bin is an OLE Package (any file, program
+# included, behind a sender-chosen icon; double-click unpacks and
+# opens it), activeX parts are controls, and w:altChunk imports
+# another part into the body ON OPEN -- the wrapper imports an
+# RTF, Word's RTF parser then processes its OLE objects, so the
+# visible document is not the document that runs. Presence alone
+# is not suspicion (an embedded .xlsx is normal chart data), so
+# the verdict is part x magic x import-trigger x size-share:
+# altChunk fires without a click, a Package waits for one, and
+# an embedded part claiming most of the package bytes means the
+# wrapper is the carrier, not the content (28 MiB RTF imported
+# by a 5.7 MB invoice DOCX). Declared content types can lie too:
+# a Default mapping .xml -> application/rtf makes a part RTF to
+# Word whatever its name says. Only headers are sniffed (512 B);
+# nothing is extracted, resolved, or executed.
+def _sniff_magic(head):
+    if head[:2] == b"MZ":
+        return "pe_executable"
+    if head[:4] == b"\x7fELF":
+        return "elf_executable"
+    if head[:8] == _OLE2:
+        return "ole2_compound"
+    if head[:4] in (b"PK\x03\x04", b"PK\x05\x06"):
+        return "zip_container"
+    if head.startswith(b"{\\rtf"):
+        return "rtf"
+    if b"%PDF-" in head[:1024]:
+        return "pdf"
+    if head[:2] == b"#!":
+        return "script_shebang"
+    low = head[:512].lower()
+    if b"<html" in low or b"<!doctype html" in low:
+        return "html"
+    return None
+
+
+def _embedded_objects(zf, infos, facts):
+    by_name = {i.filename: i for i in infos}
+    total = facts.get("uncompressed_bytes_claimed") or 0
+    # declared content types: Defaults by extension, Overrides
+    # by part name -- the type Word believes, name aside.
+    defaults, overrides, lies = {}, {}, []
+    if "[Content_Types].xml" in by_name:
+        info = by_name["[Content_Types].xml"]
+        if info.file_size <= _REL_CAP:
+            with zf.open(info) as fh:
+                raw = fh.read(_REL_CAP + 1)
+            if b"<!DOCTYPE" not in raw:
+                try:
+                    root = ET.fromstring(raw)
+                except ET.ParseError:
+                    root = None
+                if root is not None:
+                    for el in root.iter():
+                        tag = el.tag.rsplit("}", 1)[-1]
+                        if tag == "Default":
+                            defaults[(el.get("Extension") or "")
+                                     .lower()] = \
+                                (el.get("ContentType") or "").lower()
+                        elif tag == "Override":
+                            overrides[(el.get("PartName") or "")
+                                      .lstrip("/")] = \
+                                (el.get("ContentType") or "").lower()
+    for ext, ctype in sorted(defaults.items()):
+        if ext in ("xml", "txt") and any(
+                k in ctype for k in ("rtf", "html", "mhtml")):
+            lies.append({"extension": ext, "declared": ctype})
+    # altChunk relationships (aFChunk type): internal import on
+    # open; an external one is already the fetch-on-open ladder.
+    altchunk = []
+    for info in infos:
+        name = info.filename
+        if not (name == "_rels/.rels" or
+                ("/_rels/" in name and name.endswith(".rels"))):
+            continue
+        if info.file_size > _REL_CAP:
+            continue
+        with zf.open(info) as fh:
+            raw = fh.read(_REL_CAP + 1)
+        if b"<!DOCTYPE" in raw:
+            continue
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError:
+            continue
+        base = name.split("/_rels/")[0] + "/" if "/_rels/" in name \
+            else ""
+        for el in root.iter():
+            if el.tag.rsplit("}", 1)[-1] != "Relationship":
+                continue
+            rtype = (el.get("Type") or "").rsplit("/", 1)[-1].lower()
+            if rtype != "afchunk":
+                continue
+            if (el.get("TargetMode") or "").lower() == "external":
+                continue
+            target = (el.get("Target") or "").lstrip("/")
+            if not target.startswith(base) and "/" not in target:
+                target = base + target
+            altchunk.append(target)
+    objects, seen = [], set()
+
+    def add(part, trigger):
+        if part in seen:
+            return
+        seen.add(part)
+        info = by_name.get(part)
+        ext = os.path.splitext(part)[1].lower().lstrip(".")
+        declared = overrides.get(part) or defaults.get(ext)
+        magic = None
+        if info is not None and not (info.flag_bits & 1):
+            with zf.open(info) as fh:
+                magic = _sniff_magic(fh.read(512))
+        base_v = _attachment_verdict(part.rsplit("/", 1)[-1])
+        if trigger == "altchunk_import_on_open":
+            if info is None:
+                rank, verdict = 3, "broken_altchunk_import_chain"
+            elif magic in ("pe_executable", "elf_executable",
+                           "script_shebang"):
+                rank, verdict = 5, "altchunk_imports_program"
+            elif magic == "rtf" or ext == "rtf" or \
+                    (declared and "rtf" in declared):
+                rank, verdict = 4, "altchunk_imports_rtf_on_open"
+            elif magic == "html" or ext in ("html", "htm", "mht",
+                                            "mhtml"):
+                rank, verdict = 3, "altchunk_imports_html_on_open"
+            else:
+                rank, verdict = 2, "altchunk_import_on_open"
+        elif "/activex/" in part.lower():
+            rank, verdict = 4, "activex_control_part"
+        elif magic in ("pe_executable", "elf_executable",
+                       "script_shebang"):
+            rank, verdict = 5, "packaged_program_magic"
+        elif magic == "ole2_compound":
+            rank, verdict = 4, "ole_package_uninspected"
+        elif ext in ("xlsx", "xls") and trigger == "embedded_part":
+            rank, verdict = 2, "embedded_workbook_data"
+        else:
+            rank, verdict = base_v["rank"], base_v["verdict"]
+        objects.append({
+            "part": part, "trigger": trigger, "rank": rank,
+            "verdict": verdict, "magic": magic,
+            "declared_content_type": declared,
+            "claimed_bytes": info.file_size if info else None,
+            "present": info is not None,
+            "disguises": base_v["disguises"]})
+
+    for target in altchunk:
+        add(target, "altchunk_import_on_open")
+    for info in infos:
+        low = info.filename.lower()
+        base_name = low.rsplit("/", 1)[-1]
+        if "/embeddings/" in low or "/activex/" in low or \
+                base_name.startswith("oleobject"):
+            add(info.filename, "embedded_part")
+    objects.sort(key=lambda o: (-o["rank"], o["part"]))
+    claimed = sum(o["claimed_bytes"] or 0 for o in objects)
+    share = round(claimed / total, 3) if total else None
+    dominant = bool(share is not None and share >= 0.5
+                    and claimed >= 1024 * 1024)
+    top = objects[0]["rank"] if objects else 0
+    if dominant:
+        top = max(top, 3)
+    if top >= 5:
+        risk = "embedded_program_or_import_dropper"
+    elif top == 4:
+        risk = "embedded_object_or_rtf_import_inspect"
+    elif top == 3:
+        risk = "embedded_carrier_or_broken_import"
+    elif objects:
+        risk = "embedded_parts_uninspected_by_extraction"
+    else:
+        risk = None
+    facts.update({
+        "embedded_objects": objects[:20],
+        "embedded_object_count": len(objects),
+        "altchunk_import_count": len(altchunk),
+        "embedded_claimed_bytes": claimed,
+        "embedded_byte_share": share,
+        "wrapper_mostly_embedded_payload": dominant,
+        "content_type_lies": lies,
+        "ooxml_embedded_risk": risk,
+        "ooxml_embedded_rank": top,
+        "ooxml_embedded_basis": ("part_census_x_magic_header_x_"
+                                 "import_trigger_x_size_share_"
+                                 "nothing_extracted"),
+    })
+    if altchunk:
+        facts["issues"].append(
+            "altchunk_import_on_open_visible_doc_not_whole_doc")
+    if any(o["verdict"] == "broken_altchunk_import_chain"
+           for o in objects):
+        facts["issues"].append("altchunk_target_missing_broken_chain")
+    if any(o["rank"] >= 5 for o in objects):
+        facts["issues"].append(
+            "embedded_program_magic_do_not_open_in_office")
+    elif any(o["rank"] >= 4 for o in objects):
+        facts["issues"].append(
+            "embedded_ole_or_activex_inspect_before_open")
+    if dominant:
+        facts["issues"].append(
+            "wrapper_document_mostly_embedded_payload")
+    if lies:
+        facts["issues"].append("declared_content_type_lie_suspect")
+
+
 def _zip_facts(path, facts):
     try:
         zf = zipfile.ZipFile(path)
@@ -634,6 +841,7 @@ def _zip_facts(path, facts):
         if not bomb:                    # never inflate inside a bomb shape
             _core_props(zf, names, facts)
             _external_rels(zf, infos, facts)
+            _embedded_objects(zf, infos, facts)
         facts["parse_ready"] = not bomb and not facts["encrypted_entries"]
 
 

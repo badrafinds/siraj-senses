@@ -1,6 +1,6 @@
 # Examples
 
-33 runnable examples, numbered in the order the ideas were built.
+34 runnable examples, numbered in the order the ideas were built.
 Every one runs with zero dependencies and no models installed:
 
 ```bash
@@ -61,6 +61,7 @@ missing and what it would unlock instead of faking a result
 - [31_external_relationships.py](31_external_relationships.py) — a macro-free DOCX can still phone home; targets redacted, never fetched
 - [32_pdf_action_ladder.py](32_pdf_action_ladder.py) — PDF action type x trigger; hex-obfuscated names deobfuscated
 - [33_pdf_embedded_files.py](33_pdf_embedded_files.py) — embedded attachments ranked extension x disguise x opener
+- [34_ooxml_embedded_objects.py](34_ooxml_embedded_objects.py) — altChunk/OLE Package/ActiveX ranked part x magic x trigger x size-share
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

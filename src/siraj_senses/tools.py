@@ -56,6 +56,9 @@ def tool_schemas():
          "extracted), capped core properties, external-relationship "
          "fetch-on-open ladder (remote template / tracking image / "
          "UNC leak ranked, targets redacted, never fetched), "
+         "OOXML embedded-object ladder (altChunk RTF import on "
+         "open / OLE Package / ActiveX / packaged-program magic, "
+         "declared content-type lies), "
          "text encoding/lines, "
          "and a parse_ready verdict. Absence of flags is not proof "
          "of safety; the scan basis is named.",
