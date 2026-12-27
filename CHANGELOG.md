@@ -1,4 +1,19 @@
 # Changelog
+## Unreleased
+- **Zero-model ears: audio facts + ASR-readiness verdict**
+  (`audio.audio_facts`, `senses_audio_facts` tool, `audio` CLI):
+  pure-stdlib WAV container + sample facts (PCM 8/16/24/32 and
+  float, extensible fmt) -- duration, peak/RMS dBFS (silence is
+  None, never -inf), clipped fraction, DC offset, low-energy
+  silence fraction + longest run over 20 ms windows, per-channel
+  peak/RMS with dead/split-channel detection (stereo call, one
+  speaker per channel). Readiness verdict names each fix:
+  resample to 16 kHz, narrowband below 16 kHz (upsampling adds
+  nothing), downmix-or-split, too quiet, clipped at capture
+  (waveform destroyed, normalization cannot recover it), mostly
+  low energy (VAD before ASR), truncated data chunk. Compressed
+  formats sniffed and named, not decoded by guessing. Energy is
+  not speech. Example 27. Tests 458 -> 468.
 ## 0.8.0 — 2026-12-27
 - **Zero-model eyes: image facts + honest look() degradation**
   (`imaging.image_facts`, `senses_image_facts` tool, `look` CLI):

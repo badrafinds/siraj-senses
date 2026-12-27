@@ -139,7 +139,7 @@ class TestApplyReadback(unittest.TestCase):
     def test_tool_wiring_and_count(self):
         names = [t["name"] for t in tool_schemas()]
         self.assertIn("senses_identifier_check", names)
-        self.assertEqual(len(names), 18)
+        self.assertEqual(len(names), 19)
         out = dispatch("senses_identifier_check",
                        {"value": "9783161484100",
                         "scheme": "isbn13"})

@@ -42,6 +42,8 @@ def main(argv=None):
     rd.add_argument("--json", action="store_true", help="print full JSON (markdown + fusion + journal)")
     lk = sub.add_parser("look", help="see an image: header facts always (zero models), YOLO + OCR when installed, named hints when not")
     lk.add_argument("file")
+    au = sub.add_parser("audio", help="zero-model ears: WAV signal facts + ASR-readiness verdict (peak/RMS/clipping/silence/dead channel)")
+    au.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
     vd.add_argument("file"); vd.add_argument("--db"); vd.add_argument("--session")
     st = sub.add_parser("stream", help="streaming ears: replay a WAV as live PCM, utterances print as they close")
@@ -168,6 +170,11 @@ def main(argv=None):
     if a.cmd == "look":
         from .tools import dispatch
         out = dispatch("senses_look", {"image_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "audio":
+        from .tools import dispatch
+        out = dispatch("senses_audio_facts", {"audio_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "vad":

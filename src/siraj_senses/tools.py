@@ -34,6 +34,17 @@ def tool_schemas():
          "progressive JPEG, alpha. Unknown/truncated files say so.",
          "inputSchema": {"type": "object", "required": ["image_path"],
           "properties": {"image_path": {"type": "string"}}}},
+        {"name": "senses_audio_facts", "description":
+         "Audio signal facts with zero models: WAV format/rate/"
+         "channels/duration, peak+RMS dBFS, clipped fraction, DC "
+         "offset, low-energy silence fraction + longest run, "
+         "per-channel dead/split-channel detection, and an "
+         "ASR-readiness verdict naming each fix (resample to "
+         "16kHz, downmix-or-split, too quiet, clipped at capture, "
+         "narrowband). Energy is not speech; compressed formats "
+         "are named, not decoded by guessing.",
+         "inputSchema": {"type": "object", "required": ["audio_path"],
+          "properties": {"audio_path": {"type": "string"}}}},
         {"name": "senses_listen", "description":
          "Hear audio: Silero VAD (ONNX) voice windows + Whisper "
          "transcript segments, VAD-confirmed on one timeline.",
@@ -646,6 +657,12 @@ def dispatch(name, args=None, senses=None):
                 return image_facts(args["image_path"])
             except FileNotFoundError as e:
                 return {"error": "image_not_found", "hint": str(e)}
+        if name == "senses_audio_facts":
+            from .audio import audio_facts
+            try:
+                return audio_facts(args["audio_path"])
+            except FileNotFoundError as e:
+                return {"error": "audio_not_found", "hint": str(e)}
         if name == "senses_listen":
             from .pipeline import Senses
             return (senses or Senses()).listen(args["audio_path"],
