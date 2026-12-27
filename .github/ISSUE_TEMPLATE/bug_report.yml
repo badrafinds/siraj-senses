@@ -1,0 +1,43 @@
+name: Bug report
+description: Something in siraj-senses broke or returned a wrong result
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. A minimal reproduction gets this fixed fastest.
+        Please do not paste secrets, API keys, or private media into an issue.
+  - type: input
+    id: version
+    attributes:
+      label: siraj-senses version
+      placeholder: "0.7.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: sense
+    attributes:
+      label: Which sense / area?
+      options: [eyes (vision/OCR), ears (speech/VAD), mouth (TTS), documents, fusion brain, MCP server, CLI, install/packaging, other]
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Exact command or code, and the input type (no private files needed - describe them).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual
+      placeholder: "Expected: ...\nActual: ..."
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "Python 3.12, Ubuntu 24.04, CPU-only"
