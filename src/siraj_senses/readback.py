@@ -788,7 +788,8 @@ def splice_identifier_positions(plan, prior_produced, positions,
     return verdict
 
 
-def readback_next_action(history, channels=_CHANNELS, budget=2):
+def readback_next_action(history, channels=_CHANNELS, budget=2,
+                         outcomes=None, slot=None, scheme=None):
     """What to do after a sequence of read-back verdicts for ONE
     slot/step. ``history`` is verdict strings or verdict dicts,
     oldest first. Success resets the counter (per-step, not
@@ -797,7 +798,10 @@ def readback_next_action(history, channels=_CHANNELS, budget=2):
     escalate channel (type / show / keypad, in the caller's
     available order) with prompt None, so no caller can loop the
     voice prompt by accident; no channel available means hand
-    off to a human. Unknown verdicts/channels raise."""
+    off to a human. Unknown verdicts/channels raise. With
+    ``outcomes`` (journaled escalations for this slot/scheme) the
+    starting budget is learned: a slot that exhausted voice twice
+    and resolved on one channel starts there, budget 0."""
     if not isinstance(budget, int) or isinstance(budget, bool) \
             or budget < 1:
         raise ValueError(f"budget must be an int >= 1, "
@@ -822,6 +826,17 @@ def readback_next_action(history, channels=_CHANNELS, budget=2):
         if verdict in _SUCCESS_VERDICTS:
             break
         failures += 1
+    starting = None
+    if outcomes:
+        starting = learned_starting_budget(
+            outcomes, slot=slot, scheme=scheme,
+            channels=channels, base_budget=budget)
+        if starting["voice_budget"] < budget:
+            budget = starting["voice_budget"]
+        if starting["start_channel"] in channels:
+            channels = [starting["start_channel"]] + [
+                c for c in channels
+                if c != starting["start_channel"]]
     if verdicts and failures == 0:
         return {"action": "done", "failures": 0,
                 "remaining": budget, "prompt": None,
@@ -830,6 +845,9 @@ def readback_next_action(history, channels=_CHANNELS, budget=2):
                         "per-step counter resets for the next "
                         "value"}
     if failures >= budget:
+        learned_note = (f" Learned: {starting['note']}"
+                        if starting and starting["basis"] !=
+                        "base_budget" else "")
         if channels:
             return {"action": "escalate_channel",
                     "failures": failures, "remaining": 0,
@@ -839,7 +857,8 @@ def readback_next_action(history, channels=_CHANNELS, budget=2):
                             "for this slot: the channel is "
                             "failing, not the human -- switch "
                             "to " + "/".join(channels) +
-                            " instead of asking again by voice"}
+                            " instead of asking again by voice"
+                            + learned_note}
         return {"action": "escalate_human", "failures": failures,
                 "remaining": 0, "prompt": None, "strategy": None,
                 "channels": [],
@@ -1242,3 +1261,189 @@ def learned_channel_order(outcomes, slot=None, scheme=None,
                     "for this slot/scheme; unacknowledged packets "
                     "credit/debit nobody; repeat rate counts "
                     "avoidable re-asks over acknowledged handoffs"}
+
+
+# --- Re-escalation + learned starting budget -----------------------
+# Delivery is not acknowledgement: a packet sent to a channel
+# nobody picked up has not handed anything off, and waiting
+# forever is the failure. Escalation practice is notify -> wait a
+# bounded window -> if no ack, ownership MOVES to the next
+# responder; ack at any step stops the chain, and the chain ends
+# in a defined terminal state, never an infinite loop. A reminder
+# to the same owner is not escalation, so a re-route never goes
+# back to a channel that already failed to acknowledge, and never
+# back to the voice loop that already exhausted its budget.
+# Windows here are caller-waiting defaults (a human is on the
+# line), far shorter than incident paging; override per call.
+# Learned starting budget closes the other loop: a slot that has
+# burned its whole voice budget and escalated twice should not
+# make the next caller prove voice fails again -- with >=2
+# acknowledged wins on one channel it starts there (budget 0);
+# without channel evidence it keeps exactly one changed-strategy
+# voice try (budget 1), because skipping voice for an unproven
+# channel is a guess. Caller-requested/risk escalations never
+# count: caller preference is not voice failure.
+
+_ACK_TIMEOUTS = {"low": 900, "normal": 300, "high": 120,
+                 "critical": 60}
+
+
+def reescalation_check(packet, elapsed_seconds, acknowledged=False,
+                       tried_channels=(), ack_timeout_seconds=None):
+    """Decide wait / stop / re-route for an unacknowledged packet.
+
+    ``elapsed_seconds`` is time since the CURRENT hop was sent;
+    ``tried_channels`` lists every channel/human already sent to
+    without acknowledgement, current hop last. Acknowledgement
+    wins even past the deadline (checked at decision time, so a
+    late ack never triggers a stampede re-route). Past the window
+    with no ack, ownership moves to the next untried channel in
+    learned/heuristic order, then human, then a defined
+    ``terminal_unacknowledged`` -- never a re-send to a channel
+    that already ignored it, never back to voice."""
+    if not isinstance(packet, dict) or \
+            packet.get("kind") != "escalation_packet":
+        raise ValueError("packet must be an escalation_packet dict")
+    if isinstance(elapsed_seconds, bool) or \
+            not isinstance(elapsed_seconds, (int, float)) or \
+            elapsed_seconds < 0:
+        raise ValueError("elapsed_seconds must be a number >= 0, "
+                         f"got {elapsed_seconds!r}")
+    if not isinstance(acknowledged, bool):
+        raise ValueError("acknowledged must be bool")
+    tried = list(tried_channels or [])
+    allowed = list(packet.get("channels") or []) + ["human"]
+    if not tried:
+        raise ValueError("tried_channels must name at least the "
+                         "current hop; a packet sent nowhere "
+                         "cannot be re-escalated")
+    if len(set(tried)) != len(tried) or \
+            any(c not in allowed for c in tried):
+        raise ValueError(f"tried_channels {tried} must be unique "
+                         f"members of packet channels {allowed}")
+    if ack_timeout_seconds is None:
+        timeout = _ACK_TIMEOUTS.get(packet.get("stakes"), 300)
+    elif isinstance(ack_timeout_seconds, bool) or \
+            not isinstance(ack_timeout_seconds, (int, float)) or \
+            ack_timeout_seconds <= 0:
+        raise ValueError("ack_timeout_seconds must be > 0, got "
+                         f"{ack_timeout_seconds!r}")
+    else:
+        timeout = ack_timeout_seconds
+    base = {"kind": "reescalation_check",
+            "slot": packet.get("slot"),
+            "scheme": packet.get("scheme"),
+            "stakes": packet.get("stakes"),
+            "elapsed_seconds": elapsed_seconds,
+            "ack_timeout_seconds": timeout,
+            "tried_channels": tried, "hop": len(tried)}
+    if acknowledged:
+        return {**base, "action": "stop_acknowledged",
+                "next_channel": None, "remaining_seconds": 0,
+                "note": "acknowledged: ownership is taken, the "
+                        "chain stops -- even past the deadline, "
+                        "a late ack beats a stampede re-route"}
+    if elapsed_seconds < timeout:
+        return {**base, "action": "wait",
+                "next_channel": None,
+                "remaining_seconds": timeout - elapsed_seconds,
+                "note": f"{tried[-1]} has a bounded window to "
+                        "acknowledge; delivery is not "
+                        "acknowledgement, so the clock, not the "
+                        "send receipt, decides"}
+    learned = packet.get("learned_channel") or {}
+    ranked = [r["channel"] for r in
+              learned.get("channels_ranked") or []]
+    order = ranked or ([packet["recommended_first_channel"]]
+                       if packet.get("recommended_first_channel")
+                       else [])
+    order += [c for c in packet.get("channels") or []
+              if c not in order]
+    nxt = next((c for c in order if c not in tried), None)
+    if nxt is not None:
+        return {**base, "action": "reescalate_channel",
+                "next_channel": nxt, "remaining_seconds": 0,
+                "note": f"no acknowledgement from {tried[-1]} "
+                        f"within {timeout}s: ownership moves to "
+                        f"{nxt} with the same packet -- a "
+                        "reminder to the same owner is not "
+                        "escalation, and voice already failed"}
+    if "human" not in tried:
+        return {**base, "action": "reescalate_human",
+                "next_channel": "human", "remaining_seconds": 0,
+                "note": "every channel failed to acknowledge: "
+                        "the packet goes to a human, whisper "
+                        "line first, caller repeats nothing"}
+    return {**base, "action": "terminal_unacknowledged",
+            "next_channel": None, "remaining_seconds": 0,
+            "note": "channels and human all failed to "
+                    "acknowledge: defined terminal state, not "
+                    "a loop -- surface it, keep the packet "
+                    "journaled, never restart voice or re-send "
+                    "to an owner who already ignored it"}
+
+
+def learned_starting_budget(outcomes, slot=None, scheme=None,
+                            channels=_CHANNELS, base_budget=2):
+    """Voice budget a slot STARTS with, learned from escalations.
+
+    Two budget-exhausted escalations for this slot/scheme prove
+    voice keeps failing here. With >=2 acknowledged resolutions
+    on one channel (same evidence bar as learned_channel_order)
+    the next session starts on that channel, voice budget 0.
+    Without channel evidence it keeps one changed-strategy voice
+    try, budget 1. Fewer than two exhausted escalations, or only
+    caller-requested/risk ones, keep the base budget: caller
+    preference is not voice failure, one bad call is not a
+    pattern. Unacknowledged escalations still count as voice
+    failures -- voice burned its budget either way -- but they
+    never supply channel evidence."""
+    if not isinstance(base_budget, int) or \
+            isinstance(base_budget, bool) or base_budget < 1:
+        raise ValueError(f"base_budget must be an int >= 1, "
+                         f"got {base_budget!r}")
+    exhausted = matched = 0
+    for o in outcomes or []:
+        if not isinstance(o, dict):
+            raise ValueError("outcomes must be outcome dicts")
+        if slot is not None and o.get("slot") != slot:
+            continue
+        if scheme is not None and o.get("scheme") != scheme:
+            continue
+        matched += 1
+        if o.get("trigger") == "budget_exhausted":
+            exhausted += 1
+    learned = learned_channel_order(
+        outcomes, slot=slot, scheme=scheme, channels=channels)
+    if exhausted >= 2 and \
+            learned["basis"] == "learned_from_outcomes" and \
+            learned["recommended_first_channel"]:
+        budget, action, basis = 0, "escalate_channel", \
+            "learned_skip_voice"
+        note = (f"voice exhausted its budget and escalated "
+                f"{exhausted}x for this slot, and "
+                f"{learned['recommended_first_channel']} resolved "
+                "it under acknowledgement >=2x: start there, "
+                "do not make this caller re-prove voice fails")
+    elif exhausted >= 2:
+        budget, action, basis = min(1, base_budget), "ask", \
+            "repeated_escalation_reduced_budget"
+        note = (f"voice exhausted its budget {exhausted}x for "
+                "this slot but no channel has >=2 acknowledged "
+                "wins: one changed-strategy voice try, then "
+                "escalate -- skipping voice for an unproven "
+                "channel would be a guess")
+    else:
+        budget, action, basis = base_budget, "ask", "base_budget"
+        note = ("fewer than two budget-exhausted escalations "
+                "for this slot (caller-requested/risk never "
+                "count): base voice budget stands")
+    return {"kind": "learned_starting_budget", "slot": slot,
+            "scheme": scheme, "matched_outcomes": matched,
+            "budget_exhausted_escalations": exhausted,
+            "base_budget": base_budget, "voice_budget": budget,
+            "start_action": action,
+            "start_channel": (learned["recommended_first_channel"]
+                              if budget == 0 else None),
+            "basis": basis, "learned_channel": learned,
+            "note": note}

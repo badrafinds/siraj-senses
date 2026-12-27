@@ -213,6 +213,16 @@ def tool_schemas():
          "unacknowledged credits nobody) and journals it with "
          "journal_path; outcomes+slot ranks channels learned "
          "from real resolutions (>=2 acknowledged wins needed). "
+         "packet+elapsed_seconds+tried_channels checks "
+         "re-escalation: wait inside the ack window, ack stops "
+         "the chain even late, past the window ownership moves "
+         "to the next untried channel then human then a defined "
+         "terminal state (never re-send to an owner who ignored "
+         "it, never back to voice). outcomes+starting_budget "
+         "learns the voice budget a slot starts with: exhausted "
+         "twice + >=2 acknowledged wins on one channel starts "
+         "there (budget 0), exhausted twice without channel "
+         "evidence keeps one voice try. "
          "Agreement at low/normal stakes is implicit.",
          "inputSchema": {"type": "object",
           "properties": {"item": {"type": "object"},
@@ -234,7 +244,11 @@ def tool_schemas():
                          "repeat_asked": {"type": "array"},
                          "outcomes": {"type": "array"},
                          "slot": {"type": "string"},
-                         "scheme": {"type": "string"}}}},
+                         "scheme": {"type": "string"},
+                         "elapsed_seconds": {"type": "number"},
+                         "tried_channels": {"type": "array"},
+                         "ack_timeout_seconds": {"type": "number"},
+                         "starting_budget": {"type": "boolean"}}}},
         {"name": "senses_identifier_check", "description":
          "Check-digit validation for an identifier a sense read "
          "(scheme luhn/gs1/isbn10/isbn13/iban/verhoeff/damm): a "
@@ -351,6 +365,8 @@ def dispatch(name, args=None, senses=None):
                                    escalation_outcome,
                                    escalation_packet,
                                    learned_channel_order,
+                                   learned_starting_budget,
+                                   reescalation_check,
                                    parse_identifier_reply,
                                    plan_identifier_readback,
                                    readback_next_action,
@@ -370,6 +386,13 @@ def dispatch(name, args=None, senses=None):
                             args["sources"])
                     finally:
                         journal.close()
+                if "packet" in args and \
+                        "elapsed_seconds" in args:
+                    return reescalation_check(
+                        args["packet"], args["elapsed_seconds"],
+                        args.get("acknowledged", False),
+                        args.get("tried_channels", ()),
+                        args.get("ack_timeout_seconds"))
                 if "packet" in args and "outcome_channel" in args:
                     outcome = escalation_outcome(
                         args["packet"], args["outcome_channel"],
@@ -386,6 +409,15 @@ def dispatch(name, args=None, senses=None):
                             journal.close()
                         outcome["journaled"] = True
                     return outcome
+                if "outcomes" in args and \
+                        args.get("starting_budget"):
+                    return learned_starting_budget(
+                        args["outcomes"],
+                        slot=args.get("slot"),
+                        scheme=args.get("scheme"),
+                        channels=args.get(
+                            "channels",
+                            ("type", "show", "keypad")))
                 if "outcomes" in args and "plan" not in args:
                     return learned_channel_order(
                         args["outcomes"],
@@ -406,7 +438,10 @@ def dispatch(name, args=None, senses=None):
                     return readback_next_action(
                         args["history"],
                         args.get("channels",
-                                 ("type", "show", "keypad")))
+                                 ("type", "show", "keypad")),
+                        outcomes=args.get("outcomes"),
+                        slot=args.get("slot"),
+                        scheme=args.get("scheme"))
                 if "positions" in args:
                     return splice_identifier_positions(
                         args["plan"], args["prior_produced"],

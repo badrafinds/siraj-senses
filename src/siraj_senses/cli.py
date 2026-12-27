@@ -65,6 +65,10 @@ def main(argv=None):
     rb.add_argument("--outcome-channel", help="file is an escalation packet: judge the handoff (channel it went to; needs --db to journal, --resolved if it resolved the slot)")
     rb.add_argument("--resolved", action="store_true", help="with --outcome-channel: the slot was resolved")
     rb.add_argument("--unacknowledged", action="store_true", help="with --outcome-channel: nobody picked the packet up")
+    rb.add_argument("--elapsed-seconds", type=float,
+                    help="file is an escalation packet: seconds since current hop sent; with --tried-channels, decide wait/stop/re-route")
+    rb.add_argument("--tried-channels", help="with --elapsed-seconds: comma-separated channels already sent to unacknowledged, current hop last")
+    rb.add_argument("--acknowledged", action="store_true", help="with --elapsed-seconds: the packet was acknowledged (stops the chain)")
     rb.add_argument("--repeat-asked", help="with --outcome-channel: comma-separated packet fields re-asked anyway (avoidable repeats)")
     rb.add_argument("--identifier", action="store_true",
                     help="identifier claim/conflict/plan: NATO-word read-back, eliminated readings never offered")
@@ -227,7 +231,8 @@ def main(argv=None):
                                parse_identifier_reply,
                                parse_readback_reply,
                                plan_identifier_readback, plan_readback,
-                               readback_next_action)
+                               readback_next_action,
+                               reescalation_check)
         plan_fn = (plan_identifier_readback if a.identifier
                    else plan_readback)
         parse_fn = (parse_identifier_reply if a.identifier
@@ -237,6 +242,16 @@ def main(argv=None):
         try:
             with open(a.file) as fh:
                 data = json.load(fh)
+            if a.elapsed_seconds is not None:
+                out = reescalation_check(
+                    data, a.elapsed_seconds,
+                    acknowledged=a.acknowledged,
+                    tried_channels=[c.strip() for c in
+                                    (a.tried_channels or "")
+                                    .split(",") if c.strip()])
+                _print(out)
+                return 0 if out["action"] in (
+                    "wait", "stop_acknowledged") else 1
             if a.outcome_channel:
                 out = escalation_outcome(
                     data, a.outcome_channel, a.resolved,

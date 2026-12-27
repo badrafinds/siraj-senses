@@ -1,5 +1,28 @@
 # Changelog
 ## Unreleased
+- **Re-escalation + learned starting budget**
+  (`readback.reescalation_check` / `learned_starting_budget`):
+  delivery is not acknowledgement -- a packet nobody picked up
+  has handed nothing off. `reescalation_check` waits a bounded
+  stakes-scaled ack window (caller-waiting defaults, override
+  per call), acknowledgement stops the chain even past the
+  deadline (late ack beats stampede re-route), and past the
+  window ownership moves to the next untried channel in
+  learned/heuristic order, then human, then a defined
+  `terminal_unacknowledged` -- never a re-send to an owner who
+  already ignored it (a reminder is not escalation), never back
+  to the voice loop that exhausted its budget.
+  `learned_starting_budget` closes the loop across sessions: a
+  slot that exhausted voice and escalated twice starts on its
+  proven channel (voice budget 0) when that channel has >=2
+  acknowledged wins, keeps exactly one voice try without channel
+  evidence, and caller-requested/risk escalations never count
+  (caller preference is not voice failure); unacknowledged
+  escalations count as voice failures but supply no channel
+  evidence. Wired into `readback_next_action(outcomes=...)`,
+  tool packet+elapsed_seconds / outcomes+starting_budget routes,
+  CLI `readback --elapsed-seconds --tried-channels`, example 20.
+  Tests 353 -> 370.
 - **Escalation outcome loop** (`readback.escalation_outcome` /
   `record_escalation_outcome` / `learned_channel_order`, journal
   `escalations` table): a packet nobody picked up is not a
