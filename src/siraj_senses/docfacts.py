@@ -40,7 +40,31 @@ _EXT_KIND = {".pdf": "pdf", ".docx": "docx", ".docm": "docx",
              ".csv": "text", ".html": "text", ".htm": "text",
              ".json": "text", ".xml": "text"}
 _PDF_ACTIVE = [b"/JavaScript", b"/JS", b"/OpenAction", b"/AA",
-               b"/Launch", b"/EmbeddedFile", b"/RichMedia"]
+               b"/Launch", b"/EmbeddedFile", b"/RichMedia",
+               b"/SubmitForm", b"/GoToR", b"/GoToE", b"/ImportData"]
+# PDF action ladder, mirror of the OOXML fetch-on-open ladder:
+# the same /URI is a normal hyperlink on click and a no-click
+# phish under /OpenAction, so type alone never decides -- type
+# x trigger does. /Launch runs a program, /SubmitForm posts
+# whatever the form holds, /GoToR opens a remote document,
+# /JavaScript runs in the reader; /GoTo and /Named are plain
+# navigation and stay benign. PDF names may hex-escape any
+# character (/J#61vaScript is /JavaScript to every reader), so
+# a raw-name scan that skips deobfuscation is evadable by
+# construction -- pdfid-style normalisation is part of the scan.
+_PDF_ACTIONS = ("JavaScript", "Launch", "URI", "SubmitForm",
+                "GoToR", "GoToE", "ImportData", "Rendition",
+                "Movie", "Sound", "Named", "GoTo")
+_PDF_NAME_TOKEN = re.compile(rb"/[^\s<>\[\]{}/%()]*"
+                             rb"#[0-9A-Fa-f]{2}[^\s<>\[\]{}/%()]*")
+
+
+def _deobfuscate_pdf_names(buf):
+    def fix(m):
+        return re.sub(rb"#([0-9A-Fa-f]{2})",
+                      lambda h: bytes([int(h.group(1), 16)]),
+                      m.group(0))
+    return _PDF_NAME_TOKEN.sub(fix, buf)
 
 
 _PDF_CENSUS = {  # raw-name census: scanned-vs-text routing signals
@@ -54,7 +78,9 @@ def _pdf_facts(path, facts):
     facts["format"] = "pdf"
     counts, page_objs, eofs = [], 0, 0
     census = dict.fromkeys(_PDF_CENSUS, 0)
-    active, encrypt, objstm, acroform, sig = set(), False, False, False, False
+    actions = dict.fromkeys(_PDF_ACTIONS, 0)
+    active, plain_active, uri_targets = set(), set(), set()
+    encrypt, objstm, acroform, sig = False, False, False, False
     tail = b""
     with open(path, "rb") as f:
         head = f.read(1024)
@@ -75,9 +101,19 @@ def _pdf_facts(path, facts):
             for m in re.finditer(rb"/Type\s*/Pages\b.{0,200}?/Count\s+(\d+)",
                                  buf, re.S):
                 counts.append(int(m.group(1)))
+            deob = _deobfuscate_pdf_names(buf)
             for name in _PDF_ACTIVE:
-                if re.search(re.escape(name) + rb"(?![a-zA-Z])", buf):
+                pat = re.escape(name) + rb"(?![a-zA-Z])"
+                if re.search(pat, buf):
+                    plain_active.add(name.decode())
+                if re.search(pat, deob):
                     active.add(name.decode())
+            for kind in _PDF_ACTIONS:
+                actions[kind] += len(re.findall(
+                    rb"/S\s*/" + kind.encode() + rb"(?![a-zA-Z])", deob))
+            for m in re.finditer(rb"/URI\s*\(([^)]{1,2048})\)", deob):
+                if len(uri_targets) < 64:
+                    uri_targets.add(m.group(1)[:2048])
             encrypt = encrypt or bool(re.search(rb"/Encrypt(?![a-zA-Z])", buf))
             objstm = objstm or b"/ObjStm" in buf
             acroform = acroform or b"/AcroForm" in buf
@@ -89,17 +125,35 @@ def _pdf_facts(path, facts):
             page_objs -= len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", tail))
             for key, pat in _PDF_CENSUS.items():
                 census[key] -= len(re.findall(pat, tail))
+            deob_tail = _deobfuscate_pdf_names(tail)
+            for kind in _PDF_ACTIONS:
+                actions[kind] -= len(re.findall(
+                    rb"/S\s*/" + kind.encode() + rb"(?![a-zA-Z])",
+                    deob_tail))
     eofs += tail.count(b"%%EOF")
     page_objs += len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", tail))
     for key, pat in _PDF_CENSUS.items():
         census[key] += len(re.findall(pat, tail))
+    deob_tail = _deobfuscate_pdf_names(tail)
+    for kind in _PDF_ACTIONS:
+        actions[kind] += len(re.findall(
+            rb"/S\s*/" + kind.encode() + rb"(?![a-zA-Z])", deob_tail))
     facts.update({
         "revisions": eofs,              # incremental updates append %%EOF
         "encrypted": encrypt,
         "object_streams": objstm,
         "acroform": acroform, "signed": sig,
         "active_content": sorted(active),
-        "active_content_scan": "raw_names_only",  # absence != proof
+        # absence != proof: object streams can still hide names
+        "active_content_scan": "raw_names_plus_hex_deobfuscated",
+        "obfuscated_active_names": sorted(active - plain_active),
+        "pdf_actions": {k: v for k, v in actions.items() if v},
+        "pdf_action_triggers": {
+            "open_action": "/OpenAction" in active,
+            "additional_actions": "/AA" in active},
+        "uri_targets": [_redact_target(t.decode("latin-1"))
+                        for t in sorted(uri_targets)[:20]],
+        "uri_target_count": len(uri_targets),
         **census,
         "census_basis": ("raw_names_object_streams_may_hide_counts"
                          if objstm else "raw_names"),
@@ -144,8 +198,48 @@ def _pdf_facts(path, facts):
         facts["issues"].append("pdf_no_eof_truncated")
     if encrypt:
         facts["issues"].append("pdf_encrypted_password_or_rights")
+    # Action ladder: type x trigger. An automatic trigger
+    # (/OpenAction, /AA) beside a dangerous type is named
+    # fires-without-click -- raw names cannot prove WHICH action
+    # the trigger points at, so the basis says co-occurrence,
+    # never a fabricated wiring diagram.
+    auto = "/OpenAction" in active or "/AA" in active
+    # script also hides in the /Names tree and /JS key, no /S
+    js_present = bool(actions.get("JavaScript")
+                      or {"/JavaScript", "/JS"} & active)
+    dangerous = [k for k in ("SubmitForm", "GoToR", "GoToE",
+                             "ImportData", "URI") if actions.get(k)]
+    if js_present:
+        dangerous.append("JavaScript")
+    if actions.get("Launch"):
+        risk, rank = "launch_action_runs_program", 5
+    elif auto and any(k in dangerous for k in
+                      ("JavaScript", "SubmitForm", "ImportData")):
+        risk, rank = "script_or_form_action_fires_without_click", 5
+    elif auto and dangerous:
+        risk, rank = "remote_or_uri_action_fires_without_click", 4
+    elif any(k in dangerous for k in ("SubmitForm", "ImportData",
+                                      "GoToR", "GoToE")):
+        risk, rank = "form_or_remote_action_on_interaction", 3
+    elif js_present:
+        risk, rank = "javascript_action_on_interaction", 3
+    elif actions.get("URI"):
+        risk, rank = "uri_hyperlink_click_only", 1
+    else:
+        risk, rank = None, 0
+    facts["pdf_action_risk"] = risk
+    facts["pdf_action_rank"] = rank
+    facts["pdf_fires_without_click"] = rank >= 4
+    facts["pdf_action_basis"] = ("action_type_census_x_trigger_"
+                                 "cooccurrence_raw_names")
     if active:
         facts["issues"].append("pdf_active_content_do_not_open_in_viewer")
+    if actions.get("Launch"):
+        facts["issues"].append("pdf_launch_action_do_not_open")
+    if rank >= 4:
+        facts["issues"].append("pdf_action_fires_without_click_suspect")
+    if active - plain_active:
+        facts["issues"].append("pdf_obfuscated_active_names_evasion")
     if facts["page_count"] is None:
         facts["issues"].append("pdf_page_count_unknown")
     facts["parse_ready"] = not encrypt and eofs > 0

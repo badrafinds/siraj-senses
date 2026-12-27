@@ -44,7 +44,7 @@ class Pdf(unittest.TestCase):
         self.assertEqual((f["page_count"], f["page_count_basis"]),
                          (2, "pages_tree_count"))
         self.assertTrue(f["parse_ready"])
-        self.assertEqual(f["active_content_scan"], "raw_names_only")
+        self.assertEqual(f["active_content_scan"], "raw_names_plus_hex_deobfuscated")
 
     def test_encrypted_active_and_revision(self):
         evil = PDF + (b"5 0 obj << /OpenAction << /S /JavaScript "

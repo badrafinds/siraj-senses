@@ -1,5 +1,15 @@
 # Changelog
 ## Unreleased
+- **PDF action ladder + hex-name deobfuscation** (`docfacts`): the
+  OOXML fetch-on-open ladder's PDF mirror. Action type alone never
+  decides -- /URI on a link is a hyperlink, under /OpenAction it is
+  a no-click phish; /Launch runs a program, /SubmitForm posts the
+  form, /GoToR opens a remote document, /GoTo//Named stay benign
+  navigation. document_facts now censuses /S action types, crosses
+  them with /OpenAction//AA triggers (co-occurrence basis named,
+  wiring never fabricated), deobfuscates hex-escaped names
+  (/J#61vaScript) that evade raw-name scans, and redacts URI
+  targets to scheme+host+extension. Example 32. Tests 513 -> 521.
 - **External relationships: fetch-on-open ladder** (`docfacts`):
   a macro-free OOXML file can still phone home -- Word fetches an
   attachedTemplate (macros inside) on open, an external image is a
