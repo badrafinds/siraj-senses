@@ -1,0 +1,67 @@
+# Examples
+
+31 runnable examples, numbered in the order the ideas were built.
+Every one runs with zero dependencies and no models installed:
+
+```bash
+git clone https://github.com/badrafinds/siraj-senses
+cd siraj-senses
+PYTHONPATH=src python3 examples/01_fusion.py
+```
+
+Swap in any file below. Where an optional extra would add a real
+model or parser, the example degrades honestly — it names what is
+missing and what it would unlock instead of faking a result
+(example 02 without the `[documents]` extra is the clearest case).
+
+## Start here
+
+- [01_fusion.py](01_fusion.py) — grounding, zero dependencies
+- [03_mcp_client.py](03_mcp_client.py) — MCP handshake + `senses_vad` over stdio, zero dependencies
+- [04_streaming_ears.py](04_streaming_ears.py) — streaming VAD: utterances close live, chunk-size independent
+- [02_read_and_replay.py](02_read_and_replay.py) — read a DOCX, journal, replay (`[documents]` extra for the full path)
+
+## When senses disagree about numbers
+
+- [05_turn_taking.py](05_turn_taking.py) — semantic turn-taking: commit fast when finished, wait through thinking pauses
+- [06_numeric_conflicts.py](06_numeric_conflicts.py) — numeric slot conflicts: separators never guessed
+- [07_credibility.py](07_credibility.py) — journal-driven credibility: history discounts, never boosts
+- [08_reconcile.py](08_reconcile.py) — arithmetic reconciliation: the invoice checks itself
+- [09_spoken_numbers.py](09_spoken_numbers.py) — ears write "fifty", eyes write "15", fusion names the teen/tens confusion
+- [10_numeric_agreement.py](10_numeric_agreement.py) — shared ambiguity is not agreement
+
+## Read-back and identifiers
+
+- [11_readback.py](11_readback.py) — verify digit-by-digit in a different encoding; yes/roger confirm nothing
+- [12_checkdigit_readback.py](12_checkdigit_readback.py) — checksum eliminates, never confirms
+- [13_identifier_repair.py](13_identifier_repair.py) — repair suspects named, nothing auto-applied
+- [14_identifier_fusion.py](14_identifier_fusion.py) — the checksum as a third sense
+- [15_identifier_readback.py](15_identifier_readback.py) — NATO-word read-back closes the circuit
+- [16_chunked_identifier_readback.py](16_chunked_identifier_readback.py) — IBAN groups of four; a slip stays in its group
+- [17_readback_budget.py](17_readback_budget.py) — one changed-strategy retry, then switch channel
+
+## Escalation and handoffs
+
+- [18_escalation_packet.py](18_escalation_packet.py) — warm handoff: the caller repeats nothing
+- [19_escalation_outcome.py](19_escalation_outcome.py) — handoffs learn from real resolutions
+- [20_reescalation.py](20_reescalation.py) — nobody picked it up: stakes-scaled re-escalation
+- [21_repeat_ask_ranking.py](21_repeat_ask_ranking.py) — the field receivers re-ask most becomes check-first
+- [22_hop_journal.py](22_hop_journal.py) — hop journal, total-wait cap, half-open voice probe
+- [23_promotion_hysteresis.py](23_promotion_hysteresis.py) — promotion holds through a deadband, no flip-flopping
+- [24_promotion_debounce.py](24_promotion_debounce.py) — two re-asks in one shift are one incident
+- [25_probe_ramp_censored.py](25_probe_ramp_censored.py) — probe budget returns one try per clean pair
+
+## Zero-model senses and honest degradation
+
+- [26_image_facts.py](26_image_facts.py) — image header facts; `look()` degrades honestly
+- [27_audio_facts.py](27_audio_facts.py) — WAV signal facts and an ASR-readiness verdict
+- [28_document_facts.py](28_document_facts.py) — container facts before any parser runs
+- [29_degradation_gates.py](29_degradation_gates.py) — every sense honest without models
+- [30_gate_extensions.py](30_gate_extensions.py) — speak() mirror, sayability audit, scanned-PDF census
+- [31_external_relationships.py](31_external_relationships.py) — a macro-free DOCX can still phone home; targets redacted, never fetched
+
+The same list with longer descriptions lives in the
+[main README](../README.md#examples-all-verified-runnable).
+Found a counterexample to any rule above? That is exactly what
+[Discussions](https://github.com/badrafinds/siraj-senses/discussions)
+and [issues](https://github.com/badrafinds/siraj-senses/issues) are for.
