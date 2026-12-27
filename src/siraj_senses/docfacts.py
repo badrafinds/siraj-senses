@@ -25,6 +25,7 @@ import os
 import re
 import zipfile
 import xml.etree.ElementTree as ET
+from urllib.parse import urlsplit
 
 _OLE2 = bytes.fromhex("d0cf11e0a1b11ae1")
 _CORE_CAP = 256 * 1024          # core.xml read cap, bytes uncompressed
@@ -176,6 +177,138 @@ def _core_props(zf, names, facts):
         facts["core_properties"] = props
 
 
+# Fetch-on-open ladder for external relationships. A macro-free
+# OOXML file can still phone home: Word fetches an attachedTemplate
+# (which can carry macros) on open, an external image is a tracking
+# pixel on render, an external workbook/OLE link pulls data, a UNC
+# target can leak an NTLM hash to an SMB server. A hyperlink only
+# fires on click. Ranking by what happens WITHOUT a click separates
+# "links out" from "fetches on open" -- the distinction a scanner
+# that only hunts macros misses. Targets are redacted to
+# scheme+host+path-extension: the host is the triage fact, while
+# userinfo/query/fragment (tracking tokens, credentials, local
+# usernames in paths) are named present, never echoed.
+_REL_CAP = 256 * 1024           # per .rels part, bytes uncompressed
+_REL_PARTS_MAX = 64
+_REL_TOTAL_CAP = 1024 * 1024
+_REL_KIND = {                   # Type suffix -> (kind, rank)
+    "attachedtemplate": ("remote_template_fetch_on_open", 5),
+    "oleobject": ("external_ole_object", 4),
+    "package": ("external_embedded_package", 4),
+    "externallink": ("external_workbook_link", 4),
+    "image": ("external_image_tracking_on_render", 3),
+    "hyperlink": ("hyperlink_click_only", 1),
+}
+
+
+def _redact_target(target):
+    t = target.strip()
+    unc = t.startswith(("\\\\", "//")) and "://" not in t[:8]
+    scheme = None
+    m = re.match(r"^([a-zA-Z][a-zA-Z0-9+.-]*):", t)
+    if m and not re.match(r"^[a-zA-Z]:[\\/]", t):   # not a drive path
+        scheme = m.group(1).lower()
+    host = query = userinfo = fragment = False
+    path = t
+    if scheme:
+        try:
+            parts = urlsplit(t)
+            host = parts.hostname
+            query, fragment = bool(parts.query), bool(parts.fragment)
+            userinfo = "@" in parts.netloc
+            path = parts.path
+        except ValueError:
+            host = None
+    elif unc:
+        host = t.strip("\\/").split("\\")[0].split("/")[0].lower() or None
+        scheme = "unc_smb"
+    ext = os.path.splitext(path.split("?")[0])[1].lower()[:12] or None
+    return {"scheme": scheme, "host": host, "path_extension": ext,
+            "query_present": query, "userinfo_present": userinfo,
+            "fragment_present": fragment, "unc_smb": bool(unc or
+            scheme in ("smb", "cifs"))}
+
+
+def _external_rels(zf, infos, facts):
+    rel_parts = [i for i in infos
+                 if i.filename == "_rels/.rels" or
+                 "/_rels/" in i.filename and
+                 i.filename.endswith(".rels")]
+    ext_link_parts = sorted(i.filename for i in infos
+                            if "/externallinks/" in
+                            i.filename.lower() and
+                            i.filename.lower().endswith(".xml"))
+    found, scanned, skipped, budget = [], 0, 0, _REL_TOTAL_CAP
+    for info in rel_parts[:_REL_PARTS_MAX]:
+        if info.file_size > _REL_CAP or info.file_size > budget:
+            skipped += 1
+            continue
+        budget -= info.file_size
+        with zf.open(info) as fh:
+            raw = fh.read(_REL_CAP + 1)
+        if b"<!DOCTYPE" in raw:
+            skipped += 1
+            continue
+        try:
+            root = ET.fromstring(raw)
+        except ET.ParseError:
+            skipped += 1
+            continue
+        scanned += 1
+        for el in root.iter():
+            if el.tag.rsplit("}", 1)[-1] != "Relationship":
+                continue
+            if (el.get("TargetMode") or "").lower() != "external":
+                continue
+            rtype = (el.get("Type") or "").rsplit("/", 1)[-1].lower()
+            kind, rank = _REL_KIND.get(
+                rtype, ("external_relationship_other", 2))
+            red = _redact_target(el.get("Target") or "")
+            if red["unc_smb"]:
+                kind, rank = "unc_smb_credential_leak_suspect", max(rank, 5)
+            found.append({"part": info.filename, "type": rtype or None,
+                          "kind": kind, "rank": rank, **red})
+    # Excel externalLink parts: DDE/OLE descriptors live inside,
+    # named by raw tag census under the same caps (never resolved).
+    dde = ole = 0
+    for name in ext_link_parts[:16]:
+        info = zf.getinfo(name)
+        if info.file_size > _REL_CAP:
+            continue
+        with zf.open(info) as fh:
+            raw = fh.read(_REL_CAP + 1)
+        dde += len(re.findall(rb"<[^>]*:?ddeLink[\s/>]", raw))
+        ole += len(re.findall(rb"<[^>]*:?oleLink[\s/>]", raw))
+    found.sort(key=lambda r: -r["rank"])
+    top = found[0] if found else None
+    facts.update({
+        "external_relationships": found[:20],
+        "external_relationship_count": len(found),
+        "rels_parts_scanned": scanned,
+        "rels_parts_skipped_capped_or_unparseable": skipped,
+        "external_link_parts": ext_link_parts,
+        "dde_link_descriptors": dde, "ole_link_descriptors": ole,
+        "fetch_on_open_risk": top["kind"] if top and top["rank"] >= 3
+        else None,
+        "phone_home_on_open": bool(top and top["rank"] >= 3),
+        "external_scan_basis": ("rels_parts_capped_doctype_refused_"
+                                "targets_redacted_never_fetched"),
+    })
+    kinds = {r["kind"] for r in found}
+    if "remote_template_fetch_on_open" in kinds:
+        facts["issues"].append(
+            "remote_template_relationship_do_not_open_in_office")
+    if "unc_smb_credential_leak_suspect" in kinds:
+        facts["issues"].append("unc_smb_external_target_credential_leak")
+    if kinds & {"external_ole_object", "external_embedded_package",
+                "external_workbook_link"} or dde or ole:
+        facts["issues"].append("external_data_link_do_not_update_on_open")
+    if "external_image_tracking_on_render" in kinds:
+        facts["issues"].append("external_image_tracking_pixel_suspect")
+    if skipped:
+        facts["issues"].append("some_rels_parts_not_scanned_capped")
+
+
 def _zip_facts(path, facts):
     try:
         zf = zipfile.ZipFile(path)
@@ -240,6 +373,7 @@ def _zip_facts(path, facts):
             facts["issues"].append("encrypted_entries_present")
         if not bomb:                    # never inflate inside a bomb shape
             _core_props(zf, names, facts)
+            _external_rels(zf, infos, facts)
         facts["parse_ready"] = not bomb and not facts["encrypted_entries"]
 
 

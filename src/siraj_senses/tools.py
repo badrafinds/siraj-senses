@@ -53,7 +53,10 @@ def tool_schemas():
          "active-content names, ZIP/OOXML/EPUB central-directory "
          "claims (compression ratio, zip-bomb shape, macro parts, "
          "traversal/duplicate/encrypted entries -- nothing "
-         "extracted), capped core properties, text encoding/lines, "
+         "extracted), capped core properties, external-relationship "
+         "fetch-on-open ladder (remote template / tracking image / "
+         "UNC leak ranked, targets redacted, never fetched), "
+         "text encoding/lines, "
          "and a parse_ready verdict. Absence of flags is not proof "
          "of safety; the scan basis is named.",
          "inputSchema": {"type": "object", "required": ["document_path"],

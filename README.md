@@ -92,6 +92,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/28_document_facts.py](examples/28_document_facts.py) — zero-model documents: container facts before any parser (lying extension, PDF encryption/active content, macro parts, zip-bomb shape) and a parse-ready verdict
 - [examples/29_degradation_gates.py](examples/29_degradation_gates.py) — degradation mirrors + gates: listen()/read_document() honest without models like look(), digital silence gated before Whisper, parse_ready=false refused before the parser, crest-aware gain (never fake LUFS)
 - [examples/30_gate_extensions.py](examples/30_gate_extensions.py) — gate extensions: speak() degradation mirror + sayability audit (Piper does no text normalization), stream pre-ASR silence gate, two-signal scanned-PDF census + OCR route on empty extraction
+- [examples/31_external_relationships.py](examples/31_external_relationships.py) — external relationships: a macro-free DOCX can still phone home (remote template fetched on open, tracking-pixel image, UNC credential leak) ranked by what happens without a click, targets redacted, never fetched
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -254,6 +255,6 @@ screen only, and decaying clean counter-evidence), hop journal with p90-learned 
 total-wait cap, half-open voice probe, probe ramp with
 decay-weighted ack p90 and censored bound, degradation mirrors
 and gates on every sense, sayability audit and scanned-PDF OCR
-routing — 505 tests.
+routing, external-relationship fetch-on-open ladder — 513 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

@@ -1,5 +1,18 @@
 # Changelog
 ## Unreleased
+- **External relationships: fetch-on-open ladder** (`docfacts`):
+  a macro-free OOXML file can still phone home -- Word fetches an
+  attachedTemplate (macros inside) on open, an external image is a
+  tracking pixel on render, an external workbook/OLE/DDE link pulls
+  data, a UNC/SMB target can leak an NTLM hash, while a hyperlink
+  only fires on click. document_facts now scans capped
+  `_rels/*.rels` parts (DOCTYPE refused, never fetched) and ranks
+  every TargetMode=External relationship by what happens without a
+  click, with targets redacted to scheme+host+path-extension
+  (userinfo/query/fragment named present, never echoed) plus an
+  Excel externalLink DDE/OLE descriptor census. parse_ready stays
+  honest: text extraction never fetches, opening in Office is the
+  named danger. Example 31. Tests 505 -> 513.
 - **Maintenance: example 02 degrades honestly** -- the read_document
   degradation mirror returns facts + `missing_senses` with no
   `markdown` key, but example 02 still indexed it unconditionally
