@@ -1,5 +1,10 @@
 # Changelog
 ## Unreleased
+- **CI runs every dependency-free example** (maintenance): examples
+  05-12 shipped without ever running in CI and could rot silently;
+  the test job now runs them all (02 needs the [documents] extra and
+  already runs in the documents job). New numbered examples are
+  covered automatically.
 - **Check digits + read-back outcomes auto-journaled**
   (`checkdigit.py`, `readback.apply_readback`): identifiers carry
   a checksum of themselves, a third encoding channel beside the
