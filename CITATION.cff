@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use Siraj Senses in your work, please cite it as below."
+title: "Siraj Senses: local-first multimodal perception and fusion for AI agents"
+type: software
+authors:
+  - name: "Badra Siraj"
+    alias: badrafinds
+version: "0.8.0"
+date-released: "2026-12-27"
+url: "https://github.com/badrafinds/siraj-senses"
+repository-code: "https://github.com/badrafinds/siraj-senses"
+license: MIT
+keywords:
+  - ai-agents
+  - multimodal
+  - mcp
+  - local-first
+  - sensor-fusion
+  - ocr
+  - speech-recognition
+abstract: >-
+  Eyes, ears, mouth, document reading and a fusion brain for AI agents.
+  Local-first perception (YOLO, PaddleOCR, Whisper streaming ears, Silero
+  VAD, Piper, MarkItDown) over MCP, every upstream source-audited and
+  safety-gated. The fusion layer treats shared ambiguity as no agreement:
+  correlated witnesses, check digits that eliminate but never confirm,
+  and read-back verification before acting on an identifier.
