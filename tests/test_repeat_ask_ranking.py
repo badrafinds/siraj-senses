@@ -113,14 +113,18 @@ class TestFieldRanking(unittest.TestCase):
         outs = [outcome(pkt), outcome(pkt)]
         rank = repeat_ask_field_ranking(outs, slot="iban")
         self.assertEqual(rank["undated_outcomes"], 2)
-        self.assertEqual(rank["promoted_field"], "diagnosis")
+        # Undated re-asks weigh 1 but prove no day span, so
+        # the debounce blocks fresh promotion honestly.
+        self.assertIsNone(rank["promoted_field"])
+        self.assertEqual(rank["promotion_basis"],
+                         "debounce_single_episode")
 
     def test_only_one_field_promoted_top_wins(self):
         _, pkt = packet()
-        outs = [outcome(pkt, 1), outcome(pkt, 1),
+        outs = [outcome(pkt, 1), outcome(pkt, 2),
                 outcome(pkt, 1, field="open_issue"),
-                outcome(pkt, 1, field="open_issue"),
-                outcome(pkt, 1, field="open_issue")]
+                outcome(pkt, 2, field="open_issue"),
+                outcome(pkt, 3, field="open_issue")]
         rank = repeat_ask_field_ranking(outs, slot="iban", now=NOW)
         self.assertEqual(rank["promoted_field"], "open_issue")
         self.assertEqual(len(rank["fields_ranked"]), 2)
@@ -182,7 +186,7 @@ class TestPacketPromotion(unittest.TestCase):
     def test_menu_risk_field_contents_never_in_whisper(self):
         plan, pkt = packet()
         outs = [outcome(pkt, 1, field="offered_readings"),
-                outcome(pkt, 1, field="offered_readings")]
+                outcome(pkt, 2, field="offered_readings")]
         pkt2 = escalation_packet(
             plan, ["impossible_produced"] * 2,
             outcomes=outs, now=NOW)
@@ -204,11 +208,12 @@ class TestJournalAndTool(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             j = EventJournal(f"{d}/j.db")
             j.record_escalation(outcome(pkt, 5))
+            j.record_escalation(outcome(pkt, 6))
             rows = j.escalations(slot="iban")
             j.close()
         self.assertEqual(rows[0]["ts"], NOW - 5 * DAY)
         rank = repeat_ask_field_ranking(
-            rows * 2, slot="iban", now=NOW)
+            rows, slot="iban", now=NOW)
         self.assertEqual(rank["promoted_field"], "diagnosis")
 
     def test_tool_field_ranking_route(self):

@@ -73,6 +73,7 @@ def main(argv=None):
     rb.add_argument("--outcomes-json", help="journaled escalation outcomes JSON list: with --packet, learned channel + promoted field; alone with --field-ranking, rank re-asked fields")
     rb.add_argument("--field-ranking", action="store_true", help="file is an outcomes JSON list: rank packet fields re-asked avoidably (60-day decay, per-receiver slicing, hysteresis)")
     rb.add_argument("--currently-promoted", help="with --field-ranking/--packet: field the last packet promoted; it holds the whisper through the [0.5, 1.0) deadband")
+    rb.add_argument("--target-receiver", help="with --field-ranking/--packet: receiver this packet is headed to; a receiver_specific field promotes only for its culprit receiver")
     rb.add_argument("--ack-latency-seconds", type=float, help="with --outcome-channel: measured seconds from hop sent to acknowledgement")
     rb.add_argument("--hop", type=int, default=1, help="with --outcome-channel: which escalation hop this was (1-based)")
     rb.add_argument("--total-elapsed-seconds", type=float, help="with --elapsed-seconds: seconds since the FIRST hop (total caller wait)")
@@ -302,7 +303,8 @@ def main(argv=None):
                 out = repeat_ask_field_ranking(
                     data, slot=a.slot, scheme=a.scheme,
                     now=a.now,
-                    currently_promoted=a.currently_promoted)
+                    currently_promoted=a.currently_promoted,
+                    target_receiver=a.target_receiver)
                 _print(out)
                 return 0
             if a.history_json and a.packet:
@@ -312,7 +314,8 @@ def main(argv=None):
                     outcomes=(json.loads(a.outcomes_json)
                               if a.outcomes_json else None),
                     now=a.now,
-                    currently_promoted=a.currently_promoted)
+                    currently_promoted=a.currently_promoted,
+                    target_receiver=a.target_receiver)
                 _print(out)
                 return 1
             if a.history_json:

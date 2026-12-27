@@ -34,7 +34,7 @@ def out(days, field="diagnosis", channel="type"):
         ts=NOW - days * DAY)
 
 
-aged = [out(45), out(45)]
+aged = [out(45), out(46)]
 print("45-day-old re-asks promote (60d half-life):",
       repeat_ask_field_ranking(aged, slot="iban",
                                now=NOW)["promoted_field"],
@@ -51,7 +51,7 @@ print("deadband evidence, no incumbent:",
           deadband, slot="iban", now=NOW,
           currently_promoted="diagnosis")["promotion_basis"])
 
-one_screen = [out(1, channel="human"), out(1, channel="human"),
+one_screen = [out(1, channel="human"), out(2, channel="human"),
               out(1, field=None), out(1, field=None)]
 rank = repeat_ask_field_ranking(one_screen, slot="iban", now=NOW)
 print("human-only re-asks, type clean x2 -> promoted:",

@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Debounce + receiver-targeted whisper + decaying clean
+  counter-evidence** (`readback.repeat_ask_field_ranking`):
+  fresh promotion now needs avoidable re-asks on >=2 distinct
+  UTC days (`min_distinct_days`) -- two re-asks in one bad
+  shift are one incident with correlated causes, not a layout
+  verdict (`debounce_single_episode`); undated re-asks prove no
+  span. A `receiver_specific` field promotes only into packets
+  targeted at the culprit receiver (`target_receiver`,
+  `promotion_scope=receiver_targeted`, packet derives the
+  target from its recommended channel/human) instead of being
+  suppressed everywhere. Clean counter-evidence decays at the
+  60-day field half-life: a receiver vetoes only with >=2 raw
+  AND >=1.0 effective clean handoffs
+  (`clean_receiver_evidence`), so last quarter's clean record
+  cannot block today's re-asks forever. Tool
+  `target_receiver`, CLI `readback --target-receiver`,
+  example 24. Tests 424 -> 433.
 - **Promotion hysteresis + asymmetric decay + per-receiver
   slicing** (`readback.repeat_ask_field_ranking`): the
   check-first whisper stops flip-flopping and stops blaming

@@ -34,7 +34,7 @@ class TestAsymmetricDecay(unittest.TestCase):
         # 45 days old: field weight 2 x 0.5**(45/60) ~= 1.19
         # still promotes; channel weight 2 x 0.5**(45/30) ~=
         # 0.71 is far under the 1.5 learned bar.
-        outs = [outcome(pkt, 45), outcome(pkt, 45)]
+        outs = [outcome(pkt, 45), outcome(pkt, 46)]
         rank = repeat_ask_field_ranking(
             outs, slot="iban", now=NOW)
         self.assertEqual(rank["half_life_days"], 60.0)
@@ -47,7 +47,7 @@ class TestAsymmetricDecay(unittest.TestCase):
 
     def test_packet_uses_both_half_lives(self):
         plan, pkt = packet()
-        outs = [outcome(pkt, 45), outcome(pkt, 45)]
+        outs = [outcome(pkt, 45), outcome(pkt, 46)]
         pkt2 = escalation_packet(
             plan, ["impossible_produced"] * 2,
             outcomes=outs, now=NOW)
@@ -107,8 +107,10 @@ class TestHysteresis(unittest.TestCase):
 
     def test_full_margin_challenger_displaces(self):
         _, pkt = packet()
-        outs = [outcome(pkt, 90), outcome(pkt, 90)] + [
-            outcome(pkt, 1, field="open_issue")] * 3
+        outs = [outcome(pkt, 90), outcome(pkt, 91),
+                outcome(pkt, 1, field="open_issue"),
+                outcome(pkt, 2, field="open_issue"),
+                outcome(pkt, 3, field="open_issue")]
         rank = repeat_ask_field_ranking(
             outs, slot="iban", now=NOW,
             currently_promoted="diagnosis")
@@ -145,7 +147,7 @@ class TestPerReceiverSlicing(unittest.TestCase):
     def test_concentration_without_counterevidence_promotes(self):
         _, pkt = packet()
         outs = [outcome(pkt, 1, channel="human"),
-                outcome(pkt, 1, channel="human"),
+                outcome(pkt, 2, channel="human"),
                 outcome(pkt, 1, field=None, channel="type")]
         rank = repeat_ask_field_ranking(
             outs, slot="iban", now=NOW)
@@ -158,7 +160,7 @@ class TestPerReceiverSlicing(unittest.TestCase):
     def test_evidence_spanning_receivers_promotes(self):
         _, pkt = packet()
         outs = [outcome(pkt, 1, channel="human"),
-                outcome(pkt, 1, channel="type"),
+                outcome(pkt, 2, channel="type"),
                 outcome(pkt, 1, field=None, channel="show"),
                 outcome(pkt, 1, field=None, channel="show")]
         rank = repeat_ask_field_ranking(

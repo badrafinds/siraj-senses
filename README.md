@@ -237,7 +237,9 @@ learned starting budget, repeat-ask field ranking (60-day
 layout decay vs 30-day channel decay, per-receiver slicing so
 one receiver's screen is never blamed on packet layout, and
 promotion hysteresis so the check-first whisper does not
-flip-flop), hop journal with p90-learned ack windows,
-total-wait cap and half-open voice probe — 424 tests.
+flip-flop, distinct-day debounce so one bad shift cannot
+rewrite layout, receiver-targeted whisper for the culprit
+screen only, and decaying clean counter-evidence), hop journal with p90-learned ack windows,
+total-wait cap and half-open voice probe — 433 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐
