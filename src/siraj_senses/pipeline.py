@@ -113,7 +113,11 @@ class Senses:
         from .adapters import InstallHint
         from .streaming import listen_stream, wav_chunks, whisper_transcriber
         rate, chunks = wav_chunks(audio_path, chunk_ms)
-        segments, events, guards, hint = [], [], [], None
+        segments, events, guards, gates, hint = [], [], [], [], None
+        if transcribe and chunks and not any(any(c) for c in chunks):
+            gates.append({"gate": "pre_asr",
+                          "reason": "digital_silence_stream_"
+                                    "transcriber_not_run"})
         transcriber = None
         if transcribe:
             import importlib.util
@@ -129,6 +133,8 @@ class Senses:
                 if item["type"] == "segment":
                     segments.append(item["segment"].summary())
                     events.append(item["event"])
+                elif item["type"] == "gate":
+                    gates.append(item["gate"])
                 else:
                     events += item["events"]
                     guards.append(item["guard"])
@@ -136,8 +142,11 @@ class Senses:
             hint = str(e)
         out = {"sample_rate": rate, "chunk_ms": chunk_ms,
                "segments": segments, "guards": guards,
-               "transcribed": transcribe and hint is None,
+               "transcribed": transcribe and hint is None
+               and (bool(guards) or not gates),
                "fusion": self._fuse(events, session=session)}
+        if gates:
+            out["gates"] = gates
         if hint:
             out["hint"] = hint
         if "journal" in out["fusion"]:
@@ -189,9 +198,56 @@ class Senses:
         event = SenseEvent.from_dict(out["event"])
         out["document"] = facts
         out["senses_ran"] = ["markitdown"]
+        # Empty-extraction corroboration: container census said
+        # scan/mixed AND the text layer came back near-empty
+        # (<25 non-space chars -- a scanner stamp/page number is
+        # not document text) -> OCR route named, not a silent
+        # empty markdown dressed as success. Near-empty on a
+        # text-route PDF is named differently: extraction failed
+        # or the page is blank, OCR is not the automatic answer.
+        nonspace = len("".join(out["markdown"].split()))
+        route = facts.get("extraction_route")
+        if nonspace < 25 and route and "ocr" in route:
+            out["route"] = {"next": "ocr_route_no_text_layer",
+                            "basis": route,
+                            "markdown_nonspace_chars": nonspace,
+                            "hint": "render pages to images and use "
+                                    "senses_look (PaddleOCR); the "
+                                    "markdown above is not the "
+                                    "document text"}
+        elif nonspace < 25 and facts.get("format") == "pdf":
+            out["route"] = {"next": "empty_extraction_not_a_scan_"
+                                    "verdict",
+                            "basis": route,
+                            "markdown_nonspace_chars": nonspace}
         out["fusion"] = self._fuse([event, *extra_events], session=session)
         if "journal" in out["fusion"]:
             out["journal"] = out["fusion"]["journal"]
+        return out
+
+    def speak(self, text, voice_path, out_wav, commercial=False):
+        """Mouth, degrading honestly like look()/listen(): voice
+        facts + license verdict + sayability audit always (Piper
+        does no text normalization -- risky spans named, never
+        silently rewritten), Piper synthesis when installed, a
+        named pip hint when not -- never a fabricated WAV.
+        License refusal raises before Piper loads, as before."""
+        from .adapters import InstallHint
+        from .adapters.mouth import PiperMouth
+        from .voices import check_voice, speech_text_facts
+        verdict = check_voice(voice_path, commercial=commercial)
+        out = {"voice": verdict["voice"], "license": verdict,
+               "text_facts": speech_text_facts(text),
+               "senses_ran": [], "wav_created": False}
+        try:
+            made = PiperMouth(voice_path).speak_to_wav(
+                text, out_wav, commercial=commercial)
+        except InstallHint as e:
+            out["missing_senses"] = [{"sense": "piper", "hint": str(e)}]
+            return out
+        out.update(made)
+        out["senses_ran"] = ["piper"]
+        out["wav_created"] = True
         return out
 
     @staticmethod

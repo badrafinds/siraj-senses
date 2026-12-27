@@ -69,7 +69,12 @@ def tool_schemas():
           "properties": {"audio_path": {"type": "string"},
                          "language": {"type": "string"}}}},
         {"name": "senses_speak", "description":
-         "Speak text offline with a local Piper voice to a WAV file. "
+         "Speak text offline with a local Piper voice to a WAV file, "
+         "degrading honestly: voice facts, license verdict and a "
+         "sayability audit always (Piper does no text normalization; "
+         "prices/percents/abbreviations/URLs that may be misread are "
+         "named with spans, never silently rewritten), named pip "
+         "hint when Piper is missing, never a fabricated WAV. "
          "license_checked must be true: you read the voice MODEL_CARD.",
          "inputSchema": {"type": "object",
           "required": ["text", "voice_path", "out_wav", "license_checked"],
@@ -91,7 +96,10 @@ def tool_schemas():
          "degrading honestly: container facts always, named pip "
          "hint when MarkItDown is missing, and parse_ready=false "
          "(encrypted, zip-bomb shape) refuses before the parser "
-         "runs. Local files only: URLs refused, cloud/LLM "
+         "runs. Scanned-PDF census (font/image counts) plus "
+         "near-empty extraction names the OCR route instead of "
+         "returning silent empty markdown. Local files only: URLs "
+         "refused, cloud/LLM "
          "conversion never enabled, audio/images refused, "
          "size-capped.",
          "inputSchema": {"type": "object", "required": ["document_path"],
@@ -115,7 +123,8 @@ def tool_schemas():
          "(accept/verify/abstain at stakes; VAD corroboration + "
          "conflicts + ASR repetition-loop veto); missing Whisper "
          "returns the real segments plus an install hint, never a "
-         "fake transcript.",
+         "fake transcript. Digital-silence streams/segments are "
+         "gated before the transcriber (pre-ASR gate parity).",
          "inputSchema": {"type": "object", "required": ["audio_path"],
           "properties": {"audio_path": {"type": "string"},
                          "chunk_ms": {"type": "integer"},
@@ -704,17 +713,19 @@ def dispatch(name, args=None, senses=None):
                                 "(per-voice licenses vary; some exclude "
                                 "commercial synthesis), then pass "
                                 "license_checked=true"}
-            from .adapters.mouth import PiperMouth
+            from .pipeline import Senses
             from .voices import LicenseError
             try:
-                out = PiperMouth(args["voice_path"]).speak_to_wav(
-                    args["text"], args["out_wav"],
+                out = (senses or Senses()).speak(
+                    args["text"], args["voice_path"], args["out_wav"],
                     commercial=args.get("commercial") is True)
             except LicenseError as e:
                 return {"error": "license_refused", "hint": str(e)}
             except FileNotFoundError as e:
                 return {"error": "voice_not_found", "hint": str(e)}
-            return {**out, "engine": "piper (offline, local)"}
+            return {**out, "engine": "piper (offline, local)"
+                    if out.get("wav_created") else
+                    "none (piper missing, no WAV fabricated)"}
         if name == "senses_voices":
             from .voices import discover_voices
             return {"voices": [v.to_dict()

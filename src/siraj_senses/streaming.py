@@ -339,6 +339,17 @@ def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
 def _emit(segment, transcriber, stakes="normal"):
     yield {"type": "segment", "segment": segment,
            "event": segment.to_event()}
+    if transcriber is not None and not any(segment.pcm):
+        # Pre-ASR gate parity with listen(): a digital-silence
+        # segment (custom VAD, forced flush) is never handed to
+        # the transcriber -- silence is where ASR hallucinates.
+        yield {"type": "gate", "segment": segment,
+               "gate": {"gate": "pre_asr",
+                        "reason": "digital_silence_segment_"
+                                  "transcriber_not_run",
+                        "start": round(segment.start, 3),
+                        "end": round(segment.end, 3)}}
+        return
     if transcriber is not None:
         events = transcriber(segment)
         yield {"type": "transcript", "segment": segment,

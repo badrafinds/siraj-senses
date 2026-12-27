@@ -42,9 +42,17 @@ _PDF_ACTIVE = [b"/JavaScript", b"/JS", b"/OpenAction", b"/AA",
                b"/Launch", b"/EmbeddedFile", b"/RichMedia"]
 
 
+_PDF_CENSUS = {  # raw-name census: scanned-vs-text routing signals
+    "font_objects": rb"/Type\s*/Font(?![a-zA-Z])",
+    "embedded_font_files": rb"/FontFile[23]?(?![a-zA-Z0-9])",
+    "image_xobjects": rb"/Subtype\s*/Image(?![a-zA-Z])",
+}
+
+
 def _pdf_facts(path, facts):
     facts["format"] = "pdf"
     counts, page_objs, eofs = [], 0, 0
+    census = dict.fromkeys(_PDF_CENSUS, 0)
     active, encrypt, objstm, acroform, sig = set(), False, False, False, False
     tail = b""
     with open(path, "rb") as f:
@@ -61,6 +69,8 @@ def _pdf_facts(path, facts):
             buf = tail + chunk
             eofs += buf.count(b"%%EOF")
             page_objs += len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", buf))
+            for key, pat in _PDF_CENSUS.items():
+                census[key] += len(re.findall(pat, buf))
             for m in re.finditer(rb"/Type\s*/Pages\b.{0,200}?/Count\s+(\d+)",
                                  buf, re.S):
                 counts.append(int(m.group(1)))
@@ -76,8 +86,12 @@ def _pdf_facts(path, facts):
             # now, add the final tail back after the loop
             eofs -= tail.count(b"%%EOF")
             page_objs -= len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", tail))
+            for key, pat in _PDF_CENSUS.items():
+                census[key] -= len(re.findall(pat, tail))
     eofs += tail.count(b"%%EOF")
     page_objs += len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", tail))
+    for key, pat in _PDF_CENSUS.items():
+        census[key] += len(re.findall(pat, tail))
     facts.update({
         "revisions": eofs,              # incremental updates append %%EOF
         "encrypted": encrypt,
@@ -85,7 +99,35 @@ def _pdf_facts(path, facts):
         "acroform": acroform, "signed": sig,
         "active_content": sorted(active),
         "active_content_scan": "raw_names_only",  # absence != proof
+        **census,
+        "census_basis": ("raw_names_object_streams_may_hide_counts"
+                         if objstm else "raw_names"),
     })
+    # Two-signal scanned verdict: neither signal alone decides.
+    # Images + <2 fonts = pure scan (one font is usually the
+    # scanner's own stamp/header, not document text). Images +
+    # fonts = born-digital with figures OR a searchable scan with
+    # an invisible OCR layer -- text first, OCR only if extraction
+    # comes back near-empty. No images + no fonts = blank/vector:
+    # OCR would be wasted. Object streams can hide both counts,
+    # so under /ObjStm the verdict is named possible, not likely.
+    fonts, images = census["font_objects"], census["image_xobjects"]
+    if images and fonts < 2:
+        route = ("scanned_possible_ocr_route_object_streams_hide_census"
+                 if objstm else "scanned_likely_ocr_route")
+        facts["issues"].append("pdf_scanned_likely_no_text_layer_ocr_route"
+                               if not objstm else
+                               "pdf_scanned_possible_census_hidden_by_"
+                               "object_streams")
+    elif images and fonts >= 2:
+        route = "mixed_or_searchable_scan_text_first_ocr_if_empty"
+    elif fonts >= 2:
+        route = "text_route"
+    elif objstm:
+        route = "unknown_object_streams_hide_census"
+    else:
+        route = "no_text_no_image_blank_or_vector_ocr_wasted"
+    facts["extraction_route"] = route
     if counts:
         facts["page_count"] = max(counts)
         facts["page_count_basis"] = "pages_tree_count"

@@ -116,3 +116,56 @@ def check_voice(onnx_path, commercial=False):
             "allowed": True,
             "warning": None if v.commercial is not None else
             "license unknown — read the MODEL_CARD before relying on this voice"}
+
+# Piper does NO text normalization of its own: espeak-ng reads plain
+# words/numbers/ordinals/times well, but prices, percents, fractions,
+# slash dates, URLs and markdown are read symbol-by-symbol, and an
+# abbreviation's full stop can end the sentence mid-name ("Dr. Smith"
+# -> "Doctor." [pause] "Smith"). speech_text_facts is the sayability
+# audit before synthesis: it NAMES each risky span with its offset,
+# never rewrites -- rewriting an ambiguous date/price is the caller's
+# fact to decide, a fluent voice cannot make wrong input right.
+_SAYABILITY = [
+    ("abbreviation_period_may_end_sentence",
+     r"\b(?:Dr|Mr|Mrs|Ms|Prof|Sr|Jr|St|vs|etc|e\.g|i\.e)\."),
+    ("currency_symbol_read_literally", r"[$€£¥]\s?\d|\d\s?(?:USD|EUR|GBP|DZD)\b"),
+    ("percent_symbol_read_literally", r"\d\s?%"),
+    ("slash_fraction_or_date_ambiguous", r"\b\d{1,4}/\d{1,2}(?:/\d{1,4})?\b"),
+    ("url_or_email_read_symbol_by_symbol",
+     r"https?://\S+|www\.\S+|\S+@\S+\.\S+"),
+    ("markdown_symbols_read_aloud", r"(?:^|\s)(?:#{1,6}\s|\*\*|__|`|\[[^\]]+\]\()"),
+    ("all_caps_acronym_may_be_spelled_or_guessed", r"\b[A-Z]{2,}\b"),
+]
+
+
+def speech_text_facts(text):
+    """Sayability audit for Piper: facts + named risky spans.
+
+    Plain control text must come back clean (a rule that flags
+    ordinary sentences is a regression). Findings carry the exact
+    span so the caller can rewrite only what it decides to."""
+    if not isinstance(text, str):
+        raise TypeError("text must be a string")
+    words = text.split()
+    sentences = [s for s in re.split(r"[.!?]+", text) if s.strip()]
+    findings = []
+    for kind, pat in _SAYABILITY:
+        for m in re.finditer(pat, text):
+            findings.append({"kind": kind, "match": m.group(0)[:60],
+                             "start": m.start()})
+    findings.sort(key=lambda f: f["start"])
+    longest = max((len(s.split()) for s in sentences), default=0)
+    issues = sorted({f["kind"] for f in findings})
+    if not text.strip():
+        issues.append("empty_text_nothing_to_say")
+    if longest > 40:
+        issues.append("long_sentence_over_40_words_no_pause_point")
+    return {"chars": len(text), "words": len(words),
+            "sentences": len(sentences),
+            "longest_sentence_words": longest,
+            "findings": findings, "issues": issues,
+            "verdict": ("prepare_first_named_spans_may_be_misread"
+                        if issues else "ready_plain_text"),
+            "rewritten": False,
+            "basis": "piper_no_text_normalization_espeak_reads_"
+                     "symbols_literally"}

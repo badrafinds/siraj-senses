@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Gate extensions: speak mirror + sayability, stream silence
+  gate, scanned-PDF OCR route** (`pipeline.Senses.speak`,
+  `voices.speech_text_facts`, `streaming._emit`,
+  `docfacts` PDF census): speak() degrades like every other
+  sense -- voice facts, license verdict and a sayability audit
+  always, named pip hint when Piper is missing, never a
+  fabricated WAV. Piper does no text normalization, so the audit
+  names risky spans with offsets (abbreviation full stops that
+  can end a sentence, currency/percent/slash-date/URL/markdown
+  read symbol-by-symbol, all-caps acronyms, >40-word sentences)
+  and never rewrites -- ambiguous facts are the caller's to
+  decide; plain control text stays clean. Streaming ears get
+  pre-ASR gate parity: digital-silence streams/segments are
+  gated before the transcriber. PDFs get a two-signal scanned
+  verdict (font census + image census: images with <2 fonts =
+  scanned-likely, one font is a scanner stamp; images+fonts =
+  mixed/searchable, text first; blank/vector is not a scan;
+  object streams downgrade to possible, census basis named),
+  and near-empty extraction (<25 non-space chars) on a scan
+  names the OCR route instead of silent empty markdown.
+  Example 30. Tests 489 -> 504.
 - **Degradation mirrors + pre-ASR / pre-parse gates + crest-aware
   gain** (`pipeline.Senses.listen` / `read_document`,
   `audio.audio_facts` gain_suggestion): listen() and
