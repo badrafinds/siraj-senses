@@ -254,6 +254,6 @@ screen only, and decaying clean counter-evidence), hop journal with p90-learned 
 total-wait cap, half-open voice probe, probe ramp with
 decay-weighted ack p90 and censored bound, degradation mirrors
 and gates on every sense, sayability audit and scanned-PDF OCR
-routing — 504 tests.
+routing — 505 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

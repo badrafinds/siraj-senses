@@ -12,9 +12,9 @@ jobs:
       - run: PYTHONPATH=src python examples/01_fusion.py
       - run: PYTHONPATH=src python examples/03_mcp_client.py
       - run: PYTHONPATH=src python examples/04_streaming_ears.py
-      - name: dependency-free examples 05+ (02 needs [documents]; it runs in the documents job)
+      - name: dependency-free examples 02+ (02 degrades honestly without [documents]; full round-trip in the documents job)
         run: |
-          for f in examples/0[5-9]*.py examples/[1-9][0-9]*.py; do
+          for f in examples/0[2-9]*.py examples/[1-9][0-9]*.py; do
             echo "== $f"
             PYTHONPATH=src python "$f" > /dev/null
           done

@@ -24,6 +24,16 @@ with tempfile.TemporaryDirectory() as tmp:
     if "error" in out:
         print("not read:", out)
         raise SystemExit(1)
+    if "markdown" not in out:
+        # Degradation mirror: container facts always, conversion only
+        # when MarkItDown is installed -- named hint, never fake text.
+        doc = out["document"]
+        print(f"facts: {doc['format']} {doc['bytes']} bytes, "
+              f"parse_ready={doc['parse_ready']}")
+        for missing in out.get("missing_senses", []):
+            print("missing sense:", missing["sense"], "-", missing["hint"])
+        print("install the [documents] extra for the full round-trip")
+        raise SystemExit(0)
     print(out["markdown"])
     print("journal:", out["journal"],
           "| fusion documents:", out["fusion"]["summary"]["documents"])

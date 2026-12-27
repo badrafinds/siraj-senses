@@ -1,5 +1,13 @@
 # Changelog
 ## Unreleased
+- **Maintenance: example 02 degrades honestly** -- the read_document
+  degradation mirror returns facts + `missing_senses` with no
+  `markdown` key, but example 02 still indexed it unconditionally
+  and crashed with a raw KeyError without the [documents] extra
+  (CI missed it: the zero-dep job excluded 02). Example now prints
+  container facts + the named install hint; new subprocess test
+  accepts either honest outcome and never a traceback; CI zero-dep
+  job now runs 02 too. Tests 504 -> 505.
 - **Gate extensions: speak mirror + sayability, stream silence
   gate, scanned-PDF OCR route** (`pipeline.Senses.speak`,
   `voices.speech_text_facts`, `streaming._emit`,
