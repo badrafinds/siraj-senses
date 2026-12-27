@@ -1,5 +1,5 @@
 # Changelog
-## Unreleased
+## 0.9.0 — 2026-12-27
 - **OOXML embedded-object ladder** (`docfacts`): the PDF
   embedded-file ladder's OOXML mirror. A macro-free DOCX can
   carry a second document -- `embeddings/oleObject*.bin` is an
