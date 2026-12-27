@@ -1,5 +1,12 @@
 # Changelog
 ## Unreleased
+- **Docs consistency guards** (maintenance): README example list
+  had drifted -- examples 21-24 shipped unlisted; now linked with
+  one-line summaries (each verified runnable). New
+  `tests/test_docs_consistency.py` fails CI if an example is not
+  linked from the README, an internal markdown link breaks, or
+  `__init__.__version__` and `pyproject.toml` disagree. Tests
+  433 -> 436.
 - **Debounce + receiver-targeted whisper + decaying clean
   counter-evidence** (`readback.repeat_ask_field_ranking`):
   fresh promotion now needs avoidable re-asks on >=2 distinct

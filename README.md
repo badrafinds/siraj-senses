@@ -81,6 +81,10 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/18_escalation_packet.py](examples/18_escalation_packet.py) — escalation context packet: warm handoff so the caller repeats nothing (attempts, localisation, no-input vs no-match diagnosis, do-not-reask; eliminated/suspect contents never travel, counts only)
 - [examples/19_escalation_outcome.py](examples/19_escalation_outcome.py) — escalation outcome loop: journal which channel/human picked the packet up and resolved the slot, count only avoidable re-asks against handoff quality, and let two acknowledged wins outrank the failure-kind channel guess
 - [examples/20_reescalation.py](examples/20_reescalation.py) — re-escalation + learned starting budget: an unacknowledged packet waits a stakes-scaled window, ack stops the chain even late, then ownership moves to the next untried channel/human/terminal (never re-send to an owner who ignored it); a slot that exhausted voice twice and resolved on one channel starts there next session
+- [examples/21_repeat_ask_ranking.py](examples/21_repeat_ask_ranking.py) — repeat-ask field ranking + channel decay: the field receivers re-ask avoidably most becomes the next packet's check-first whisper (one field only; policy re-verification never counts, evidence decays)
+- [examples/22_hop_journal.py](examples/22_hop_journal.py) — hop journal + total-wait cap + half-open voice probe: ack windows become the p90 of measured hop latencies, per-hop waits shrink to fit total patience, a learned voice-skip earns one probe back
+- [examples/23_promotion_hysteresis.py](examples/23_promotion_hysteresis.py) — promotion hysteresis + asymmetric decay + per-receiver slicing: the check-first whisper holds through a deadband instead of flip-flopping, layout evidence decays slower than channel evidence, one receiver's screen is not blamed on the packet
+- [examples/24_promotion_debounce.py](examples/24_promotion_debounce.py) — debounce + receiver-targeted whisper + decaying clean veto: two re-asks in one bad shift are one incident, a receiver-specific field whispers only to the culprit screen, stale clean handoffs stop vetoing forever
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -240,6 +244,6 @@ promotion hysteresis so the check-first whisper does not
 flip-flop, distinct-day debounce so one bad shift cannot
 rewrite layout, receiver-targeted whisper for the culprit
 screen only, and decaying clean counter-evidence), hop journal with p90-learned ack windows,
-total-wait cap and half-open voice probe — 433 tests.
+total-wait cap and half-open voice probe — 436 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐
