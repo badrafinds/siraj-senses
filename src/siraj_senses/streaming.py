@@ -312,8 +312,81 @@ def guard_transcript(segment, events, stakes="normal"):
 
 
 
+_DIGIT_WORDS = {"zero", "oh", "one", "two", "three", "four", "five",
+                "six", "seven", "eight", "nine"}
+# Standalone numeric span: digits (optionally grouped by space,
+# comma, dot, dash or slash) not glued to letters -- "Q3"/"v2"
+# are vocabulary, "42"/"1,250.50"/"555-0134" are values.
+_NUMERIC_SPAN = re.compile(
+    r"(?<![A-Za-z0-9])[$€£]?\d[\d ,.\-/]*\d(?![A-Za-z0-9])"
+    r"|(?<![A-Za-z0-9])[$€£]?\d(?![A-Za-z0-9])")
+
+
+def prompt_digit_census(text):
+    """Census + mask the numbers a carried prompt would smuggle.
+
+    A prompt is transcript-shaped conditioning: the decoder
+    writes the spelling it was given even when the speaker said
+    something else, so a wrong digit in the carried prompt
+    primes the same wrong digit in the next window -- context
+    must not smuggle a number past the ear. Names and style are
+    what carry is for; values are what the next decode must
+    hear for itself. This census finds standalone numeric spans
+    (plain numbers, amounts with grouping/decimal/currency,
+    identifier-length grouped digits) and spelled digit-word
+    runs of 3+ (a readback: "four seven two nine"), classifies
+    each, and returns the text with those spans removed and
+    spaces collapsed. Digits glued to letters (``Q3``, ``v2``)
+    are vocabulary and stay; single digit words ("one more")
+    are language and stay. Values are never echoed -- spans
+    report class and digit count only.
+    """
+    text = str(text or "")
+    spans = []
+    for m in _NUMERIC_SPAN.finditer(text):
+        raw = m.group(0).strip(" ,.-/")
+        digits = sum(ch.isdigit() for ch in raw)
+        if digits >= 7:
+            kind = "identifier"
+        elif any(ch in raw for ch in ".,") or raw[:1] in "$€£":
+            kind = "amount"
+        else:
+            kind = "number"
+        spans.append({"start": m.start(), "end": m.end(),
+                      "class": kind, "digits": digits})
+    words = list(re.finditer(r"[A-Za-z]+", text))
+    run = []
+    for w in words + [None]:
+        if w is not None and w.group(0).lower() in _DIGIT_WORDS:
+            run.append(w)
+            continue
+        if len(run) >= 3:
+            spans.append({"start": run[0].start(),
+                          "end": run[-1].end(),
+                          "class": "spelled_identifier",
+                          "digits": len(run)})
+        run = []
+    spans.sort(key=lambda sp: sp["start"])
+    kept, pos = [], 0
+    for sp in spans:
+        if sp["start"] < pos:  # overlap: first span wins
+            continue
+        kept.append(text[pos:sp["start"]])
+        pos = sp["end"]
+    kept.append(text[pos:])
+    masked = re.sub(r"\s{2,}", " ", "".join(kept)).strip()
+    masked = re.sub(r"\s+([,.;:!?])", r"\1", masked)
+    return {"masked_text": masked,
+            "masked_digits": sum(sp["digits"] for sp in spans),
+            "spans": [{"class": sp["class"],
+                       "digits": sp["digits"]} for sp in spans],
+            "classes": sorted({sp["class"] for sp in spans})}
+
+
+
 def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
-                       speaker_return_max_gap_s=30.0):
+                       speaker_return_max_gap_s=30.0,
+                       mask_prompt_digits=True):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -352,6 +425,15 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     is diarization noise, not a new person. Unlabelled
     histories behave exactly as before.
 
+    Prompt digit-masking (``mask_prompt_digits``, default on):
+    a carried prompt keeps names/style but not values -- see
+    :func:`prompt_digit_census`. A wrong digit primed into the
+    next decode is a number the ear never heard. The one
+    exception is a continued utterance: it is the same
+    sentence cut mid-speech, its digits are part of it, and a
+    loop there already reset above. Entries report
+    ``prompt_digits_masked`` / ``prompt_digit_classes``.
+
     ``history`` is ordered dicts with ``start``/``end`` seconds
     and ``text``, plus optional ``continued``, ``decision`` and
     ``loop`` (auto-detected from the text when absent). Returns
@@ -379,7 +461,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "reason": "stream_start",
                          "prompt_truncated": False,
                          "source_index": None,
-                         "speaker_change": False})
+                         "speaker_change": False,
+                         "prompt_digits_masked": 0,
+                         "prompt_digit_classes": []})
         else:
             gap = round(max(0.0, start - prev["end"]), 3)
             text = str(prev.get("text") or "").strip()
@@ -423,8 +507,14 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             else:
                 carry, reason = True, "short_pause_trusted"
             prompt, truncated = None, False
+            digits_masked, digit_classes = 0, []
             if carry:
                 prompt = seed
+                if mask_prompt_digits and reason != "continued_utterance":
+                    census = prompt_digit_census(prompt)
+                    prompt = census["masked_text"]
+                    digits_masked = census["masked_digits"]
+                    digit_classes = census["classes"]
                 if len(prompt) > max_prompt_chars:
                     cut = prompt[-max_prompt_chars:]
                     prompt = cut.split(" ", 1)[-1].strip() or cut
@@ -435,7 +525,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "prompt_truncated": truncated,
                          "source_index": (source_index if carry
                                           else None),
-                         "speaker_change": speaker_change})
+                         "speaker_change": speaker_change,
+                         "prompt_digits_masked": digits_masked,
+                         "prompt_digit_classes": digit_classes})
         # Bank maintenance for THIS item: only a trusted,
         # non-looped, non-empty labelled turn may be restored
         # when its speaker returns; anything else evicts.
@@ -457,7 +549,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
 
 def next_context(history, next_start, max_gap_s=1.5,
                  max_prompt_chars=200, next_speaker=None,
-                 speaker_return_max_gap_s=30.0):
+                 speaker_return_max_gap_s=30.0,
+                 mask_prompt_digits=True):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -472,7 +565,8 @@ def next_context(history, next_start, max_gap_s=1.5,
     return context_carry_plan(
         probe, max_gap_s=max_gap_s,
         max_prompt_chars=max_prompt_chars,
-        speaker_return_max_gap_s=speaker_return_max_gap_s)[-1]
+        speaker_return_max_gap_s=speaker_return_max_gap_s,
+        mask_prompt_digits=mask_prompt_digits)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

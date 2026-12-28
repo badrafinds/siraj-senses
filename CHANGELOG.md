@@ -1,5 +1,24 @@
 # Changelog
 ## Unreleased
+- **Prompt digit-masking** (`prompt_digit_census`,
+  `context_carry_plan(mask_prompt_digits=True)`, example 55):
+  a carried prompt is transcript-shaped conditioning -- the
+  decoder writes the spelling it was given even when the
+  speaker said something else, so a wrong digit in the prompt
+  primes the same wrong digit in the next window. Carried
+  prompts now keep names/style but not values: standalone
+  numbers, amounts (grouping/decimal/currency), identifier-
+  length grouped digits and spelled digit-word runs of 3+
+  (a readback) are censused by class/digit-count (values
+  never echoed) and removed; digits glued to letters (Q3,
+  v2) and single digit words stay as vocabulary/language.
+  Continued utterances are exempt (same sentence cut
+  mid-speech; a loop there already resets), speaker-return
+  restores are masked too, opt-out per call. Plan entries
+  report `prompt_digits_masked`/`prompt_digit_classes`;
+  `senses_context_carry` gains `mask_prompt_digits` and now
+  also honours `speaker_return_max_gap_s` in dispatch.
+  Tests 662 -> 669.
 - **Headline-count guards** (maintenance): README's
   "662 tests, 45 MCP tools, 54 examples" line is now verified
   against the repo in CI (AST test-method count, live tool

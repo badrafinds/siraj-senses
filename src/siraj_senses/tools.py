@@ -405,15 +405,20 @@ def tool_schemas():
          "returning speaker (A-B-A) is restored from their own "
          "last trusted banked tail within 30s -- never seeded "
          "with the other speaker's words; looped/untrusted "
-         "turns evict the bank entry. Prevents Whisper "
-         "condition_on_previous_text poisoning across pauses "
-         "and speakers.",
+         "turns evict the bank entry. Carried prompts are "
+         "digit-masked by default (names/style carry, values "
+         "do not -- a wrong digit must not prime the next "
+         "decode; continued utterances exempt). Prevents "
+         "Whisper condition_on_previous_text poisoning across "
+         "pauses and speakers.",
          "inputSchema": {"type": "object", "required": ["history"],
           "properties": {"history": {"type": "array"},
                          "max_gap_s": {"type": "number"},
                          "max_prompt_chars": {"type": "integer"},
                          "speaker_return_max_gap_s":
-                             {"type": "number"}}}},
+                             {"type": "number"},
+                         "mask_prompt_digits":
+                             {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1263,7 +1268,11 @@ def dispatch(name, args=None, senses=None):
                     args["history"],
                     max_gap_s=float(args.get("max_gap_s", 1.5)),
                     max_prompt_chars=int(
-                        args.get("max_prompt_chars", 200)))}
+                        args.get("max_prompt_chars", 200)),
+                    speaker_return_max_gap_s=float(args.get(
+                        "speaker_return_max_gap_s", 30.0)),
+                    mask_prompt_digits=bool(args.get(
+                        "mask_prompt_digits", True)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

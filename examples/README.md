@@ -82,6 +82,7 @@ missing and what it would unlock instead of faking a result
 - [52_macho_mirror.py](52_macho_mirror.py) — Mach-O mirror: LC_UUID dSYM join, rpath classes, signature team/entitlements, fat-slice divergence; blank-in-place strip, signed refused
 - [53_context_carry.py](53_context_carry.py) — context-reset guard: trust-gated carry, loop/long-pause never seeds next decode
 - [54_speaker_carry.py](54_speaker_carry.py) — speaker-scoped carry bank: speaker change resets, A-B-A restores own trusted tail, poison evicts bank
+- [55_prompt_digit_masking.py](55_prompt_digit_masking.py) — prompt digit-masking: carried prompts keep names/style, not values; numbers/amounts/identifiers/spelled readbacks masked, continued utterances exempt
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
