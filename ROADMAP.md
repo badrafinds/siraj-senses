@@ -27,3 +27,10 @@
 - [x] Zero-model eyes: stdlib image facts (EXIF display size,
       animation, progressive) + per-sense look() degradation
       (2026-12-27, v0.8.0)
+- [x] Container mirrors: image/audio/FLAC-Ogg/video/ZIP/TAR/
+      wrapper/SQLite/font/7z/RAR/ISO share-gate census + strip
+      (2026-12-27/28); ELF builder-identity mirror (2026-12-28,
+      v0.10.0: DWARF home paths, .comment, build-id/debuglink
+      join key, RPATH, Go buildinfo, overlay, ET_CORE refused)
+- [ ] PE/Windows executable mirror (PDB path, Rich header,
+      certificate table, overlay) -- next container

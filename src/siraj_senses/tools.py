@@ -308,6 +308,36 @@ def tool_schemas():
           "required": ["image_path", "output_path"],
           "properties": {"image_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_elf_facts", "description":
+         "ELF binary facts with zero models, presence-only: "
+         "builder-identity census -- DWARF debug sections with "
+         "home-directory path hits (the builder's username), "
+         ".comment compiler stamp, .GCC.command.line recorded "
+         "build command, local symtab, .gnu_debuglink/"
+         "debugaltlink debug-file names, GNU build-id join key, "
+         "DT_RPATH/DT_RUNPATH builder directories, Go buildinfo "
+         "(module versions + VCS revision), executable stack / "
+         "W+X segment, setuid bit, ET_CORE memory dump, overlay "
+         "bytes past the declared ELF. Paths/usernames/symbol "
+         "names/ids never echoed, nothing executed. share_gate "
+         "verdict.",
+         "inputSchema": {"type": "object",
+          "required": ["binary_path"],
+          "properties": {"binary_path": {"type": "string"}}}},
+        {"name": "senses_strip_elf", "description":
+         "Blank an ELF binary before sharing: .comment, "
+         ".GCC.command.line, DWARF debug sections, .symtab/"
+         ".strtab, build-id descriptor and debuglink names "
+         "blanked in place (size-preserving, offsets stay "
+         "valid), allocated executable sections SHA-256 proven "
+         "identical, elf_facts re-run on output. RPATH/RUNPATH, "
+         "interpreter, dynamic symbols, Go buildinfo and "
+         "overlay bytes kept as named warnings; ET_CORE "
+         "memory dumps refused.",
+         "inputSchema": {"type": "object",
+          "required": ["binary_path", "output_path"],
+          "properties": {"binary_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1103,6 +1133,21 @@ def dispatch(name, args=None, senses=None):
                     args["image_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "image_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_elf_facts":
+            from .elf import elf_facts
+            try:
+                return elf_facts(args["binary_path"])
+            except FileNotFoundError as e:
+                return {"error": "binary_not_found", "hint": str(e)}
+        if name == "senses_strip_elf":
+            from .elf import strip_elf_metadata
+            try:
+                return strip_elf_metadata(
+                    args["binary_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "binary_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_document_facts":

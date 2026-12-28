@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **ELF container mirror** (`elf`, `senses_elf_facts` +
+  `senses_strip_elf` tools, CLI `elf`, 2026-12-28): the binary
+  names its builder -- DWARF debug sections embed
+  /home/<username>/ source paths (home-path hits counted,
+  username never echoed, rank 4), .comment stamps the exact
+  compiler, .GCC.command.line can carry the full recorded
+  build command, .symtab keeps local names, .gnu_debuglink/
+  debugaltlink name the separate debug file and with the GNU
+  build-id form a join key to the unstripped twin,
+  DT_RPATH/DT_RUNPATH name builder library directories, Go
+  buildinfo carries module versions + VCS revision in
+  allocated data, executable stack / W+X segment / setuid bit
+  censused, ET_CORE named a memory dump (rank 4), overlay
+  bytes past the declared ELF named. Presence-only, nothing
+  executed. Strip blanks comment/command-line/debug/symtab/
+  build-id/debuglink in place (size-preserving), allocated
+  executable sections SHA-256 proven identical; RPATH,
+  interpreter, dynamic symbols, Go buildinfo and overlay kept
+  as warnings; ET_CORE refused. Verified on real /bin/true
+  and the Python binary. Example 50. Tests 630 -> 635,
+  tools 38 -> 40. Version 0.9.0 -> 0.10.0.
 - **ISO 9660 container mirror** (`iso`, `senses_iso_facts` +
   `senses_strip_iso` tools, CLI `iso`): one disc, three
   inventories -- the plain tree mangles names to 8.3, a Joliet

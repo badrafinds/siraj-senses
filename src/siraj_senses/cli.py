@@ -60,6 +60,8 @@ def main(argv=None):
     rr.add_argument("file")
     iso = sub.add_parser("iso", help="zero-model ISO 9660 image: three-inventory leak census + share_gate (plain/Joliet/Rock Ridge trees, publisher/preparer IDs, El Torito boot, isohybrid system area, UDF named not-censused, presence-only)")
     iso.add_argument("file")
+    elf = sub.add_parser("elf", help="zero-model ELF binary: builder-identity leak census + share_gate (DWARF home paths, .comment compiler, build-id, RPATH, Go buildinfo, overlay, presence-only)")
+    elf.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
@@ -233,6 +235,11 @@ def main(argv=None):
     if a.cmd == "iso":
         from .tools import dispatch
         out = dispatch("senses_iso_facts", {"image_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "elf":
+        from .tools import dispatch
+        out = dispatch("senses_elf_facts", {"binary_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "document":
