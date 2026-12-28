@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Font container mirror** (`font`, `senses_font_facts` +
+  `senses_strip_font` tools, CLI `font`): the name table names
+  people -- designer/manufacturer/unique-ID (build serials,
+  usernames)/URLs/description/sample-text kinds, email or local
+  build path in any record, head build timestamps, OS/2 vendor
+  code + embedding-restriction licence bits, DSIG signer,
+  FontForge stamp, glyph names/subset glyph count, unknown
+  tables, gap/trailing bytes; WOFF extended-metadata XML element
+  kinds (licensee = the exact customer the font was sold to) +
+  private data block; WOFF2 inner honestly not censused, TTC
+  union census. Presence-only, values never echoed. Strip
+  rebuilds sfnt/WOFF: DSIG/FFTM/meta dropped, names reduced to
+  family/style/full/PostScript + copyright/licence (contact-
+  bearing records dropped), timestamps zeroed, vendor code
+  blanked, glyph names dropped, WOFF blocks dropped, checksums
+  recomputed, untouched tables SHA-256 proven identical;
+  WOFF2/TTC refused. Verified on real DejaVuSans. Example 46.
+  Tests 608 -> 612, tools 30 -> 32.
 - **SQLite container mirror** (`sqlite`, `senses_sqlite_facts` +
   `senses_strip_sqlite` tools, CLI `sqlite`): DELETE is not
   erasure -- deleted cells survive in freelist pages, freeblocks

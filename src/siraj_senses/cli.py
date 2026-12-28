@@ -52,6 +52,8 @@ def main(argv=None):
     tr.add_argument("file")
     sq = sub.add_parser("sqlite", help="zero-model SQLite database: deleted-content remnant census + share_gate (freelist/freeblocks/unallocated, app fingerprint, WAL sidecars, presence-only, never opened)")
     sq.add_argument("file")
+    ft = sub.add_parser("font", help="zero-model font container: name-table people/licensee census + share_gate (designer/manufacturer/unique-ID, timestamps, vendor code, DSIG signer, WOFF licensee/private blocks, presence-only)")
+    ft.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
@@ -205,6 +207,11 @@ def main(argv=None):
     if a.cmd == "sqlite":
         from .tools import dispatch
         out = dispatch("senses_sqlite_facts", {"db_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "font":
+        from .tools import dispatch
+        out = dispatch("senses_font_facts", {"font_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "document":

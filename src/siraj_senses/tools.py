@@ -190,6 +190,35 @@ def tool_schemas():
           "required": ["db_path", "output_path"],
           "properties": {"db_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_font_facts", "description":
+         "Font container facts with zero models, presence-only: "
+         "sfnt (TTF/OTF/TTC) and WOFF/WOFF2 directory walk -- "
+         "name-table designer/manufacturer/unique-ID/URLs/"
+         "description/sample-text kinds, email or local build "
+         "path in any name record, head build timestamps, OS/2 "
+         "vendor code + embedding-restriction licence bits, DSIG "
+         "signer, FontForge stamp, glyph names/subset count, "
+         "unknown tables, gap/trailing bytes, WOFF extended-"
+         "metadata XML element kinds (licensee named = the exact "
+         "customer the font was sold to) + private data block; "
+         "WOFF2 inner honestly not censused. Values never echoed. "
+         "share_gate verdict.",
+         "inputSchema": {"type": "object", "required": ["font_path"],
+          "properties": {"font_path": {"type": "string"}}}},
+        {"name": "senses_strip_font", "description":
+         "Rebuild a font before sharing: DSIG/FontForge/meta "
+         "tables dropped, name records reduced to family/style/"
+         "full/PostScript + copyright/licence, head timestamps "
+         "zeroed, vendor code blanked, glyph names dropped "
+         "(post format 3), WOFF metadata/private blocks dropped, "
+         "gap/trailing bytes gone, checksums recomputed, "
+         "untouched tables (glyphs included) SHA-256 proven "
+         "identical, font_facts re-run on output. WOFF2/TTC "
+         "refused honestly. Family names kept -- not anonymised.",
+         "inputSchema": {"type": "object",
+          "required": ["font_path", "output_path"],
+          "properties": {"font_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -925,6 +954,21 @@ def dispatch(name, args=None, senses=None):
                     args["db_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "db_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_font_facts":
+            from .font import font_facts
+            try:
+                return font_facts(args["font_path"])
+            except FileNotFoundError as e:
+                return {"error": "font_not_found", "hint": str(e)}
+        if name == "senses_strip_font":
+            from .font import strip_font_metadata
+            try:
+                return strip_font_metadata(
+                    args["font_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "font_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_document_facts":
