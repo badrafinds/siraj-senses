@@ -247,6 +247,35 @@ def tool_schemas():
           "required": ["archive_path", "output_path"],
           "properties": {"archive_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_rar_facts", "description":
+         "RAR container facts with zero models, presence-only: "
+         "RAR5 + RAR4 header walk -- header-encrypted (-hp, names "
+         "hidden) vs content-encrypted (-p) but names still "
+         "visible without the password, original archive name + "
+         "creation time, archive comment, Unix owner names/ids, "
+         "creation/access/nanosecond times, BLAKE2sp content "
+         "hash (untweaked under encryption fingerprints the "
+         "plaintext), old file versions kept, redirection "
+         "targets, NTFS ACL SIDs + alternate data streams "
+         "(Zone.Identifier), quick-open cached headers, "
+         "recovery record, SFX prefix, appended bytes. Names/"
+         "owner/comment/times never echoed. share_gate verdict.",
+         "inputSchema": {"type": "object", "required": ["archive_path"],
+          "properties": {"archive_path": {"type": "string"}}}},
+        {"name": "senses_strip_rar", "description":
+         "Rebuild a RAR before sharing: original-name/creation "
+         "metadata, comment, quick-open, recovery, ACL and "
+         "alternate-stream service headers, Unix owner/time/hash "
+         "extra records, mtimes, SFX prefix and appended bytes "
+         "dropped, header CRCs recomputed, file data areas "
+         "SHA-256 proven identical, rar_facts re-run on output. "
+         "Header-encrypted/unknown records refused; names, "
+         "redirections, old-version entries and encryption "
+         "records kept as named warnings.",
+         "inputSchema": {"type": "object",
+          "required": ["archive_path", "output_path"],
+          "properties": {"archive_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1009,6 +1038,21 @@ def dispatch(name, args=None, senses=None):
             from .sevenzip import strip_sevenzip_metadata
             try:
                 return strip_sevenzip_metadata(
+                    args["archive_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "archive_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_rar_facts":
+            from .rar import rar_facts
+            try:
+                return rar_facts(args["archive_path"])
+            except FileNotFoundError as e:
+                return {"error": "archive_not_found", "hint": str(e)}
+        if name == "senses_strip_rar":
+            from .rar import strip_rar_metadata
+            try:
+                return strip_rar_metadata(
                     args["archive_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "archive_not_found", "hint": str(e)}

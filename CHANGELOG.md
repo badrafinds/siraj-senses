@@ -1,5 +1,24 @@
 # Changelog
 ## Unreleased
+- **RAR container mirror** (`rar`, `senses_rar_facts` +
+  `senses_strip_rar` tools, CLI `rar`): -p hides contents, not
+  inventory -- the RAR5/RAR4 header chain lists without the
+  password, carrying the archive's original name + creation
+  time, the comment, Unix owner NAMES/ids, creation/access/
+  nanosecond times, a BLAKE2sp hash of the unpacked data
+  (untweaked under encryption it fingerprints the plaintext),
+  old-version markers (superseded copies kept), redirection
+  targets, NTFS ACL SIDs and alternate data streams
+  (Zone.Identifier), quick-open cached headers, recovery
+  record, SFX prefix and appended bytes; only header
+  encryption (-hp) hides names, named not-censused instead of
+  clean. Presence-only, values never echoed. Strip rebuilds
+  the header chain dropping those records/service headers,
+  mtimes, prefix and appended bytes, header CRCs recomputed,
+  file data areas SHA-256 proven identical; header-encrypted
+  archives and unknown records refused, names/redirections/
+  old-version entries/encryption records kept as warnings.
+  Example 48. Tests 618 -> 624, tools 34 -> 36.
 - **7z container mirror** (`sevenzip`, `senses_sevenzip_facts` +
   `senses_strip_sevenzip` tools, CLI `sevenzip`): the password
   hides contents, not inventory -- the end header (names, sizes,

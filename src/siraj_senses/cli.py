@@ -56,6 +56,8 @@ def main(argv=None):
     ft.add_argument("file")
     sz = sub.add_parser("sevenzip", help="zero-model 7z archive: header leak census + share_gate (names visible without password unless header-encrypted, FILETIMEs, attributes/Unix mode, anti-items, dummy padding, appended bytes, presence-only)")
     sz.add_argument("file")
+    rr = sub.add_parser("rar", help="zero-model RAR archive: header leak census + share_gate (names visible without password unless header-encrypted, original archive name, comment, Unix owner names, ACL/alternate streams, old versions, SFX prefix, presence-only)")
+    rr.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
@@ -219,6 +221,11 @@ def main(argv=None):
     if a.cmd == "sevenzip":
         from .tools import dispatch
         out = dispatch("senses_sevenzip_facts", {"archive_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "rar":
+        from .tools import dispatch
+        out = dispatch("senses_rar_facts", {"archive_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "document":
