@@ -391,6 +391,21 @@ def tool_schemas():
           "required": ["binary_path", "output_path"],
           "properties": {"binary_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_context_carry", "description":
+         "Trust-gated ASR context carry plan, zero models: given "
+         "ordered past utterances (start/end/text, optional "
+         "continued/decision/loop), decide what prompt each "
+         "segment should have received from its predecessor. "
+         "Long pause (>1.5s), looped or untrusted previous, and "
+         "empty previous reset hard -- a hallucination loop "
+         "must never seed the next decode; a continued "
+         "(max-length-cut) utterance always carries; otherwise "
+         "a tail-capped prompt carries. Prevents Whisper "
+         "condition_on_previous_text poisoning across pauses.",
+         "inputSchema": {"type": "object", "required": ["history"],
+          "properties": {"history": {"type": "array"},
+                         "max_gap_s": {"type": "number"},
+                         "max_prompt_chars": {"type": "integer"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1233,6 +1248,16 @@ def dispatch(name, args=None, senses=None):
                 return {"error": "binary_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_context_carry":
+            from .streaming import context_carry_plan
+            try:
+                return {"plan": context_carry_plan(
+                    args["history"],
+                    max_gap_s=float(args.get("max_gap_s", 1.5)),
+                    max_prompt_chars=int(
+                        args.get("max_prompt_chars", 200)))}
+            except (ValueError, KeyError, TypeError) as e:
+                return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":
             from .docfacts import document_facts
             try:

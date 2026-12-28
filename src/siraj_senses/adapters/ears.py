@@ -6,10 +6,14 @@ from . import load
 from ..events import SenseEvent, Modality
 class WhisperEars:
     def __init__(self, model="base"): self.model_name=model; self._m=None
-    def transcribe(self, audio_path, language=None):
+    def transcribe(self, audio_path, language=None, initial_prompt=None):
         if self._m is None:
             self._m=load("whisper","pip install openai-whisper").load_model(self.model_name)
-        r=self._m.transcribe(audio_path, language=language)
+        # initial_prompt only when the caller's context guard
+        # approved carry; None = hard reset, never seed a decode
+        # with a looped/untrusted/long-pause-separated previous.
+        kw={"initial_prompt":initial_prompt} if initial_prompt else {}
+        r=self._m.transcribe(audio_path, language=language, **kw)
         return [SenseEvent(Modality.SPEECH,"speech",1.0,text=s["text"].strip(),
                            start=s["start"],end=s["end"],source="whisper",
                            meta={"language":r.get("language")}) for s in r.get("segments",[])]

@@ -134,6 +134,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/50_elf_mirror.py](examples/50_elf_mirror.py) — ELF mirror: the binary names its builder (DWARF home-directory paths, .comment compiler stamp, .GCC.command.line recorded build command, local symtab, debuglink + build-id join key to the unstripped twin, DT_RPATH/RUNPATH builder dirs, Go buildinfo modules/VCS, executable stack/W+X, setuid bit, ET_CORE memory dump, overlay bytes); blank-in-place strip, executable sections SHA-256 proven, core dumps refused
 - [examples/51_pe_mirror.py](examples/51_pe_mirror.py) — PE mirror: the release build names its builder (CodeView PDB path classified home-user/CI/absolute, never echoed, GUID correlation, embedded Portable PDB, PDB checksum, COFF-vs-debug timestamp witness divergence, Rich toolchain header, version-resource identity keys, Authenticode certificate, COFF symbol table, home-path assert strings, overlay bytes); blank-in-place strip, masked SHA-256 proof, signed binaries refused
 - [examples/52_macho_mirror.py](examples/52_macho_mirror.py) — Mach-O mirror: the third executable sibling (LC_UUID dSYM join key, rpath/install-name path classes never echoed, symbol/stab/local names, __DWARF segment, build/source versions, code-signature identity/team/entitlements/CMS with signature-story divergence, fat-slice divergence, core/dSYM kinds, home-path strings, overlay bytes); blank-in-place strip, masked SHA-256 proof, code-signed (ad-hoc included) and core dumps refused
+- [examples/53_context_carry.py](examples/53_context_carry.py) — context-reset guard: trust-gated ASR context carry (long pause / looped or untrusted previous / empty previous reset hard so a hallucination loop never seeds the next decode; continued utterance always carries; tail-capped prompt), wired live into listen_stream initial_prompt
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -307,6 +308,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-647 tests, 44 MCP tools, 52 examples.
+654 tests, 45 MCP tools, 53 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

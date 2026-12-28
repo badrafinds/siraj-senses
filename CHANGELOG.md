@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Context-reset guard** (`context_carry_plan`/`next_context`,
+  `senses_context_carry` tool, example 53): trust-gated ASR
+  context carry. Whisper-style conditioning on previous text
+  keeps split sentences consistent and lets one looped window
+  poison every later one; the known guardrail is time alone
+  (>1.5 s gap = hard boundary). This plan gates on trust too,
+  in precedence order: empty previous breaks the chain, looped
+  previous never seeds (not even a continued piece), continued
+  max-length-cut utterance always carries, long pause resets,
+  untrusted (non-accept guard) previous resets, otherwise a
+  tail-capped prompt carries. `listen_stream` honours it live:
+  transcribers accepting `initial_prompt=` receive the carried
+  prompt or None on reset (Whisper adapter passes it through);
+  plain `transcriber(segment)` unchanged. Tests 647 -> 654,
+  tools 44 -> 45.
 - **Mach-O container mirror** (`macho`, `senses_macho_facts` +
   `senses_strip_macho` tools, CLI `macho`): the third
   executable sibling -- no build timestamp, but the load

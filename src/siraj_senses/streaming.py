@@ -312,6 +312,99 @@ def guard_transcript(segment, events, stakes="normal"):
 
 
 
+def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200):
+    """Trust-gated context carry: what may seed the next decode.
+
+    Encoder-decoder ASR decodes each window conditioned on the
+    previous text (Whisper: last ~223 tokens as prompt). That
+    keeps names/punctuation consistent across a split sentence --
+    and lets one bad window poison every later one: a looped
+    phrase fed back as prompt is a phrase the model writes again.
+    The known guardrail is time: a gap over ~1.5 s is a hard
+    context boundary. Time alone is not enough, so this plan
+    gates carry on trust as well as time, in precedence order:
+
+    1. empty previous transcript -- nothing to seed, and the
+       chain does not reach back across it;
+    2. looped previous transcript -- never seeds the next decode,
+       not even a continued piece of the same utterance;
+    3. continued previous segment (cut by max length mid-speech)
+       -- always carries: it is the same sentence;
+    4. gap over ``max_gap_s`` -- long pause, hard reset;
+    5. previous guard decision other than ``accept`` (when a
+       decision is supplied) -- untrusted text does not seed;
+    6. otherwise carry a tail-capped prompt (word-boundary cut).
+
+    ``history`` is ordered dicts with ``start``/``end`` seconds
+    and ``text``, plus optional ``continued``, ``decision`` and
+    ``loop`` (auto-detected from the text when absent). Returns
+    one entry per history item: the context that item should
+    have received from its predecessor. Pure and deterministic;
+    it never edits a transcript, it only decides what the next
+    decode may be primed with.
+    """
+    if max_gap_s < 0:
+        raise ValueError("max_gap_s must be >= 0")
+    if max_prompt_chars < 1:
+        raise ValueError("max_prompt_chars must be >= 1")
+    plan = []
+    prev = None
+    for index, item in enumerate(history):
+        start, end = float(item["start"]), float(item["end"])
+        if end < start:
+            raise ValueError("history item end before start")
+        if prev is None:
+            plan.append({"index": index, "carry": False,
+                         "prompt": None, "gap_s": None,
+                         "reason": "stream_start",
+                         "prompt_truncated": False})
+        else:
+            gap = round(max(0.0, start - prev["end"]), 3)
+            text = str(prev.get("text") or "").strip()
+            loop = prev.get("loop")
+            if loop is None:
+                loop = repetition_report(text)["loop"]
+            if not text:
+                carry, reason = False, "empty_previous"
+            elif loop:
+                carry, reason = False, "loop_poison"
+            elif prev.get("continued"):
+                carry, reason = True, "continued_utterance"
+            elif gap > max_gap_s:
+                carry, reason = False, "long_pause"
+            elif prev.get("decision") not in (None, "accept"):
+                carry, reason = False, "untrusted_previous"
+            else:
+                carry, reason = True, "short_pause_trusted"
+            prompt, truncated = None, False
+            if carry:
+                prompt = text
+                if len(prompt) > max_prompt_chars:
+                    cut = prompt[-max_prompt_chars:]
+                    prompt = cut.split(" ", 1)[-1].strip() or cut
+                    truncated = True
+            plan.append({"index": index, "carry": carry,
+                         "prompt": prompt, "gap_s": gap,
+                         "reason": reason,
+                         "prompt_truncated": truncated})
+        prev = {**item, "start": start, "end": end}
+    return plan
+
+
+def next_context(history, next_start, max_gap_s=1.5,
+                 max_prompt_chars=200):
+    """Context decision for the upcoming segment at ``next_start``.
+
+    Same rules as :func:`context_carry_plan`, applied to a
+    not-yet-decoded segment: returns the single plan entry the
+    transcriber should honour (``prompt`` is None on a reset).
+    """
+    probe = [*history, {"start": float(next_start),
+                         "end": float(next_start), "text": ""}]
+    return context_carry_plan(probe, max_gap_s=max_gap_s,
+                              max_prompt_chars=max_prompt_chars)[-1]
+
+
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
                   stakes="normal"):
     """Yield utterances from a PCM chunk iterator as each one closes.
@@ -324,19 +417,38 @@ def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
     utterance (accept/verify/abstain at ``stakes``; see
     guard_transcript) -- computed as the utterance closes, so a
     conversational agent can ask "say that again?" immediately
-    instead of acting on a hallucinated loop.
+    instead of acting on a hallucinated loop. Each transcript
+    item also carries ``context``: the trust-gated carry decision
+    honoured for that segment (see context_carry_plan) -- a long
+    pause, a looped or untrusted previous utterance resets the
+    prompt instead of seeding the next decode with it. A
+    transcriber accepting ``initial_prompt=`` receives the
+    carried prompt (or None on a reset); a plain
+    ``transcriber(segment)`` keeps working unchanged.
     """
     from .routing import _bar_for
     _bar_for(stakes)  # bad stakes = ValueError, never silent
     vad = vad or StreamingVad(sample_rate=sample_rate)
+    history = []
     for chunk in chunks:
         for segment in vad.feed(chunk):
-            yield from _emit(segment, transcriber, stakes)
+            yield from _emit(segment, transcriber, stakes, history)
     for segment in vad.flush():
-        yield from _emit(segment, transcriber, stakes)
+        yield from _emit(segment, transcriber, stakes, history)
 
 
-def _emit(segment, transcriber, stakes="normal"):
+def _wants_prompt(transcriber):
+    import inspect
+    try:
+        params = inspect.signature(transcriber).parameters.values()
+    except (TypeError, ValueError):
+        return False
+    return any(p.name == "initial_prompt"
+               or p.kind is inspect.Parameter.VAR_KEYWORD
+               for p in params)
+
+
+def _emit(segment, transcriber, stakes="normal", history=None):
     yield {"type": "segment", "segment": segment,
            "event": segment.to_event()}
     if transcriber is not None and not any(segment.pcm):
@@ -351,10 +463,23 @@ def _emit(segment, transcriber, stakes="normal"):
                         "end": round(segment.end, 3)}}
         return
     if transcriber is not None:
-        events = transcriber(segment)
+        history = history if history is not None else []
+        context = next_context(history, segment.start)
+        if _wants_prompt(transcriber):
+            events = transcriber(
+                segment, initial_prompt=context["prompt"])
+        else:
+            events = transcriber(segment)
+        guard = guard_transcript(segment, events, stakes)
+        history.append({
+            "start": segment.start, "end": segment.end,
+            "text": guard["transcript"],
+            "continued": segment.continued,
+            "decision": guard["decision"],
+            "loop": guard["repetition"]["loop"]})
         yield {"type": "transcript", "segment": segment,
-               "events": events,
-               "guard": guard_transcript(segment, events, stakes)}
+               "events": events, "guard": guard,
+               "context": context}
 
 
 def whisper_transcriber(model="base", language=None):
@@ -368,14 +493,15 @@ def whisper_transcriber(model="base", language=None):
     from .adapters.ears import WhisperEars
     ears = WhisperEars(model)
 
-    def transcribe(segment):
+    def transcribe(segment, initial_prompt=None):
         import os
         import tempfile
         fd, path = tempfile.mkstemp(suffix=".wav")
         try:
             with os.fdopen(fd, "wb") as fh:
                 fh.write(segment.wav_bytes())
-            events = ears.transcribe(path, language)
+            events = ears.transcribe(
+                path, language, initial_prompt=initial_prompt)
         finally:
             os.unlink(path)
         offset = segment.start - segment.pre_roll_s
