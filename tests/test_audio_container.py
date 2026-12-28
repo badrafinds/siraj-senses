@@ -1,9 +1,12 @@
 """Audio container ladder + stripper: WAV chunks, MP3 tags, proof."""
 import os
+import pathlib
 import struct
+import sys
 import tempfile
 import unittest
 
+sys.path.insert(0, str(pathlib.Path(__file__).parents[1] / "src"))
 from siraj_senses import audio_facts, dispatch, strip_audio_metadata, \
     tool_schemas
 
