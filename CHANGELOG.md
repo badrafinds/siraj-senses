@@ -1,5 +1,14 @@
 # Changelog
 ## Unreleased
+- **Timed telemetry track census** (`video`): run #38 extension.
+  GoPro gpmd/GPMF, DJI djmd/dbgi and Google camm per-second GPS
+  is a timed TRACK, not a tag -- tag clearing and box stripping
+  leave it in mdat. video_facts now pairs hdlr+stsd per track
+  (telemetry_gps_track rank 4, timed_metadata_track 3, timecode
+  2; vendor handler names classified, never echoed), Matroska
+  S_* / type-17 subtitle tracks named, and strip_video_metadata
+  warns RETAINED with verdict inspect_output instead of clean.
+  Example 40. Tests 584 -> 586.
 - **Video container mirror** (`video`, `senses_video_facts` +
   `senses_strip_video` tools, CLI `video`): completes the
   container ladder across image/audio/document/video. MP4/MOV

@@ -7,7 +7,12 @@ device make/model/software keys, a Live-Photo content identifier,
 encoder strings, unknown vendor uuid boxes, nonzero free/skip
 padding, Matroska attachments (whole files no player shows),
 hidden chapters and bytes appended after the last box all travel
-invisibly when an agent re-shares the original. Census here is
+invisibly when an agent re-shares the original. Worse, a timed
+telemetry TRACK (GoPro gpmd/GPMF ~18 Hz GPS, DJI djmd/dbgi
+protobuf flight log, Google camm) is not a tag at all: tag
+clearing and box stripping both leave the per-second position
+track in place, so handler+codec are censused per track and the
+stripper warns instead of calling such output clean. Census here is
 PRESENCE ONLY: coordinate strings, tag values, attachment names
 and chapter titles are never echoed. Structural walk only, capped;
 mdat/Cluster payload is never decoded, so frame/sample-hidden data
@@ -69,6 +74,19 @@ _KEY_LEAKS = (  # Apple keys/ilst names: key names only, never values
     ("description", "description_key", 2),
     ("copyright", "copyright_key", 2),
 )
+# Timed-track codecs: a track, not a tag -- tag/box stripping
+# leaves it behind. codec -> (leak, rank, family)
+_TRACK_CODECS = {
+    "gpmd": ("telemetry_gps_track", 4, "gopro_gpmf"),
+    "djmd": ("telemetry_gps_track", 4, "dji_timed_metadata"),
+    "dbgi": ("telemetry_gps_track", 4, "dji_timed_metadata"),
+    "camm": ("telemetry_gps_track", 4, "google_camm"),
+    "tmcd": ("timecode_track", 2, "timecode"),
+    "tx3g": ("subtitle_text_track", 2, "subtitle"),
+    "text": ("subtitle_text_track", 2, "subtitle"),
+    "wvtt": ("subtitle_text_track", 2, "subtitle"),
+    "stpp": ("subtitle_text_track", 2, "subtitle"),
+}
 _TAG_LEAKS = {  # Matroska SimpleTag names (keys only, never values)
     "LOCATION": ("gps_location_tag", 4),
     "GPS": ("gps_location_tag", 4),
@@ -187,18 +205,38 @@ def _mp4_walk(f, boxes, size_bytes, leaks, census, depth=0, path=b""):
                 _leak(leaks, "structural_creation_time", 2)
             continue
         if typ == b"hdlr":
-            body = _read(f, at + header, min(size - header, 12))
+            body = _read(f, at + header, min(size - header, 88))
             if len(body) >= 12:
                 handler = body[8:12].decode("latin1")
                 census.setdefault("track_handlers", []).append(handler)
+                census["_cur_handler"] = handler
+                # Handler NAME (e.g. "GoPro MET") is classified,
+                # never echoed: a vendor telemetry name ranks even
+                # when the codec fourcc is generic.
+                name = body[24:].lower() if len(body) > 24 else b""
+                if b"gopro" in name or b"dji" in name:
+                    _leak(leaks, "telemetry_gps_track", 4)
+                    census.setdefault("timed_tracks", []).append(
+                        {"handler": handler, "codec": None,
+                         "family": "vendor_telemetry_name"})
                 if handler in ("text", "sbtl", "subt"):
                     _leak(leaks, "subtitle_text_track", 2)
+                elif handler == "meta":
+                    _leak(leaks, "timed_metadata_track", 3)
             continue
         if typ == b"stsd":
             body = _read(f, at + header, min(size - header, 16))
             if len(body) >= 16:
-                census.setdefault("codecs", []).append(
-                    body[12:16].decode("latin1"))
+                codec = body[12:16].decode("latin1")
+                census.setdefault("codecs", []).append(codec)
+                hit = _TRACK_CODECS.get(codec)
+                if hit:
+                    leak, rank, family = hit
+                    _leak(leaks, leak, rank)
+                    census.setdefault("timed_tracks", []).append(
+                        {"handler": census.get("_cur_handler"),
+                         "codec": codec, "family": family})
+                census.pop("_cur_handler", None)
             continue
         if typ == b"tkhd":
             body = _read(f, at + header, min(size - header, 92))
@@ -271,6 +309,7 @@ def _mp4_facts(path, size_bytes):
             if typ not in _KNOWN_TOP:
                 _leak(leaks, "unknown_top_level_box", 3)
         _mp4_walk(f, boxes, size_bytes, leaks, census)
+        census.pop("_cur_handler", None)
         trailing = size_bytes - logical_end
         trailing_rank, trailing_kind = 0, None
         if trailing > 0 and not truncated:
@@ -363,13 +402,20 @@ def _ebml_walk(f, start, end, leaks, census, depth=0):
         elif name == "track_name":
             _leak(leaks, "track_name", 2)
         elif name == "codec_id":
-            census.setdefault("codecs", []).append(
-                _read(f, body, min(size or 0, 32))
-                .decode("ascii", "replace"))
+            codec = _read(f, body, min(size or 0, 32)) \
+                .decode("ascii", "replace")
+            census.setdefault("codecs", []).append(codec)
+            if codec.startswith("S_"):  # Matroska subtitle family
+                _leak(leaks, "subtitle_text_track", 2)
+                census.setdefault("timed_tracks", []).append(
+                    {"handler": "matroska", "codec": codec,
+                     "family": "subtitle"})
         elif name == "track_type":
-            census.setdefault("track_types", []).append(
-                int.from_bytes(_read(f, body, size or 0), "big")
-                if size else 0)
+            ttype = int.from_bytes(_read(f, body, size or 0), "big") \
+                if size else 0
+            census.setdefault("track_types", []).append(ttype)
+            if ttype == 17:  # subtitle: DJI-style GPS captions ride here
+                _leak(leaks, "subtitle_text_track", 2)
         elif name in ("pixel_width", "pixel_height"):
             census[name] = int.from_bytes(
                 _read(f, body, size or 0), "big") if size else 0
@@ -620,6 +666,13 @@ def strip_video_metadata(path, output_path, keep_provenance=True):
         out_boxes, _e, _b = _boxes(f, 0, after["size_bytes"])
         payload_after = _mdat_hash(f, out_boxes)
     warnings = []
+    if "telemetry_gps_track" in after["metadata_leaks"] or \
+            "timed_metadata_track" in after["metadata_leaks"]:
+        warnings.append(
+            "timed telemetry track RETAINED: box stripping does "
+            "not remove a gpmd/djmd/camm GPS track (its samples "
+            "live in mdat); re-mux keeping only video+audio "
+            "before sharing, this output is not clean")
     if keep_provenance and after["metadata_census"].get(
             "c2pa_provenance"):
         warnings.append("C2PA provenance kept: binding not "

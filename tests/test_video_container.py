@@ -168,6 +168,58 @@ class VideoContainer(unittest.TestCase):
         f = video_facts(f"{self.d.name}/clip.mov")
         self.assertTrue(f["extension_mismatch"])
 
+    def test_timed_telemetry_tracks_rank_and_survive_strip(self):
+        def trak(handler, codec, name=b""):
+            hdlr = box(b"hdlr", b"\x00" * 8 + handler + b"\x00" * 12
+                       + name)
+            stsd = box(b"stsd", b"\x00" * 4 + struct.pack(">I", 1)
+                       + box(codec, b"\x00" * 16))
+            return box(b"trak", box(b"mdia", hdlr + box(
+                b"minf", box(b"stbl", stsd))))
+        mvhd = box(b"mvhd", b"\x00" * 4
+                   + struct.pack(">IIII", 0, 0, 1000, 5000)
+                   + b"\x00" * 80)
+        moov = box(b"moov", mvhd + trak(b"vide", b"avc1")
+                   + trak(b"meta", b"gpmd", b"\tGoPro MET\x00")
+                   + trak(b"meta", b"djmd")
+                   + trak(b"meta", b"camm")
+                   + trak(b"tmcd", b"tmcd"))
+        data = (box(b"ftyp", b"isom" + struct.pack(">I", 512)
+                    + b"isomiso2")
+                + moov + box(b"mdat", b"P" * 200))
+        p, out = f"{self.d.name}/drone.mp4", f"{self.d.name}/o.mp4"
+        pathlib.Path(p).write_bytes(data)
+        f = video_facts(p)
+        self.assertIn("telemetry_gps_track", f["metadata_leaks"])
+        self.assertIn("timed_metadata_track", f["metadata_leaks"])
+        self.assertIn("timecode_track", f["metadata_leaks"])
+        self.assertEqual(f["leak_rank"], 4)
+        self.assertEqual(f["share_gate"], "strip_metadata_first")
+        families = {t["family"] for t in
+                    f["metadata_census"]["timed_tracks"]}
+        self.assertTrue({"gopro_gpmf", "dji_timed_metadata",
+                         "google_camm", "timecode"} <= families)
+        self.assertNotIn("GoPro MET", str(f))  # name classified only
+        r = strip_video_metadata(p, out)
+        self.assertTrue(r["payload_identical"])
+        self.assertEqual(r["verdict"], "inspect_output")
+        self.assertIn("telemetry_gps_track", r["leaks_after"])
+        self.assertTrue(any("RETAINED" in w for w in r["warnings"]))
+
+    def test_matroska_subtitle_track_named(self):
+        track = ebml(b"\xae", ebml(b"\x83", b"\x11")
+                     + ebml(b"\x86", b"S_TEXT/UTF8"))
+        segment = ebml(b"\x18\x53\x80\x67",
+                       ebml(b"\x16\x54\xae\x6b", track)
+                       + ebml(b"\x1f\x43\xb6\x75", b"\x00" * 50))
+        header = ebml(b"\x1a\x45\xdf\xa3", ebml(b"\x42\x82", b"matroska"))
+        p = f"{self.d.name}/clip.mkv"
+        pathlib.Path(p).write_bytes(header + segment)
+        f = video_facts(p)
+        self.assertIn("subtitle_text_track", f["metadata_leaks"])
+        self.assertEqual(f["metadata_census"]["timed_tracks"][0]
+                         ["family"], "subtitle")
+
     def test_tools_registered(self):
         names = [t["name"] for t in tool_schemas()]
         self.assertIn("senses_video_facts", names)
