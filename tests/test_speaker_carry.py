@@ -244,5 +244,86 @@ class FragilityWeightedCap(unittest.TestCase):
                                boundary_solid_s=0.1)
 
 
+class SoftBankRatioMemory(unittest.TestCase):
+    def hist(self, flip=0.3):
+        # A speaks only softly, B interjects, A returns solid.
+        return [item(0, 2, "Zephyrine owns roadmap",
+                     speaker="A", decision="accept",
+                     boundary_flip_s=flip),
+                item(2.3, 4, "ship Friday?", speaker="B",
+                     decision="accept"),
+                item(4.3, 6, "A returns", speaker="A",
+                     decision="accept", boundary_flip_s=0.61)]
+
+    def test_soft_only_tail_restores_at_stored_ratio(self):
+        plan = context_carry_plan(self.hist())
+        self.assertEqual(plan[2]["reason"],
+                         "speaker_return_restore")
+        self.assertEqual(plan[2]["prompt"],
+                         "Zephyrine owns roadmap")
+        self.assertTrue(plan[2]["bank_soft_restore"])
+        self.assertEqual(plan[2]["bank_ratio"], 0.75)
+        self.assertEqual(plan[2]["prompt_cap_chars"], 150)
+
+    def test_solid_bank_outranks_soft_slot(self):
+        plan = context_carry_plan([
+            item(0, 2, "solid A tail", speaker="A",
+                 decision="accept"),
+            item(2.3, 4, "B", speaker="B", decision="accept"),
+            item(4.3, 6, "soft A tail", speaker="A",
+                 decision="accept", boundary_flip_s=0.3),
+            item(6.3, 8, "B again", speaker="B",
+                 decision="accept"),
+            item(8.3, 10, "A returns", speaker="A",
+                 decision="accept", boundary_flip_s=0.61)])
+        self.assertEqual(plan[4]["prompt"], "solid A tail")
+        self.assertFalse(plan[4]["bank_soft_restore"])
+        self.assertEqual(plan[4]["prompt_cap_chars"], 200)
+
+    def test_soft_slot_proof_monotone(self):
+        plan = context_carry_plan(self.hist(0.4)[:1] + [
+            item(2.3, 4, "B", speaker="B", decision="accept"),
+            item(4.3, 6, "softer A", speaker="A",
+                 decision="accept", boundary_flip_s=0.2),
+            item(6.3, 8, "B again", speaker="B",
+                 decision="accept"),
+            item(8.3, 10, "A returns", speaker="A",
+                 decision="accept", boundary_flip_s=0.61)])
+        # 0.4s tail (ratio .875) kept, softer 0.2s ignored.
+        self.assertEqual(plan[4]["source_index"], 0)
+        self.assertEqual(plan[4]["bank_ratio"], 0.875)
+
+    def test_incoming_soft_weakest_link_not_product(self):
+        h = self.hist()
+        h[2]["boundary_flip_s"] = 0.2  # incoming ratio .625
+        plan = context_carry_plan(h)
+        self.assertEqual(plan[2]["prompt_cap_chars"], 125)
+
+    def test_stale_soft_bank_resets(self):
+        h = self.hist()
+        h[2].update(start=40.0, end=42.0)
+        plan = context_carry_plan(h)
+        self.assertFalse(plan[2]["carry"])
+        self.assertEqual(plan[2]["reason"],
+                         "speaker_return_stale")
+
+    def test_poison_evicts_soft_slot(self):
+        plan = context_carry_plan(self.hist()[:2] + [
+            item(4.3, 6, "loop loop loop loop", speaker="A",
+                 decision="accept", loop=True),
+            item(6.3, 8, "B again", speaker="B",
+                 decision="accept"),
+            item(8.3, 10, "A returns", speaker="A",
+                 decision="accept", boundary_flip_s=0.61)])
+        self.assertFalse(plan[4]["carry"])
+
+    def test_next_context_sees_soft_bank(self):
+        ctx = next_context(self.hist()[:2], 4.3,
+                           next_speaker="A",
+                           next_boundary_flip_s=0.61)
+        self.assertTrue(ctx["bank_soft_restore"])
+        self.assertEqual(ctx["prompt_cap_chars"], 150)
+
+
 if __name__ == "__main__":
     unittest.main()

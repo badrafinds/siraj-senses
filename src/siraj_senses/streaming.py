@@ -505,9 +505,21 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     linearly with flip distance from ``reanchor_prompt_ratio``
     at the fragile edge to full at the solid edge -- priming
     in proportion to label evidence instead of all-or-nothing.
-    A soft turn never banks and does not evict: banking would
-    let a maybe-other-speaker tail be restored later at full
-    cap, laundering the uncertainty away. Entries report
+    A soft turn never banks as solid and does not evict a
+    solid bank: that would let a maybe-other-speaker tail be
+    restored later at full cap, laundering the uncertainty
+    away. Instead it banks in a separate soft slot WITH its
+    fragility ratio (soft-bank ratio memory): a later speaker
+    return with no fresh solid tail restores the soft tail at
+    a cap scaled by the stored ratio, so uncertainty survives
+    the bank instead of being forgotten or forcing a total
+    reset. The soft slot is proof-monotone -- a softer turn
+    never downgrades a better-proved soft tail -- a solid
+    turn clears it, and poison evicts both slots. When the
+    incoming turn is itself soft, the cap is the weaker of
+    the two ratios (weakest link, not a product: one boundary
+    doubt should not be charged twice). Entries report
+    ``bank_soft_restore`` / ``bank_ratio`` and
     ``boundary_soft`` / ``soft_previous`` / ``fragility_ratio``
     (the incoming turn's cap ratio, 1.0 when solid or
     unmeasured). Setting ``boundary_solid_s`` equal to
@@ -568,6 +580,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         return reanchor_prompt_ratio + frac * (
             1.0 - reanchor_prompt_ratio)
     bank = {}  # speaker -> {text, end, index} last trusted turn
+    soft_bank = {}  # speaker -> same + ratio, soft turns only
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
         if end < start:
@@ -595,6 +608,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              _ratio(item)
                              if item.get("speaker") is not None
                              else 1.0, 3),
+                         "bank_soft_restore": False,
+                         "bank_ratio": 1.0,
                          "prompt_cap_chars": max_prompt_chars})
         else:
             gap = round(max(0.0, start - prev["end"]), 3)
@@ -609,6 +624,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                               and cur_spk != prev_spk)
             source_index = index - 1
             seed = text
+            bank_ratio = 1.0
             overlap_prev = _is_overlapped(prev, overlap_tolerance)
             overlap_cur = _is_overlapped(item, overlap_tolerance)
             reanchoring = (overlap_prev and not overlap_cur
@@ -643,6 +659,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 # empty / untrusted turn cannot poison it and
                 # must not block the restore either.
                 banked = bank.get(cur_spk)
+                soft_banked = soft_bank.get(cur_spk)
                 if reanchoring:
                     # Label not yet proof of identity: never
                     # restore one speaker's tail onto a short
@@ -653,7 +670,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     carry, reason = True, "speaker_return_restore"
                     seed = banked["text"]
                     source_index = banked["index"]
-                elif banked is not None:
+                elif (soft_banked is not None
+                        and start - soft_banked["end"]
+                        <= speaker_return_max_gap_s):
+                    # No fresh solid tail: restore the soft
+                    # tail at its stored ratio, never full.
+                    carry, reason = True, "speaker_return_restore"
+                    seed = soft_banked["text"]
+                    source_index = soft_banked["index"]
+                    bank_ratio = soft_banked["ratio"]
+                elif banked is not None or soft_banked is not None:
                     carry, reason = False, "speaker_return_stale"
                 else:
                     carry, reason = False, "speaker_change"
@@ -682,6 +708,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 # Seed is the soft turn's own tail: scale by
                 # how far its boundary was from flipping it.
                 ratio = min(ratio, _ratio(prev))
+            if bank_ratio < 1.0:
+                ratio = min(ratio, bank_ratio)
             if (soft and cur_spk is not None
                     and reason != "continued_utterance"):
                 # Priming a probably-right label: scale by
@@ -720,6 +748,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "fragility_ratio": round(
                              _ratio(item)
                              if cur_spk is not None else 1.0, 3),
+                         "bank_soft_restore": bank_ratio < 1.0,
+                         "bank_ratio": round(bank_ratio, 3),
                          "prompt_cap_chars": cap})
         # Bank maintenance for THIS item: only a trusted,
         # non-looped, non-empty labelled turn may be restored
@@ -728,7 +758,25 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         if prev is None:
             fragile = _fragile(item)
             soft = _soft(item)
-        if spk is not None and (reanchoring or fragile or soft
+        if spk is not None and soft and not (
+                reanchoring or fragile or _is_overlapped(
+                    item, overlap_tolerance)):
+            # Soft slot only: never touches the solid bank,
+            # and proof-monotone -- a softer turn does not
+            # downgrade a better-proved soft tail.
+            own = str(item.get("text") or "").strip()
+            own_loop = item.get("loop")
+            if own_loop is None and own:
+                own_loop = repetition_report(own)["loop"]
+            if (own and not own_loop
+                    and item.get("decision") in (None, "accept")):
+                ratio = _ratio(item)
+                prior = soft_bank.get(spk)
+                if prior is None or ratio >= prior["ratio"]:
+                    soft_bank[spk] = {"text": own, "end": end,
+                                      "index": index,
+                                      "ratio": ratio}
+        elif spk is not None and (reanchoring or fragile or soft
                                 or _is_overlapped(
                 item, overlap_tolerance)):
             # Blended turn: never banked, but it is not this
@@ -744,8 +792,10 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     and item.get("decision") in (None, "accept")):
                 bank[spk] = {"text": own, "end": end,
                              "index": index}
+                soft_bank.pop(spk, None)
             else:
                 bank.pop(spk, None)
+                soft_bank.pop(spk, None)
         prev = {**item, "start": start, "end": end,
                 "_reanchoring": reanchoring, "_fragile": fragile,
                 "_soft": soft}

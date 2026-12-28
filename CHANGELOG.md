@@ -1,5 +1,17 @@
 # Changelog
 ## Unreleased
+- **Soft-bank ratio memory** (example 60): a soft turn now
+  banks in a separate soft slot WITH its fragility ratio
+  instead of not banking at all, so a speaker whose only
+  tail was soft restores it on return at a cap scaled by
+  the stored ratio -- uncertainty survives the bank, never
+  laundered to full, never a total reset. A fresh solid
+  bank outranks the soft slot; the slot is proof-monotone
+  (a softer turn never downgrades a better-proved tail);
+  a solid turn clears it and poison evicts both slots.
+  Incoming-soft + soft-bank cap is the weaker ratio
+  (weakest link, not a product). Entries report
+  `bank_soft_restore`/`bank_ratio`. Tests 697 -> 704.
 - **Fragility-weighted cap**
   (`context_carry_plan(boundary_solid_s=0.5)`, example 59):
   flip distance is a distance, not a switch, so between the
