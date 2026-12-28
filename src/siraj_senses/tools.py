@@ -276,6 +276,38 @@ def tool_schemas():
           "required": ["archive_path", "output_path"],
           "properties": {"archive_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_iso_facts", "description":
+         "ISO 9660 disc image facts with zero models, "
+         "presence-only: three inventories censused -- plain "
+         "ISO tree (8.3 mangled names), Joliet tree (real UCS-2 "
+         "names), Rock Ridge (NM real names, PX uid/gid, SL "
+         "symlink targets, TF creation/access timestamps) -- "
+         "sensitive names hidden in the Joliet/Rock Ridge tree "
+         "ranked above plain-tree ones, publisher/data-preparer/"
+         "application identifiers, volume dates + GMT offsets, "
+         "application-used area, El Torito boot catalog + "
+         "manufacturer ID, isohybrid MBR/GPT system area, UDF "
+         "bridge named not-censused, appended bytes. Names/"
+         "identifier text/dates/ids never echoed. share_gate "
+         "verdict.",
+         "inputSchema": {"type": "object", "required": ["image_path"],
+          "properties": {"image_path": {"type": "string"}}}},
+        {"name": "senses_strip_iso", "description":
+         "Blank an ISO 9660 image before sharing: publisher/"
+         "preparer/application/volume-set and copyright/"
+         "abstract/bibliographic identifiers, volume dates, "
+         "application-used/reserved areas, directory recording "
+         "dates, Rock Ridge TF timestamps + PX uid/gid and the "
+         "boot-catalog ID string blanked in place "
+         "(size-preserving, extents stay valid), file-data "
+         "extents SHA-256 proven identical, iso_facts re-run on "
+         "output. Names in all three trees, symlink targets, "
+         "boot image, volume label and system area kept as "
+         "named warnings.",
+         "inputSchema": {"type": "object",
+          "required": ["image_path", "output_path"],
+          "properties": {"image_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1056,6 +1088,21 @@ def dispatch(name, args=None, senses=None):
                     args["archive_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "archive_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_iso_facts":
+            from .iso9660 import iso_facts
+            try:
+                return iso_facts(args["image_path"])
+            except FileNotFoundError as e:
+                return {"error": "image_not_found", "hint": str(e)}
+        if name == "senses_strip_iso":
+            from .iso9660 import strip_iso_metadata
+            try:
+                return strip_iso_metadata(
+                    args["image_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "image_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_document_facts":

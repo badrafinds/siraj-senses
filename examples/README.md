@@ -76,6 +76,7 @@ missing and what it would unlock instead of faking a result
 - [46_font_mirror.py](46_font_mirror.py) — font mirror: name-table people/licensee census + rebuild strip with glyph-hash proof
 - [47_sevenzip_mirror.py](47_sevenzip_mirror.py) — 7z mirror: header inventory lists without the password unless header-encrypted, anti-items name deleted files, strip drops times/attributes with payload-hash proof
 - [48_rar_mirror.py](48_rar_mirror.py) — RAR mirror: -p hides contents, not inventory (original archive name, comment, Unix owner names, ACL/alternate streams; only -hp hides names); rebuild strip, payload SHA-256 proven
+- [49_iso_mirror.py](49_iso_mirror.py) — ISO mirror: one disc, three inventories (plain/Joliet/Rock Ridge trees, publisher/preparer IDs, El Torito boot, UDF named not-censused); blank-in-place strip, payload SHA-256 proven
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

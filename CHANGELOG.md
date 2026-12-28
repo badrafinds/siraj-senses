@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **ISO 9660 container mirror** (`iso`, `senses_iso_facts` +
+  `senses_strip_iso` tools, CLI `iso`): one disc, three
+  inventories -- the plain tree mangles names to 8.3, a Joliet
+  supplementary descriptor carries a second tree with real
+  UCS-2 names, and Rock Ridge system-use entries carry a third
+  (NM real names, PX uid/gid, SL symlink targets, TF
+  creation/access/attribute/backup timestamps); sensitive
+  names visible only in the Joliet/Rock Ridge tree rank above
+  plain-tree ones, because the sharer checked the wrong
+  inventory. Volume descriptors name the publisher and data
+  preparer (or a "_" extended-information file), the authoring
+  application, volume dates with GMT offsets and a 512-byte
+  application-used area; El Torito adds a boot catalog with a
+  manufacturer ID string, sectors 0-15 can hide an isohybrid
+  MBR/GPT, a UDF bridge is named not-censused, and bytes past
+  the declared volume ride along. Presence-only, values never
+  echoed. Strip blanks identifiers/dates/owner ids in place
+  (size-preserving, extents stay valid), file-data extents
+  SHA-256 proven identical; names in all three trees, symlink
+  targets, boot image, volume label and system area kept as
+  warnings. Example 49. Tests 624 -> 630, tools 36 -> 38.
 - **RAR container mirror** (`rar`, `senses_rar_facts` +
   `senses_strip_rar` tools, CLI `rar`): -p hides contents, not
   inventory -- the RAR5/RAR4 header chain lists without the
