@@ -394,18 +394,26 @@ def tool_schemas():
         {"name": "senses_context_carry", "description":
          "Trust-gated ASR context carry plan, zero models: given "
          "ordered past utterances (start/end/text, optional "
-         "continued/decision/loop), decide what prompt each "
+         "continued/decision/loop/speaker), decide what prompt each "
          "segment should have received from its predecessor. "
          "Long pause (>1.5s), looped or untrusted previous, and "
          "empty previous reset hard -- a hallucination loop "
          "must never seed the next decode; a continued "
          "(max-length-cut) utterance always carries; otherwise "
-         "a tail-capped prompt carries. Prevents Whisper "
-         "condition_on_previous_text poisoning across pauses.",
+         "a tail-capped prompt carries. With diarization "
+         "speaker labels, a speaker change resets and a "
+         "returning speaker (A-B-A) is restored from their own "
+         "last trusted banked tail within 30s -- never seeded "
+         "with the other speaker's words; looped/untrusted "
+         "turns evict the bank entry. Prevents Whisper "
+         "condition_on_previous_text poisoning across pauses "
+         "and speakers.",
          "inputSchema": {"type": "object", "required": ["history"],
           "properties": {"history": {"type": "array"},
                          "max_gap_s": {"type": "number"},
-                         "max_prompt_chars": {"type": "integer"}}}},
+                         "max_prompt_chars": {"type": "integer"},
+                         "speaker_return_max_gap_s":
+                             {"type": "number"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "

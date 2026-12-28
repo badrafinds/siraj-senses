@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Speaker-scoped carry bank** (`context_carry_plan` speaker
+  labels, `next_context(next_speaker=)`, example 54): with
+  diarization labels, another person's words never prime this
+  speaker -- a known speaker change resets hard. Instead of
+  losing context at every turn change, each speaker's last
+  trusted turn is banked: A-B-A restores A's own tail when A
+  returns within `speaker_return_max_gap_s` (30 s default,
+  `speaker_return_restore`, `source_index` names the banked
+  turn), a stale return resets (`speaker_return_stale`), one
+  side unlabelled resets (`speaker_unknown`, sameness
+  unprovable), and a looped/untrusted/empty turn evicts that
+  speaker's bank entry so poison can never be restored. The
+  other speaker's loop does not block a restore (the seed is
+  the returner's own words); a continued segment outranks a
+  label change (same utterance, diarization noise).
+  Unlabelled histories unchanged. Tests 654 -> 660.
 - **Context-reset guard** (`context_carry_plan`/`next_context`,
   `senses_context_carry` tool, example 53): trust-gated ASR
   context carry. Whisper-style conditioning on previous text

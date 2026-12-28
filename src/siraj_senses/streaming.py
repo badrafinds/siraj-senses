@@ -312,7 +312,8 @@ def guard_transcript(segment, events, stakes="normal"):
 
 
 
-def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200):
+def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
+                       speaker_return_max_gap_s=30.0):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -335,6 +336,22 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200):
        decision is supplied) -- untrusted text does not seed;
     6. otherwise carry a tail-capped prompt (word-boundary cut).
 
+    Speaker-scoped carry bank (optional ``speaker`` per item,
+    from diarization): another person's words must not prime
+    this speaker, so a known speaker change resets -- unless
+    the incoming speaker spoke before, in which case their own
+    last trusted tail is restored from the bank when it is no
+    older than ``speaker_return_max_gap_s`` (A-B-A conversation
+    keeps A's names/spelling without ever seeding B with A's
+    words, or A with B's). A looped, untrusted or empty turn
+    evicts that speaker's bank entry, so poison cannot be
+    restored later. One side labelled and the other not resets
+    (``speaker_unknown``): sameness cannot be proved. A
+    continued segment outranks a label change -- it is the
+    same utterance cut mid-speech, so a differing label there
+    is diarization noise, not a new person. Unlabelled
+    histories behave exactly as before.
+
     ``history`` is ordered dicts with ``start``/``end`` seconds
     and ``text``, plus optional ``continued``, ``decision`` and
     ``loop`` (auto-detected from the text when absent). Returns
@@ -347,8 +364,11 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200):
         raise ValueError("max_gap_s must be >= 0")
     if max_prompt_chars < 1:
         raise ValueError("max_prompt_chars must be >= 1")
+    if speaker_return_max_gap_s < 0:
+        raise ValueError("speaker_return_max_gap_s must be >= 0")
     plan = []
     prev = None
+    bank = {}  # speaker -> {text, end, index} last trusted turn
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
         if end < start:
@@ -357,19 +377,45 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200):
             plan.append({"index": index, "carry": False,
                          "prompt": None, "gap_s": None,
                          "reason": "stream_start",
-                         "prompt_truncated": False})
+                         "prompt_truncated": False,
+                         "source_index": None,
+                         "speaker_change": False})
         else:
             gap = round(max(0.0, start - prev["end"]), 3)
             text = str(prev.get("text") or "").strip()
             loop = prev.get("loop")
             if loop is None:
                 loop = repetition_report(text)["loop"]
-            if not text:
+            cur_spk = item.get("speaker")
+            prev_spk = prev.get("speaker")
+            speaker_change = (cur_spk is not None
+                              and prev_spk is not None
+                              and cur_spk != prev_spk)
+            source_index = index - 1
+            seed = text
+            if text and not loop and prev.get("continued"):
+                carry, reason = True, "continued_utterance"
+            elif speaker_change:
+                # The seed would be the incoming speaker's own
+                # banked tail, so the previous speaker's loop /
+                # empty / untrusted turn cannot poison it and
+                # must not block the restore either.
+                banked = bank.get(cur_spk)
+                if (banked is not None and start - banked["end"]
+                        <= speaker_return_max_gap_s):
+                    carry, reason = True, "speaker_return_restore"
+                    seed = banked["text"]
+                    source_index = banked["index"]
+                elif banked is not None:
+                    carry, reason = False, "speaker_return_stale"
+                else:
+                    carry, reason = False, "speaker_change"
+            elif not text:
                 carry, reason = False, "empty_previous"
             elif loop:
                 carry, reason = False, "loop_poison"
-            elif prev.get("continued"):
-                carry, reason = True, "continued_utterance"
+            elif (cur_spk is None) != (prev_spk is None):
+                carry, reason = False, "speaker_unknown"
             elif gap > max_gap_s:
                 carry, reason = False, "long_pause"
             elif prev.get("decision") not in (None, "accept"):
@@ -378,7 +424,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200):
                 carry, reason = True, "short_pause_trusted"
             prompt, truncated = None, False
             if carry:
-                prompt = text
+                prompt = seed
                 if len(prompt) > max_prompt_chars:
                     cut = prompt[-max_prompt_chars:]
                     prompt = cut.split(" ", 1)[-1].strip() or cut
@@ -386,23 +432,47 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200):
             plan.append({"index": index, "carry": carry,
                          "prompt": prompt, "gap_s": gap,
                          "reason": reason,
-                         "prompt_truncated": truncated})
+                         "prompt_truncated": truncated,
+                         "source_index": (source_index if carry
+                                          else None),
+                         "speaker_change": speaker_change})
+        # Bank maintenance for THIS item: only a trusted,
+        # non-looped, non-empty labelled turn may be restored
+        # when its speaker returns; anything else evicts.
+        spk = item.get("speaker")
+        if spk is not None:
+            own = str(item.get("text") or "").strip()
+            own_loop = item.get("loop")
+            if own_loop is None and own:
+                own_loop = repetition_report(own)["loop"]
+            if (own and not own_loop
+                    and item.get("decision") in (None, "accept")):
+                bank[spk] = {"text": own, "end": end,
+                             "index": index}
+            else:
+                bank.pop(spk, None)
         prev = {**item, "start": start, "end": end}
     return plan
 
 
 def next_context(history, next_start, max_gap_s=1.5,
-                 max_prompt_chars=200):
+                 max_prompt_chars=200, next_speaker=None,
+                 speaker_return_max_gap_s=30.0):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
     not-yet-decoded segment: returns the single plan entry the
     transcriber should honour (``prompt`` is None on a reset).
     """
-    probe = [*history, {"start": float(next_start),
-                         "end": float(next_start), "text": ""}]
-    return context_carry_plan(probe, max_gap_s=max_gap_s,
-                              max_prompt_chars=max_prompt_chars)[-1]
+    probe_item = {"start": float(next_start),
+                  "end": float(next_start), "text": ""}
+    if next_speaker is not None:
+        probe_item["speaker"] = next_speaker
+    probe = [*history, probe_item]
+    return context_carry_plan(
+        probe, max_gap_s=max_gap_s,
+        max_prompt_chars=max_prompt_chars,
+        speaker_return_max_gap_s=speaker_return_max_gap_s)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
