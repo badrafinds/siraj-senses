@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **7z container mirror** (`sevenzip`, `senses_sevenzip_facts` +
+  `senses_strip_sevenzip` tools, CLI `sevenzip`): the password
+  hides contents, not inventory -- the end header (names, sizes,
+  CRCs, creation/access/modification FILETIMEs at 100ns ticks,
+  Windows attributes with Unix mode in the high bits, anti-item
+  deletion markers that still name deleted files, kDummy padding)
+  is usually LZMA-compressed but not encrypted, so it lists
+  without the password; only header encryption (AES-256 coder in
+  the encoded header) hides names, and that state is named
+  not-censused instead of clean. Encoded headers decoded with
+  stdlib Copy/LZMA1/LZMA2 under a cap, coder chain censused
+  (AES/BCJ/solid), appended bytes and CRC mismatches named,
+  presence-only. Strip rebuilds signature + packed streams +
+  plain header dropping times/attributes/dummy padding (old
+  encoded-header bytes not carried over), packed payload
+  SHA-256 proven identical; encrypted/undecodable headers
+  refused, names/anti-items kept as warnings. Example 47.
+  Tests 612 -> 618, tools 32 -> 34.
 - **Font container mirror** (`font`, `senses_font_facts` +
   `senses_strip_font` tools, CLI `font`): the name table names
   people -- designer/manufacturer/unique-ID (build serials,

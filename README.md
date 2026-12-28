@@ -59,6 +59,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli archive share.zip  # zero-model ZIP: 
 PYTHONPATH=src python3 -m siraj_senses.cli tar share.tar  # zero-model TAR: header/pax leak census + share_gate (uname/gname, atime/ctime/comment/xattr keys)
 PYTHONPATH=src python3 -m siraj_senses.cli sqlite app.db      # zero-model SQLite: deleted-content remnant census + share_gate (never opened)
 PYTHONPATH=src python3 -m siraj_senses.cli font brand.ttf      # zero-model font: name-table people/licensee census + share_gate (designer/unique-ID/WOFF licensee, presence-only)
+PYTHONPATH=src python3 -m siraj_senses.cli sevenzip share.7z   # zero-model 7z: header census + share_gate (names visible unless header-encrypted, FILETIMEs, anti-items, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli document contract.pdf  # container facts + parse-ready verdict before any parser
 PYTHONPATH=src python3 -m siraj_senses.cli vad call.wav       # voice windows (Silero ONNX, else stdlib energy VAD)
 PYTHONPATH=src python3 -m siraj_senses.cli stream call.wav --transcribe  # live ears: utterances print as they close, Whisper per utterance
@@ -122,6 +123,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/44_wrapper_mirror.py](examples/44_wrapper_mirror.py) — wrapper mirror: xz check type (none = no integrity check) + BCJ executable filter, concatenated xz/bzip2 streams, wrapper trailing bytes, zstd skippable user-data frames + dictionary ID (inner honestly not censused); xz/bzip2 inner TAR censused under cap, strip accepts xz/bzip2 and refuses zstd
 - [examples/45_sqlite_mirror.py](examples/45_sqlite_mirror.py) — SQLite mirror: DELETE is not erasure (freelist/freeblock/unallocated deleted remnants measured as nonzero bytes, application_id fingerprint, change-counter write history, WAL sidecars); VACUUM INTO rebuild strip, schema + row counts proven identical
 - [examples/46_font_mirror.py](examples/46_font_mirror.py) — font mirror: the name table names people (designer/manufacturer/unique-ID/URLs, email/local-path records, head timestamps, OS/2 vendor code + embedding-restriction bits, DSIG signer, FontForge stamp, glyph names/subset count, gap/trailing bytes; WOFF metadata-XML licensee + private block, WOFF2 inner honestly not censused); rebuild strip, glyph tables SHA-256 proven identical
+- [examples/47_sevenzip_mirror.py](examples/47_sevenzip_mirror.py) — 7z mirror: the password hides contents, not inventory (end header usually compressed but not encrypted, so names/FILETIMEs/attributes/anti-item deleted names list without the password; only header encryption hides them); encoded header decoded with stdlib LZMA, strip drops times/attributes/dummy padding, packed payload SHA-256 proven
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -295,6 +297,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-612 tests.
+618 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

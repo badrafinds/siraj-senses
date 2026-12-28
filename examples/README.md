@@ -74,6 +74,7 @@ missing and what it would unlock instead of faking a result
 - [44_wrapper_mirror.py](44_wrapper_mirror.py) — wrapper mirror: xz/bzip2 inner census + check/filter/concatenated/trailing census, zstd skippable-frame walk
 - [45_sqlite_mirror.py](45_sqlite_mirror.py) — SQLite mirror: deleted-content remnant census + VACUUM INTO rebuild strip
 - [46_font_mirror.py](46_font_mirror.py) — font mirror: name-table people/licensee census + rebuild strip with glyph-hash proof
+- [47_sevenzip_mirror.py](47_sevenzip_mirror.py) — 7z mirror: header inventory lists without the password unless header-encrypted, anti-items name deleted files, strip drops times/attributes with payload-hash proof
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

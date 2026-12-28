@@ -219,6 +219,34 @@ def tool_schemas():
           "required": ["font_path", "output_path"],
           "properties": {"font_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_sevenzip_facts", "description":
+         "7z container facts with zero models, presence-only: "
+         "signature + end-header walk, encoded header decoded "
+         "only with stdlib Copy/LZMA1/LZMA2 under a cap -- "
+         "header-encrypted (names hidden) vs content-encrypted "
+         "but names still visible without the password, "
+         "creation/access/modification FILETIMEs, Windows "
+         "attributes + Unix mode in high bits (hidden/system/"
+         "symlink/setuid/world-writable), anti-items (deleted "
+         "names kept), dummy padding, coder chain (AES/BCJ), "
+         "solid folders, appended bytes. Names/times/values "
+         "never echoed. share_gate verdict.",
+         "inputSchema": {"type": "object",
+          "required": ["archive_path"],
+          "properties": {"archive_path": {"type": "string"}}}},
+        {"name": "senses_strip_sevenzip", "description":
+         "Rebuild a 7z before sharing: creation/access/"
+         "modification times, Windows/Unix attributes and "
+         "dummy padding dropped from FilesInfo, plain header "
+         "written (old encoded-header bytes not carried over), "
+         "appended bytes dropped, packed payload SHA-256 "
+         "proven identical, sevenzip_facts re-run on output. "
+         "Encrypted/undecodable headers refused; names and "
+         "anti-items kept as named warnings.",
+         "inputSchema": {"type": "object",
+          "required": ["archive_path", "output_path"],
+          "properties": {"archive_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -969,6 +997,21 @@ def dispatch(name, args=None, senses=None):
                     args["font_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "font_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_sevenzip_facts":
+            from .sevenzip import sevenzip_facts
+            try:
+                return sevenzip_facts(args["archive_path"])
+            except FileNotFoundError as e:
+                return {"error": "archive_not_found", "hint": str(e)}
+        if name == "senses_strip_sevenzip":
+            from .sevenzip import strip_sevenzip_metadata
+            try:
+                return strip_sevenzip_metadata(
+                    args["archive_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "archive_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_document_facts":

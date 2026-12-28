@@ -54,6 +54,8 @@ def main(argv=None):
     sq.add_argument("file")
     ft = sub.add_parser("font", help="zero-model font container: name-table people/licensee census + share_gate (designer/manufacturer/unique-ID, timestamps, vendor code, DSIG signer, WOFF licensee/private blocks, presence-only)")
     ft.add_argument("file")
+    sz = sub.add_parser("sevenzip", help="zero-model 7z archive: header leak census + share_gate (names visible without password unless header-encrypted, FILETIMEs, attributes/Unix mode, anti-items, dummy padding, appended bytes, presence-only)")
+    sz.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
@@ -212,6 +214,11 @@ def main(argv=None):
     if a.cmd == "font":
         from .tools import dispatch
         out = dispatch("senses_font_facts", {"font_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "sevenzip":
+        from .tools import dispatch
+        out = dispatch("senses_sevenzip_facts", {"archive_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "document":
