@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Video container mirror** (`video`, `senses_video_facts` +
+  `senses_strip_video` tools, CLI `video`): completes the
+  container ladder across image/audio/document/video. MP4/MOV
+  box walk (brands, faststart, duration, tracks/codecs/
+  dimensions; GPS ©xyz/loci/Apple location key, content
+  identifier, device make/model/software, encoder, unknown
+  uuid, nonzero free/skip padding, subtitle track, structural
+  creation times) and WebM/Matroska EBML walk (DocType, codecs,
+  muxing/writing-app fingerprints, LOCATION tag, embedded-file
+  attachments, hidden chapters, nonzero Void) — presence-only,
+  values/names/titles never echoed, trailing bytes after the
+  logical end ranked magic x size-share, one share_gate.
+  strip_video_metadata drops udta/meta/uuid/free/skip (C2PA kept
+  by default), zeroes mvhd/tkhd/mdhd times and rewrites
+  stco/co64 chunk offsets for removed bytes; mdat verbatim,
+  SHA-256 proven. Fragmented MP4 and EBML strip refused
+  honestly. Example 39. Tests 578 -> 584, tools 22 -> 24.
 - **FLAC/Ogg container mirror** (`audio`): run #36 extension.
   FLAC metadata-block walk (STREAMINFO rate/channels/duration,
   Vorbis-comment keys presence-only with sensitive

@@ -44,6 +44,8 @@ def main(argv=None):
     lk.add_argument("file")
     au = sub.add_parser("audio", help="zero-model ears: WAV signal facts + ASR-readiness verdict (peak/RMS/clipping/silence/dead channel)")
     au.add_argument("file")
+    vi = sub.add_parser("video", help="zero-model video container: MP4/MOV/WebM/MKV leak census + share_gate (GPS/device/attachments/trailing bytes, presence-only)")
+    vi.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
@@ -177,6 +179,11 @@ def main(argv=None):
     if a.cmd == "audio":
         from .tools import dispatch
         out = dispatch("senses_audio_facts", {"audio_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "video":
+        from .tools import dispatch
+        out = dispatch("senses_video_facts", {"video_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "document":

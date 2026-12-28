@@ -83,6 +83,32 @@ def tool_schemas():
           "properties": {"audio_path": {"type": "string"},
                          "output_path": {"type": "string"},
                          "keep_provenance": {"type": "boolean"}}}},
+        {"name": "senses_video_facts", "description":
+         "Video container facts with zero models: MP4/MOV box walk "
+         "(brands, faststart, duration, tracks/codecs/dimensions) "
+         "and WebM/Matroska EBML walk (DocType, codecs, tracks), "
+         "presence-only metadata-leak census (GPS atom/key/tag, "
+         "device make/model, content identifier, encoder, unknown "
+         "uuid, nonzero free/Void padding, embedded-file "
+         "attachments, hidden chapters; values/names/titles never "
+         "echoed), trailing bytes after the logical end ranked "
+         "magic x size-share, share_gate verdict. Nothing decoded.",
+         "inputSchema": {"type": "object", "required": ["video_path"],
+          "properties": {"video_path": {"type": "string"}}}},
+        {"name": "senses_strip_video", "description":
+         "Losslessly strip MP4/MOV metadata leaks + trailing bytes "
+         "before sharing: drops udta/meta/uuid/free/skip (C2PA "
+         "provenance kept by default), zeroes structural creation "
+         "times, rewrites stco/co64 chunk offsets for removed "
+         "bytes, mdat payload verbatim and SHA-256 proven, "
+         "video_facts re-run on output. Fragmented MP4 and EBML "
+         "are refused honestly. Frame-hidden data is NOT removed; "
+         "receipt says so.",
+         "inputSchema": {"type": "object",
+          "required": ["video_path", "output_path"],
+          "properties": {"video_path": {"type": "string"},
+                         "output_path": {"type": "string"},
+                         "keep_provenance": {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -757,6 +783,22 @@ def dispatch(name, args=None, senses=None):
                     keep_provenance=args.get("keep_provenance", True))
             except FileNotFoundError as e:
                 return {"error": "audio_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_video_facts":
+            from .video import video_facts
+            try:
+                return video_facts(args["video_path"])
+            except FileNotFoundError as e:
+                return {"error": "video_not_found", "hint": str(e)}
+        if name == "senses_strip_video":
+            from .video import strip_video_metadata
+            try:
+                return strip_video_metadata(
+                    args["video_path"], args["output_path"],
+                    keep_provenance=args.get("keep_provenance", True))
+            except FileNotFoundError as e:
+                return {"error": "video_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_document_facts":
