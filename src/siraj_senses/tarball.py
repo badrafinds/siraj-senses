@@ -14,8 +14,10 @@ survive every untar. A gzip wrapper hides none of it from anyone
 who decompresses -- and its own header can carry the original
 filename and mtime.
 
-tar_facts() walks 512-byte blocks manually (gzip inner censused
-under a decompression cap), presence-only: member names, owner
+tar_facts() walks 512-byte blocks manually (gzip/xz/bzip2 inner
+censused under a decompression cap; zstd frame-walked only --
+skippable user-data frames, dictionary ID, declared size,
+concatenated frames -- inner honestly not censused), presence-only: member names, owner
 names, link targets, pax values and times are never echoed, only
 leak kinds and pax KEY names. Nothing is extracted.
 strip_tar_metadata() rebuilds plain ustar: uname/gname blank,
@@ -25,8 +27,10 @@ Symlink/hardlink/device/sparse/duplicate/traversal archives and
 names that cannot fit ustar are refused honestly; entry names are
 kept, so a sensitive name stays a named warning.
 """
+import bz2
 import gzip
 import hashlib
+import lzma
 import os
 
 from .archive import _gate, _is_junk, _leak, _SENSITIVE
@@ -149,23 +153,206 @@ def _walk(data):
     return members, False, truncated or pos < len(data)
 
 
+_XZ_CHECKS = {0: "none", 1: "crc32", 4: "crc64", 10: "sha256"}
+_XZ_FILTERS = {0x01: "delta", 0x04: "bcj_x86", 0x05: "bcj_powerpc",
+               0x06: "bcj_ia64", 0x07: "bcj_arm", 0x08: "bcj_armthumb",
+               0x09: "bcj_sparc", 0x0A: "bcj_arm64", 0x21: "lzma2"}
+
+
+def _varint(raw, pos):
+    val, shift = 0, 0
+    while pos < len(raw) and shift < 63:
+        b = raw[pos]; pos += 1
+        val |= (b & 0x7F) << shift; shift += 7
+        if not b & 0x80:
+            return val, pos
+    return None, pos
+
+
+def _xz_census(raw, leaks):
+    """Stream flags + first block filter chain; no decompression."""
+    census = {}
+    if len(raw) < 12:
+        _leak(leaks, "xz_truncated_header", 3)
+        return census
+    check = raw[7] & 0x0F
+    census["xz_check"] = _XZ_CHECKS.get(check, "unknown")
+    if check == 0:
+        _leak(leaks, "xz_no_integrity_check", 2)
+    elif check not in _XZ_CHECKS:
+        _leak(leaks, "xz_unknown_check_type", 3)
+    if raw[6] or raw[7] & 0xF0:
+        _leak(leaks, "xz_reserved_flag_bits_set", 3)
+    if len(raw) > 13 and raw[12]:
+        flags, pos = raw[13], 14
+        if flags & 0x40:
+            _, pos = _varint(raw, pos)
+        if flags & 0x80:
+            _, pos = _varint(raw, pos)
+        filters = []
+        for _ in range((flags & 0x03) + 1):
+            fid, pos = _varint(raw, pos)
+            plen, pos = _varint(raw, pos)
+            if fid is None or plen is None:
+                break
+            props = raw[pos:pos + plen]; pos += plen
+            name = _XZ_FILTERS.get(fid, "unknown_filter")
+            filters.append(name)
+            if name.startswith("bcj_"):
+                _leak(leaks, "xz_bcj_executable_filter", 1)
+            if name == "lzma2" and props:
+                census["xz_dict_size_code"] = props[0]
+        census["xz_filters"] = filters
+    return census
+
+
+def _zstd_census(raw, leaks):
+    """Frame walk only (no stdlib zstd before 3.14): skippable
+    frames carry arbitrary user data every decoder skips, a
+    dictionary ID fingerprints a shared dictionary, declared
+    content size and concatenated frames ride in plain sight."""
+    census = {"frames": 0, "skippable_frames": 0,
+              "skippable_bytes": 0}
+    pos = 0
+    while pos + 4 <= len(raw):
+        magic = raw[pos:pos + 4]
+        if 0x50 <= magic[0] <= 0x5F and magic[1:] == b"\x2a\x4d\x18":
+            if pos + 8 > len(raw):
+                _leak(leaks, "zstd_truncated_frame", 3); break
+            n = int.from_bytes(raw[pos + 4:pos + 8], "little")
+            census["skippable_frames"] += 1
+            census["skippable_bytes"] += n
+            _leak(leaks, "zstd_skippable_frame_user_data", 3)
+            pos += 8 + n
+            if pos > len(raw):
+                _leak(leaks, "zstd_truncated_frame", 3); break
+            continue
+        if magic != b"\x28\xb5\x2f\xfd":
+            break
+        if pos + 5 > len(raw):
+            _leak(leaks, "zstd_truncated_frame", 3); break
+        desc = raw[pos + 4]; p = pos + 5
+        census["frames"] += 1
+        if desc & 0x08:
+            _leak(leaks, "zstd_reserved_bit_set", 3)
+        single = desc & 0x20
+        if not single:
+            if p < len(raw):
+                census["window_descriptor"] = raw[p]
+            p += 1
+        did = (0, 1, 2, 4)[desc & 0x03]
+        if did and int.from_bytes(raw[p:p + did], "little"):
+            census["dictionary_id_present"] = True
+            _leak(leaks, "zstd_dictionary_id", 2)
+        p += did
+        fcs_flag = desc >> 6
+        fcs = (1 if single else 0, 2, 4, 8)[fcs_flag]
+        if fcs:
+            val = int.from_bytes(raw[p:p + fcs], "little")
+            census["declared_content_size"] = \
+                val + 256 if fcs == 2 else val
+            _leak(leaks, "zstd_content_size_declared", 1)
+        p += fcs
+        ok = True
+        while True:  # data blocks: 3-byte header, last/type/size
+            if p + 3 > len(raw):
+                _leak(leaks, "zstd_truncated_frame", 3)
+                ok = False; break
+            hdr = int.from_bytes(raw[p:p + 3], "little"); p += 3
+            last, btype, bsize = hdr & 1, (hdr >> 1) & 3, hdr >> 3
+            if btype == 3:
+                _leak(leaks, "zstd_reserved_block_type", 3)
+                ok = False; break
+            p += 1 if btype == 2 else bsize  # RLE stores 1 byte
+            if p > len(raw):
+                _leak(leaks, "zstd_truncated_frame", 3)
+                ok = False; break
+            if last:
+                break
+        if not ok:
+            pos = len(raw); break
+        if desc & 0x04:
+            p += 4  # content checksum
+        pos = p
+    if census["frames"] > 1:
+        _leak(leaks, "zstd_concatenated_frames", 2)
+    if 0 < pos < len(raw) and any(raw[pos:]):
+        census["trailing_bytes"] = len(raw) - pos
+        _leak(leaks, "wrapper_trailing_bytes", 3)
+    return census
+
+
+def _unwrap(raw, make, next_magic):
+    """Decompress concatenated streams under the cap; returns
+    (data|None, stream_count, trailing_nonzero)."""
+    out, pos, streams = bytearray(), 0, 0
+    while pos < len(raw):
+        d = make()
+        try:
+            chunk = d.decompress(raw[pos:], _GZIP_CAP + 1 - len(out))
+        except Exception:
+            return None, streams, False
+        out += chunk
+        if len(out) > _GZIP_CAP or not d.eof:
+            return None, streams, False
+        streams += 1
+        rest = d.unused_data
+        if not rest:
+            return bytes(out), streams, False
+        pos = len(raw) - len(rest)
+        if streams > 64:
+            return None, streams, False
+        # xz stream padding: zero bytes to a multiple of 4
+        pad = 0
+        while pad < len(rest) and rest[pad] == 0 and pad < 4:
+            pad += 1
+        if pad and pad < len(rest):
+            pos += pad; rest = rest[pad:]
+        elif pad == len(rest):
+            return bytes(out), streams, False
+        # trailing junk that starts no new stream is named, kept out
+        if not next_magic(rest):
+            return bytes(out), streams, any(rest)
+    return bytes(out), streams, False
+
+
 def _load(path):
     size = os.path.getsize(path)  # missing file raises
     with open(path, "rb") as f:
         raw = f.read()
-    wrapper = None
+    wrapper, winfo = None, {}
     if raw[:2] == b"\x1f\x8b":
         wrapper = "gzip"
         try:
-            data = gzip.decompress(raw[:_GZIP_CAP + 1]) \
-                if len(raw) <= _GZIP_CAP else None
+            data = gzip.decompress(raw) if len(raw) <= _GZIP_CAP \
+                else None
         except OSError:
             data = None
         if data is not None and len(data) > _GZIP_CAP:
             data = None
+    elif raw[:6] == b"\xfd7zXZ\x00":
+        wrapper = "xz"
+        data, streams, trailing = _unwrap(
+            raw, lambda: lzma.LZMADecompressor(
+                format=lzma.FORMAT_XZ),
+            lambda r: r[:6] == b"\xfd7zXZ\x00") \
+            if len(raw) <= _GZIP_CAP else (None, 0, False)
+        winfo = {"streams": streams, "trailing_nonzero": trailing}
+    elif raw[:3] == b"BZh" and raw[3:4].isdigit():
+        wrapper = "bzip2"
+        data, streams, trailing = _unwrap(
+            raw, bz2.BZ2Decompressor,
+            lambda r: r[:3] == b"BZh" and r[3:4].isdigit()) \
+            if len(raw) <= _GZIP_CAP else (None, 0, False)
+        winfo = {"streams": streams, "trailing_nonzero": trailing,
+                 "block_size_100k": int(raw[3:4])}
+    elif raw[:4] == b"\x28\xb5\x2f\xfd" or (
+            len(raw) > 3 and 0x50 <= raw[0] <= 0x5F
+            and raw[1:4] == b"\x2a\x4d\x18"):
+        wrapper, data = "zstd", None  # frame census, inner unread
     else:
         data = raw
-    return raw, data, wrapper, size
+    return raw, data, wrapper, size, winfo
 
 
 def tar_facts(path):
@@ -176,7 +363,7 @@ def tar_facts(path):
     targets, device nodes, setuid, sensitive/traversal/duplicate
     names, junk, appended bytes, gzip header name/mtime), one
     share_gate. Names/values never echoed."""
-    raw, data, wrapper, size = _load(path)
+    raw, data, wrapper, size, winfo = _load(path)
     ext = os.path.splitext(str(path))[1].lower().lstrip(".")
     leaks, census = {}, {}
     if wrapper == "gzip":
@@ -185,9 +372,31 @@ def tar_facts(path):
             _leak(leaks, "gzip_original_filename", 2)
         if len(raw) > 10 and int.from_bytes(raw[4:8], "little"):
             _leak(leaks, "gzip_header_mtime", 1)
-        if data is None:
-            _leak(leaks, "gzip_inner_unreadable_or_over_cap", 2)
-            data = b""
+    if wrapper in ("xz", "bzip2"):
+        census["wrapper"] = winfo
+        if wrapper == "xz":
+            census["wrapper"].update(_xz_census(raw, leaks))
+        if winfo.get("streams", 0) > 1:
+            _leak(leaks, "wrapper_concatenated_streams", 2)
+        if winfo.get("trailing_nonzero"):
+            _leak(leaks, "wrapper_trailing_bytes", 3)
+    if wrapper == "zstd":
+        census["wrapper"] = _zstd_census(raw, leaks)
+        _leak(leaks, "zstd_inner_not_censused", 2)
+        rank = max(leaks.values(), default=0)
+        return {"format": "compressed_wrapper", "size_bytes": size,
+                "wrapper": wrapper, "metadata_census": census,
+                "metadata_leaks": sorted(leaks,
+                                         key=lambda k: -leaks[k]),
+                "leak_rank": rank, "share_gate": _gate(rank),
+                "boundary": "zstd frame census only -- no stdlib "
+                            "zstd decoder here, inner TAR not "
+                            "censused and never claimed clean; "
+                            "decompress with a zstd tool and "
+                            "re-run tar_facts on the result"}
+    if wrapper and data is None:
+        _leak(leaks, "wrapper_inner_unreadable_or_over_cap", 2)
+        data = b""
     members, trailing_nonzero, truncated = _walk(data) if data \
         else ([], False, False)
     if not members and not truncated:
@@ -281,7 +490,8 @@ def tar_facts(path):
     facts = {
         "format": "tar", "size_bytes": size, "wrapper": wrapper,
         "extension_mismatch": bool(ext) and ext not in (
-            "tar", "tgz", "gz") and not str(path).lower().endswith(
+            "tar", "tgz", "gz", "xz", "bz2", "zst", "txz",
+            "tbz2", "tbz") and not str(path).lower().endswith(
             (".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst")),
         "metadata_census": census,
         "metadata_leaks": sorted(leaks, key=lambda k: -leaks[k]),
@@ -333,9 +543,13 @@ def strip_tar_metadata(path, output_path):
     hardlink/device/sparse/duplicate/traversal archives and names
     ustar cannot hold. Output is uncompressed .tar even for .tgz
     input (named in the receipt)."""
-    _raw, data, wrapper, _size = _load(path)
+    _raw, data, wrapper, _size, _winfo = _load(path)
+    if wrapper == "zstd":
+        raise ValueError("zstd inner cannot be read here (no "
+                         "stdlib decoder); decompress first, "
+                         "then strip the plain TAR")
     if data is None:
-        raise ValueError("gzip inner unreadable or over the "
+        raise ValueError("wrapper inner unreadable or over the "
                          "decompression cap; refusing")
     members, _trailing, truncated = _walk(data)
     if not members or truncated:
@@ -385,8 +599,8 @@ def strip_tar_metadata(path, output_path):
                         "never renamed); rename or remove it "
                         "before sharing")
     if wrapper:
-        warnings.append("gzip wrapper dropped; output is plain "
-                         ".tar (re-compress if needed)")
+        warnings.append(f"{wrapper} wrapper dropped; output is "
+                        "plain .tar (re-compress if needed)")
     warnings.append("entry contents are identical, not cleaned; "
                     "run the per-file mirrors on contents")
     return {

@@ -1,5 +1,16 @@
 # Changelog
 ## Unreleased
+- **Wrapper mirror** (extends TAR mirror): xz/bzip2-wrapped TARs
+  censused under the same decompression cap -- xz integrity-check
+  type named (none = no check), BCJ filter = executable-content
+  hint, dictionary-size code, concatenated streams and wrapper
+  trailing bytes named (xz stream padding honoured); zstd
+  frame-walked without a decoder: skippable user-data frames
+  (arbitrary bytes every decoder skips), dictionary ID, declared
+  content size, concatenated frames, trailing bytes -- inner TAR
+  honestly not censused, never claimed clean. Strip accepts
+  xz/bzip2 (wrapper dropped, named), refuses zstd. Example 44.
+  Tests 600 -> 604.
 - **TAR container mirror** (`tar`, `senses_tar_facts` +
   `senses_strip_tar` tools, CLI `tar`): ZIP hides owners behind
   numeric extras, ustar writes uname/gname as plain text in every

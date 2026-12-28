@@ -138,8 +138,11 @@ def tool_schemas():
                          "output_path": {"type": "string"}}}},
         {"name": "senses_tar_facts", "description":
          "TAR archive container facts with zero models, nothing "
-         "extracted: manual 512-byte header walk (gzip inner "
-         "censused under a cap, gzip filename/mtime named), "
+         "extracted: manual 512-byte header walk (gzip/xz/bzip2 "
+         "inner censused under a cap -- xz check type/BCJ "
+         "filter, concatenated streams, wrapper trailing "
+         "bytes; zstd frame census only, skippable user-data "
+         "frames + dictionary ID named, inner not censused), "
          "presence-only leak census (uname/gname owner names in "
          "plain text, uid/gid, pax atime/ctime/comment/"
          "SCHILY.xattr/security keys -- keys only, values never "
@@ -153,7 +156,8 @@ def tool_schemas():
          "Rebuild plain ustar without creator leaks before "
          "sharing: drops pax/GNU/junk entries, blanks uname/"
          "gname, zeroes uid/gid/mtime, normalises modes, drops "
-         "appended bytes and any gzip wrapper, kept payloads "
+         "appended bytes and any gzip/xz/bzip2 wrapper (zstd "
+         "refused: decompress first), kept payloads "
          "SHA-256 proven identical, tar_facts re-run on output. "
          "Symlink/hardlink/device/sparse/duplicate/traversal "
          "refused; entry names kept, sensitive names warned. "

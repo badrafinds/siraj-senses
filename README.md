@@ -117,6 +117,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/41_sidecar_join.py](examples/41_sidecar_join.py) — sidecar join: same-stem DJI .SRT GPS flight log (rank 4, keywords only never coordinates), GPX/KML tracks, .THM/.LRV/.LRF/.M4A siblings censused in the share gate; strip warns the sidecar beside the original is untouched
 - [examples/42_archive_mirror.py](examples/42_archive_mirror.py) — archive mirror: the ZIP re-leaks what strippers removed (central directory readable even when encrypted, uid/gid + NTFS/UT extras, DOS-vs-UTC timezone inference, comments, __MACOSX AppleDouble, SFX stub/appended bytes); rebuild strip drops junk/extras/comments, payloads SHA-256 proven
 - [examples/43_tar_mirror.py](examples/43_tar_mirror.py) — TAR mirror: the tarball names its creator outright (uname/gname plain text, uid/gid, pax atime/ctime/comment/SCHILY.xattr keys, GNU longname/sparse/volume, symlink/device nodes, appended bytes, gzip filename/mtime); rebuild strip to plain ustar, payloads SHA-256 proven
+- [examples/44_wrapper_mirror.py](examples/44_wrapper_mirror.py) — wrapper mirror: xz check type (none = no integrity check) + BCJ executable filter, concatenated xz/bzip2 streams, wrapper trailing bytes, zstd skippable user-data frames + dictionary ID (inner honestly not censused); xz/bzip2 inner TAR censused under cap, strip accepts xz/bzip2 and refuses zstd
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
