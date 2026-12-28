@@ -408,7 +408,12 @@ def tool_schemas():
          "turns evict the bank entry. Carried prompts are "
          "digit-masked by default (names/style carry, values "
          "do not -- a wrong digit must not prime the next "
-         "decode; continued utterances exempt). Prevents "
+         "decode; continued utterances exempt). Overlapped "
+         "turns (overlap/speakers/overlap_ratio from "
+         "diarization) never seed, never get primed and never "
+         "enter the bank -- two voices blended into one "
+         "transcript must not prime the next decode; a small "
+         "overlap_ratio (backchannel) is tolerated. Prevents "
          "Whisper condition_on_previous_text poisoning across "
          "pauses and speakers.",
          "inputSchema": {"type": "object", "required": ["history"],
@@ -418,7 +423,9 @@ def tool_schemas():
                          "speaker_return_max_gap_s":
                              {"type": "number"},
                          "mask_prompt_digits":
-                             {"type": "boolean"}}}},
+                             {"type": "boolean"},
+                         "overlap_tolerance":
+                             {"type": "number"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1272,7 +1279,9 @@ def dispatch(name, args=None, senses=None):
                     speaker_return_max_gap_s=float(args.get(
                         "speaker_return_max_gap_s", 30.0)),
                     mask_prompt_digits=bool(args.get(
-                        "mask_prompt_digits", True)))}
+                        "mask_prompt_digits", True)),
+                    overlap_tolerance=float(args.get(
+                        "overlap_tolerance", 0.1)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

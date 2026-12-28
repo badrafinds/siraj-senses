@@ -384,9 +384,29 @@ def prompt_digit_census(text):
 
 
 
+def _is_overlapped(item, tolerance):
+    """Two voices in one turn, per diarization evidence.
+
+    Explicit evidence always counts: ``overlap=True`` or a
+    ``speakers`` list naming 2+ distinct speakers. A measured
+    ``overlap_ratio`` counts only above ``tolerance`` -- a
+    200 ms backchannel ("mm-hm") over a 4 s turn is not two
+    voices blended into the transcript, and resetting for it
+    would throw away good context at every acknowledgement.
+    """
+    if item.get("overlap"):
+        return True
+    speakers = item.get("speakers")
+    if speakers and len({str(s) for s in speakers}) > 1:
+        return True
+    ratio = item.get("overlap_ratio")
+    return ratio is not None and float(ratio) > tolerance
+
+
 def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        speaker_return_max_gap_s=30.0,
-                       mask_prompt_digits=True):
+                       mask_prompt_digits=True,
+                       overlap_tolerance=0.1):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -434,6 +454,24 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     loop there already reset above. Entries report
     ``prompt_digits_masked`` / ``prompt_digit_classes``.
 
+    Overlap guard (optional ``overlap`` / ``speakers`` /
+    ``overlap_ratio`` per item, from diarization): overlapped
+    speech is where ASR blends two voices into one plausible
+    wrong sentence or drops the quieter one, so an overlapped
+    turn is two people's words wearing one label. It never
+    seeds the next decode (``overlap_previous``), an overlapped
+    incoming turn is never primed -- not even by its own
+    speaker's banked tail (``overlap_incoming``) -- and it
+    never enters the carry bank. Unlike a loop it does not
+    evict the bank either: the speaker's earlier clean tail is
+    still theirs, only this blended turn is unusable. The one
+    path overlap does not block is a speaker-return restore,
+    whose seed is the incoming speaker's own clean banked tail,
+    not the overlapped turn. A measured ``overlap_ratio`` at
+    or below ``overlap_tolerance`` (default 0.1) is treated as
+    backchannel, not blend; explicit ``overlap=True`` or 2+
+    named ``speakers`` always count.
+
     ``history`` is ordered dicts with ``start``/``end`` seconds
     and ``text``, plus optional ``continued``, ``decision`` and
     ``loop`` (auto-detected from the text when absent). Returns
@@ -448,6 +486,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError("max_prompt_chars must be >= 1")
     if speaker_return_max_gap_s < 0:
         raise ValueError("speaker_return_max_gap_s must be >= 0")
+    if not 0 <= overlap_tolerance <= 1:
+        raise ValueError("overlap_tolerance must be within [0, 1]")
     plan = []
     prev = None
     bank = {}  # speaker -> {text, end, index} last trusted turn
@@ -463,7 +503,11 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "source_index": None,
                          "speaker_change": False,
                          "prompt_digits_masked": 0,
-                         "prompt_digit_classes": []})
+                         "prompt_digit_classes": [],
+                         "overlap_previous": False,
+                         "overlap_incoming":
+                             _is_overlapped(item,
+                                            overlap_tolerance)})
         else:
             gap = round(max(0.0, start - prev["end"]), 3)
             text = str(prev.get("text") or "").strip()
@@ -477,7 +521,15 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                               and cur_spk != prev_spk)
             source_index = index - 1
             seed = text
-            if text and not loop and prev.get("continued"):
+            overlap_prev = _is_overlapped(prev, overlap_tolerance)
+            overlap_cur = _is_overlapped(item, overlap_tolerance)
+            if overlap_cur:
+                # Two voices arriving: no prompt may prime a
+                # blended decode, not even the speaker's own
+                # banked tail or a continued sentence.
+                carry, reason = False, "overlap_incoming"
+            elif (text and not loop and not overlap_prev
+                    and prev.get("continued")):
                 carry, reason = True, "continued_utterance"
             elif speaker_change:
                 # The seed would be the incoming speaker's own
@@ -494,6 +546,11 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     carry, reason = False, "speaker_return_stale"
                 else:
                     carry, reason = False, "speaker_change"
+            elif overlap_prev:
+                # Reached only when the seed would be the
+                # overlapped turn itself; a speaker-return
+                # restore above seeds from the clean bank.
+                carry, reason = False, "overlap_previous"
             elif not text:
                 carry, reason = False, "empty_previous"
             elif loop:
@@ -527,12 +584,20 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                           else None),
                          "speaker_change": speaker_change,
                          "prompt_digits_masked": digits_masked,
-                         "prompt_digit_classes": digit_classes})
+                         "prompt_digit_classes": digit_classes,
+                         "overlap_previous": overlap_prev,
+                         "overlap_incoming": overlap_cur})
         # Bank maintenance for THIS item: only a trusted,
         # non-looped, non-empty labelled turn may be restored
         # when its speaker returns; anything else evicts.
         spk = item.get("speaker")
-        if spk is not None:
+        if spk is not None and _is_overlapped(
+                item, overlap_tolerance):
+            # Blended turn: never banked, but it is not this
+            # speaker's poison either -- their earlier clean
+            # banked tail stays, guarded by its age.
+            pass
+        elif spk is not None:
             own = str(item.get("text") or "").strip()
             own_loop = item.get("loop")
             if own_loop is None and own:
@@ -550,7 +615,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
 def next_context(history, next_start, max_gap_s=1.5,
                  max_prompt_chars=200, next_speaker=None,
                  speaker_return_max_gap_s=30.0,
-                 mask_prompt_digits=True):
+                 mask_prompt_digits=True, next_overlap=False,
+                 overlap_tolerance=0.1):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -561,12 +627,15 @@ def next_context(history, next_start, max_gap_s=1.5,
                   "end": float(next_start), "text": ""}
     if next_speaker is not None:
         probe_item["speaker"] = next_speaker
+    if next_overlap:
+        probe_item["overlap"] = True
     probe = [*history, probe_item]
     return context_carry_plan(
         probe, max_gap_s=max_gap_s,
         max_prompt_chars=max_prompt_chars,
         speaker_return_max_gap_s=speaker_return_max_gap_s,
-        mask_prompt_digits=mask_prompt_digits)[-1]
+        mask_prompt_digits=mask_prompt_digits,
+        overlap_tolerance=overlap_tolerance)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

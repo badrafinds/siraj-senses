@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Overlap guard** (`context_carry_plan(overlap_tolerance=0.1)`,
+  `next_context(next_overlap=)`, example 56): overlapped speech
+  is where ASR blends two voices into one plausible wrong
+  sentence, so an overlapped turn (explicit `overlap`, 2+ named
+  `speakers`, or `overlap_ratio` above tolerance -- a small
+  ratio is backchannel, not blend) never seeds the next decode
+  (`overlap_previous`), is never primed itself, not even by a
+  continued sentence or its own banked tail
+  (`overlap_incoming`), and never enters the speaker carry
+  bank. Unlike a loop it does not evict the bank: the speaker's
+  earlier clean tail is still theirs. A speaker-return restore
+  is not blocked by the other speaker's overlap, since its
+  seed is the clean bank. Plan entries report
+  `overlap_previous`/`overlap_incoming`; `senses_context_carry`
+  gains `overlap_tolerance`. Tests 669 -> 676.
 - **Prompt digit-masking** (`prompt_digit_census`,
   `context_carry_plan(mask_prompt_digits=True)`, example 55):
   a carried prompt is transcript-shaped conditioning -- the
