@@ -62,6 +62,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli font brand.ttf      # zero-model font
 PYTHONPATH=src python3 -m siraj_senses.cli sevenzip share.7z   # zero-model 7z: header census + share_gate (names visible unless header-encrypted, FILETIMEs, anti-items, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli rar share.rar   # zero-model RAR: header census + share_gate (names visible unless header-encrypted, original archive name, comment, Unix owner names, ACL/alternate streams, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli iso share.iso   # zero-model ISO 9660: three-inventory census + share_gate (plain/Joliet/Rock Ridge trees, publisher/preparer IDs, El Torito boot, UDF named not-censused, presence-only)
+PYTHONPATH=src python3 -m siraj_senses.cli pe app.exe       # zero-model PE: build-machine witness census + share_gate (PDB path class/GUID, embedded PDB, Rich header, version identity, certificate, overlay, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli elf ./prog        # zero-model ELF: builder-identity census + share_gate (DWARF home paths, .comment compiler, build-id, RPATH, Go buildinfo, overlay, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli document contract.pdf  # container facts + parse-ready verdict before any parser
 PYTHONPATH=src python3 -m siraj_senses.cli vad call.wav       # voice windows (Silero ONNX, else stdlib energy VAD)
@@ -130,6 +131,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/48_rar_mirror.py](examples/48_rar_mirror.py) — RAR mirror: -p hides contents, not inventory (RAR5+RAR4 header walk: original archive name/creation time, comment, Unix owner names, creation/access/nanosecond times, BLAKE2sp content hash, old versions, NTFS ACL/alternate streams, quick-open/recovery, SFX prefix; only -hp header encryption hides names); rebuild strip drops those records, file data SHA-256 proven
 - [examples/49_iso_mirror.py](examples/49_iso_mirror.py) — ISO mirror: one disc, three inventories (plain 8.3 tree vs Joliet real names vs Rock Ridge NM/PX uid-gid/SL/TF timestamps; sensitive names hidden in the other trees outrank plain-tree ones; publisher/data-preparer/application identifiers, volume dates + GMT offsets, El Torito boot catalog, isohybrid system area, UDF bridge named not-censused); blank-in-place strip, file-data extents SHA-256 proven
 - [examples/50_elf_mirror.py](examples/50_elf_mirror.py) — ELF mirror: the binary names its builder (DWARF home-directory paths, .comment compiler stamp, .GCC.command.line recorded build command, local symtab, debuglink + build-id join key to the unstripped twin, DT_RPATH/RUNPATH builder dirs, Go buildinfo modules/VCS, executable stack/W+X, setuid bit, ET_CORE memory dump, overlay bytes); blank-in-place strip, executable sections SHA-256 proven, core dumps refused
+- [examples/51_pe_mirror.py](examples/51_pe_mirror.py) — PE mirror: the release build names its builder (CodeView PDB path classified home-user/CI/absolute, never echoed, GUID correlation, embedded Portable PDB, PDB checksum, COFF-vs-debug timestamp witness divergence, Rich toolchain header, version-resource identity keys, Authenticode certificate, COFF symbol table, home-path assert strings, overlay bytes); blank-in-place strip, masked SHA-256 proof, signed binaries refused
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -303,6 +305,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-635 tests, 40 MCP tools, 50 examples.
+641 tests, 42 MCP tools, 51 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

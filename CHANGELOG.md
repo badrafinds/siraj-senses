@@ -1,5 +1,29 @@
 # Changelog
 ## Unreleased
+- **PE container mirror** (`pe`, `senses_pe_facts` +
+  `senses_strip_pe` tools, CLI `pe`): the release build names
+  its builder -- the debug directory's CodeView record holds
+  the absolute PDB path exactly as the build machine spelled
+  it (routinely C:\\Users\\<name>\\..., classified
+  home-user/CI/absolute/relative/filename, never echoed)
+  plus the GUID+age that correlate this binary with any PDB
+  that surfaces; modern SDKs add a PDB-checksum entry, an
+  embedded Portable PDB inside the binary, or a reproducible
+  marker. Witness-divergence census: COFF vs per-entry debug
+  timestamps disagreeing, a reproducible marker beside a
+  wall-clock timestamp, Rich toolchain header (DanS..Rich
+  XOR entries), version-resource identity keys
+  (CompanyName/OriginalFilename/Comments, presence only),
+  Authenticode certificate, legacy COFF symbol table,
+  home-path assert/__FILE__ strings, overlay bytes.
+  Presence-only, values never echoed. Strip blanks
+  timestamps/linker/checksum/CodeView GUID-age-path/
+  PDB-checksum/embedded-PDB/Rich/symbol-table/home strings
+  in place (size-preserving), masked SHA-256 proving only
+  blanked ranges changed; signed binaries refused (blanking
+  invalidates Authenticode), version values/import-export
+  names/overlay kept as warnings. Example 51. Tests
+  635 -> 641, tools 40 -> 42.
 - **ELF container mirror** (`elf`, `senses_elf_facts` +
   `senses_strip_elf` tools, CLI `elf`, 2026-12-28): the binary
   names its builder -- DWARF debug sections embed

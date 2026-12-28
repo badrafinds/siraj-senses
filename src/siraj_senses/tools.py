@@ -338,6 +338,32 @@ def tool_schemas():
           "required": ["binary_path", "output_path"],
           "properties": {"binary_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_pe_facts", "description":
+         "PE executable (.exe/.dll) facts with zero models, "
+         "presence-only, nothing executed: build-machine "
+         "witness census -- CodeView PDB path classified "
+         "(home-user/CI/absolute/relative/filename, never "
+         "echoed) + GUID correlation, embedded Portable PDB, "
+         "PDB checksum, COFF vs debug timestamp divergence, "
+         "Rich toolchain header, version-resource identity "
+         "keys, Authenticode certificate, COFF symbol table, "
+         "home-path strings, overlay bytes. share_gate verdict.",
+         "inputSchema": {"type": "object", "required": ["binary_path"],
+          "properties": {"binary_path": {"type": "string"}}}},
+        {"name": "senses_strip_pe", "description":
+         "Blank a PE executable before sharing: COFF/debug "
+         "timestamps, linker version, checksum, CodeView "
+         "GUID/age/PDB path, PDB-checksum and embedded-PDB "
+         "payloads, Rich header, COFF symbol table and "
+         "home-path strings blanked in place (size-preserving), "
+         "masked SHA-256 proving only blanked ranges changed, "
+         "pe_facts re-run on output. Signed binaries refused "
+         "(blanking invalidates Authenticode); version values, "
+         "import/export names and overlay kept as warnings.",
+         "inputSchema": {"type": "object",
+          "required": ["binary_path", "output_path"],
+          "properties": {"binary_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1145,6 +1171,21 @@ def dispatch(name, args=None, senses=None):
             from .elf import strip_elf_metadata
             try:
                 return strip_elf_metadata(
+                    args["binary_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "binary_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_pe_facts":
+            from .pe import pe_facts
+            try:
+                return pe_facts(args["binary_path"])
+            except FileNotFoundError as e:
+                return {"error": "binary_not_found", "hint": str(e)}
+        if name == "senses_strip_pe":
+            from .pe import strip_pe_metadata
+            try:
+                return strip_pe_metadata(
                     args["binary_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "binary_not_found", "hint": str(e)}
