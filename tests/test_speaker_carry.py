@@ -93,5 +93,76 @@ class SpeakerCarry(unittest.TestCase):
                          "speaker_return_restore")
 
 
+
+class BoundaryFragility(unittest.TestCase):
+    def hist(self, flip):
+        return [item(0, 2, "Zephyrine owns roadmap", speaker="A",
+                     decision="accept"),
+                item(2.3, 4, "ship Friday?", speaker="B",
+                     decision="accept"),
+                item(4.3, 4.52, "no", speaker="A",
+                     decision="accept", boundary_flip_s=flip)]
+
+    def test_fragile_turn_gets_no_restore(self):
+        plan = context_carry_plan(self.hist(0.03))
+        self.assertFalse(plan[2]["carry"])
+        self.assertEqual(plan[2]["reason"], "boundary_fragile")
+        self.assertTrue(plan[2]["boundary_fragile"])
+
+    def test_solid_turn_restores_normally(self):
+        plan = context_carry_plan(self.hist(0.61))
+        self.assertEqual(plan[2]["reason"], "speaker_return_restore")
+        self.assertFalse(plan[2]["boundary_fragile"])
+
+    def test_fragile_never_banks_nor_evicts(self):
+        plan = context_carry_plan(self.hist(0.03) + [
+            item(5, 6.5, "B alone", speaker="B", decision="accept"),
+            item(6.8, 8.5, "A returns clean", speaker="A",
+                 decision="accept", boundary_flip_s=0.61)])
+        # Original A tail restored, not the fragile "no".
+        self.assertEqual(plan[4]["prompt"], "Zephyrine owns roadmap")
+        self.assertEqual(plan[4]["source_index"], 0)
+
+    def test_fragile_previous_seeds_at_halved_cap(self):
+        plan = context_carry_plan([
+            item(0, 0.3, "no " + "x" * 300, speaker="A",
+                 decision="accept", boundary_flip_s=0.02),
+            item(0.6, 2, "same speaker continues", speaker="A",
+                 decision="accept")], max_prompt_chars=200)
+        self.assertTrue(plan[1]["fragile_previous"])
+        self.assertEqual(plan[1]["prompt_cap_chars"], 100)
+        self.assertLessEqual(len(plan[1]["prompt"]), 100)
+
+    def test_same_speaker_fragile_incoming_not_primed(self):
+        plan = context_carry_plan([
+            item(0, 2, "alpha", speaker="A", decision="accept"),
+            item(2.3, 2.5, "no", speaker="A", decision="accept",
+                 boundary_flip_s=0.05)])
+        self.assertEqual(plan[1]["reason"], "boundary_fragile")
+
+    def test_unlabelled_and_missing_flip_unaffected(self):
+        plan = context_carry_plan([
+            item(0, 2, "alpha", decision="accept"),
+            item(2.3, 4, "beta", decision="accept",
+                 boundary_flip_s=0.01)])
+        self.assertTrue(plan[1]["carry"])  # no identity asserted
+        plan = context_carry_plan(self.hist(None)[:2] + [
+            item(4.3, 6, "A again", speaker="A",
+                 decision="accept")])
+        self.assertEqual(plan[2]["reason"], "speaker_return_restore")
+
+    def test_next_context_and_tool_and_validation(self):
+        ctx = next_context(self.hist(0.03)[:2], 4.3,
+                           next_speaker="A",
+                           next_boundary_flip_s=0.03)
+        self.assertEqual(ctx["reason"], "boundary_fragile")
+        out = dispatch("senses_context_carry",
+                       {"history": self.hist(0.03)})
+        self.assertEqual(out["plan"][2]["reason"],
+                         "boundary_fragile")
+        with self.assertRaises(ValueError):
+            context_carry_plan([], boundary_fragility_s=-1)
+
+
 if __name__ == "__main__":
     unittest.main()

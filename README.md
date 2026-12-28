@@ -139,6 +139,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/55_prompt_digit_masking.py](examples/55_prompt_digit_masking.py) — prompt digit-masking: carried ASR prompts keep names/style, not values (standalone numbers/amounts/identifiers and spelled digit-word readback runs masked out, Q3-style vocabulary stays, continued utterances exempt) so a wrong digit never primes the next decode
 - [examples/56_overlap_guard.py](examples/56_overlap_guard.py) — overlap guard: an overlapped turn (two voices blended into one transcript) never seeds the next decode, is never primed itself, and never enters the speaker carry bank; backchannel overlap_ratio tolerated, clean bank restore not blocked by another speaker's overlap
 - [examples/57_reanchor_guard.py](examples/57_reanchor_guard.py) — post-overlap re-anchor guard: a short clean turn right after overlap has a fragile speaker label, so no bank restore, no banking, halved seed cap; a long turn re-anchors itself
+- [examples/58_boundary_fragility.py](examples/58_boundary_fragility.py) — boundary-fragility guard: caller-measured flip distance |boundary − midpoint| ≤0.1s means the speaker label flips on a tiny shift, so no restore/priming, no banking, halved seed cap; solid labels restore normally
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -312,6 +313,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-683 tests, 45 MCP tools, 57 examples.
+690 tests, 45 MCP tools, 58 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

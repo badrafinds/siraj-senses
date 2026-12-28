@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Boundary-fragility guard**
+  (`context_carry_plan(boundary_fragility_s=0.1)`,
+  `next_context(next_boundary_flip_s=)`, example 58):
+  word-to-speaker assignment flips when the diarization
+  boundary crosses the word's midpoint, so the caller-measured
+  flip distance `|boundary - midpoint|` says how fragile a
+  label is -- a short "no" can flip on 0.03 s while solid
+  words sit 0.6 s+ away. A labelled turn at or below the
+  threshold gets no speaker-specific seed (neither bank
+  restore nor previous tail, `boundary_fragile`), never banks
+  and does not evict, and seeds the next decode at the
+  re-anchor-scaled cap. No preceding overlap or short
+  duration required; unlabelled carry and items without
+  `boundary_flip_s` are unaffected. Blind spot stated: a turn
+  the diarizer missed entirely has no nearby boundary and
+  looks solid. Entries report `boundary_fragile`/
+  `fragile_previous`; `senses_context_carry` gains the dial.
+  Tests 683 -> 690.
 - **Post-overlap re-anchor guard**
   (`context_carry_plan(reanchor_window_s=0.8,
   reanchor_max_duration_s=1.0, reanchor_prompt_ratio=0.5)`,

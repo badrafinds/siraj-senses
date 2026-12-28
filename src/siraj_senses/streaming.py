@@ -409,7 +409,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        overlap_tolerance=0.1,
                        reanchor_window_s=0.8,
                        reanchor_max_duration_s=1.0,
-                       reanchor_prompt_ratio=0.5):
+                       reanchor_prompt_ratio=0.5,
+                       boundary_fragility_s=0.1):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -475,6 +476,25 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     backchannel, not blend; explicit ``overlap=True`` or 2+
     named ``speakers`` always count.
 
+    Boundary-fragility guard (optional ``boundary_flip_s`` per
+    item): word-to-speaker assignment flips when the diarization
+    boundary crosses the word's midpoint, so the distance the
+    boundary must move to hand the turn to the other speaker,
+    ``|boundary - midpoint|``, measures how fragile the label
+    is -- a short reply beside a boundary can flip on a 30 ms
+    shift while solid words sit 0.6 s+ away. A turn whose
+    ``boundary_flip_s`` is at or below ``boundary_fragility_s``
+    (default 0.1) is fragile: no speaker-return restore onto it
+    (``boundary_fragile``), it never banks and does not evict,
+    and it seeds the next decode at the re-anchor-scaled cap.
+    Unlike the re-anchor guard this needs no preceding overlap
+    and no short duration -- the measured flip distance is the
+    evidence. Blind spot, stated plainly: a turn the diarizer
+    missed entirely has no nearby boundary, so its flip
+    distance looks large and this guard cannot see it; overlap
+    and re-anchor guards cover part of that hole. Items without
+    ``boundary_flip_s`` are unaffected.
+
     ``history`` is ordered dicts with ``start``/``end`` seconds
     and ``text``, plus optional ``continued``, ``decision`` and
     ``loop`` (auto-detected from the text when absent). Returns
@@ -495,9 +515,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError("reanchor window/duration must be >= 0")
     if not 0 < reanchor_prompt_ratio <= 1:
         raise ValueError("reanchor_prompt_ratio must be in (0, 1]")
+    if boundary_fragility_s < 0:
+        raise ValueError("boundary_fragility_s must be >= 0")
     plan = []
     prev = None
     reanchoring = False
+    fragile = False
+
+    def _fragile(it):
+        flip = it.get("boundary_flip_s")
+        return flip is not None and float(flip) <= boundary_fragility_s
     bank = {}  # speaker -> {text, end, index} last trusted turn
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
@@ -518,6 +545,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                             overlap_tolerance),
                          "post_overlap_reanchor": False,
                          "reanchor_previous": False,
+                         "boundary_fragile": _fragile(item),
+                         "fragile_previous": False,
                          "prompt_cap_chars": max_prompt_chars})
         else:
             gap = round(max(0.0, start - prev["end"]), 3)
@@ -539,6 +568,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                            and end - start
                            <= reanchor_max_duration_s)
             reanchor_prev = bool(prev.get("_reanchoring"))
+            fragile = _fragile(item)
+            fragile_prev = bool(prev.get("_fragile"))
             if overlap_cur:
                 # Two voices arriving: no prompt may prime a
                 # blended decode, not even the speaker's own
@@ -547,6 +578,15 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             elif (text and not loop and not overlap_prev
                     and prev.get("continued")):
                 carry, reason = True, "continued_utterance"
+            elif fragile and cur_spk is not None:
+                # A tiny boundary shift hands this labelled
+                # turn to the other speaker: no speaker-specific
+                # seed may prime it -- neither a banked restore
+                # nor the previous speaker's tail. Unlabelled
+                # chronological carry is unaffected (no identity
+                # is being asserted), as is a continued segment
+                # above (same utterance, label is noise).
+                carry, reason = False, "boundary_fragile"
             elif speaker_change:
                 # The seed would be the incoming speaker's own
                 # banked tail, so the previous speaker's loop /
@@ -586,7 +626,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 carry, reason = True, "short_pause_trusted"
             prompt, truncated = None, False
             cap = max_prompt_chars
-            if reanchor_prev:
+            if reanchor_prev or fragile_prev:
                 cap = max(1, int(max_prompt_chars
                                  * reanchor_prompt_ratio))
             digits_masked, digit_classes = 0, []
@@ -614,12 +654,17 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "overlap_incoming": overlap_cur,
                          "post_overlap_reanchor": reanchoring,
                          "reanchor_previous": reanchor_prev,
+                         "boundary_fragile": fragile,
+                         "fragile_previous": fragile_prev,
                          "prompt_cap_chars": cap})
         # Bank maintenance for THIS item: only a trusted,
         # non-looped, non-empty labelled turn may be restored
         # when its speaker returns; anything else evicts.
         spk = item.get("speaker")
-        if spk is not None and (reanchoring or _is_overlapped(
+        if prev is None:
+            fragile = _fragile(item)
+        if spk is not None and (reanchoring or fragile
+                                or _is_overlapped(
                 item, overlap_tolerance)):
             # Blended turn: never banked, but it is not this
             # speaker's poison either -- their earlier clean
@@ -637,7 +682,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             else:
                 bank.pop(spk, None)
         prev = {**item, "start": start, "end": end,
-                "_reanchoring": reanchoring}
+                "_reanchoring": reanchoring, "_fragile": fragile}
     return plan
 
 
@@ -648,7 +693,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  overlap_tolerance=0.1, reanchor_window_s=0.8,
                  reanchor_max_duration_s=1.0,
                  reanchor_prompt_ratio=0.5,
-                 next_duration_s=0.0):
+                 next_duration_s=0.0, boundary_fragility_s=0.1,
+                 next_boundary_flip_s=None):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -662,6 +708,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         probe_item["speaker"] = next_speaker
     if next_overlap:
         probe_item["overlap"] = True
+    if next_boundary_flip_s is not None:
+        probe_item["boundary_flip_s"] = float(next_boundary_flip_s)
     probe = [*history, probe_item]
     return context_carry_plan(
         probe, max_gap_s=max_gap_s,
@@ -671,7 +719,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         overlap_tolerance=overlap_tolerance,
         reanchor_window_s=reanchor_window_s,
         reanchor_max_duration_s=reanchor_max_duration_s,
-        reanchor_prompt_ratio=reanchor_prompt_ratio)[-1]
+        reanchor_prompt_ratio=reanchor_prompt_ratio,
+        boundary_fragility_s=boundary_fragility_s)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
