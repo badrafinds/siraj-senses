@@ -1,4 +1,5 @@
 import bz2, gzip, io, lzma, os, struct, sys, tarfile, tempfile, unittest
+from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from siraj_senses import tar_facts, strip_tar_metadata
 from siraj_senses.tools import dispatch, tool_schemas
@@ -59,7 +60,7 @@ class TarMirror(unittest.TestCase):
     def test_gzip_wrapper_and_appended_bytes(self):
         with tempfile.TemporaryDirectory() as d:
             p = f"{d}/share.tar"; make(p, tarfile.USTAR_FORMAT)
-            raw = open(p, "rb").read()
+            raw = Path(p).read_bytes()
             gz = f"{d}/share.tgz"
             with open(gz, "wb") as fh:
                 with gzip.GzipFile(filename="orig-name.tar",
@@ -74,7 +75,7 @@ class TarMirror(unittest.TestCase):
                           f["metadata_leaks"])
             self.assertNotIn("orig-name", str(f))
             app = f"{d}/app.tar"
-            open(app, "wb").write(raw + b"X" * 100)
+            Path(app).write_bytes(raw + b"X" * 100)
             self.assertIn("appended_bytes_after_end_blocks",
                           tar_facts(app)["metadata_leaks"])
 
@@ -113,13 +114,13 @@ class TarMirror(unittest.TestCase):
 class WrapperMirror(unittest.TestCase):
     def _raw(self, d):
         p = f"{d}/share.tar"; make(p)
-        return open(p, "rb").read()
+        return Path(p).read_bytes()
 
     def test_xz_inner_censused_check_named(self):
         with tempfile.TemporaryDirectory() as d:
             raw = self._raw(d)
             p = f"{d}/share.tar.xz"
-            open(p, "wb").write(lzma.compress(
+            Path(p).write_bytes(lzma.compress(
                 raw, check=lzma.CHECK_NONE))
             f = tar_facts(p)
             self.assertEqual(f["wrapper"], "xz")
@@ -140,13 +141,13 @@ class WrapperMirror(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             raw = self._raw(d)
             p = f"{d}/a.tar.xz"
-            open(p, "wb").write(lzma.compress(raw) + b"JUNKJUNK")
+            Path(p).write_bytes(lzma.compress(raw) + b"JUNKJUNK")
             f = tar_facts(p)
             self.assertIn("wrapper_trailing_bytes",
                           f["metadata_leaks"])
             self.assertEqual(f["format"], "tar")
             p2 = f"{d}/b.tar.bz2"
-            open(p2, "wb").write(bz2.compress(raw) * 2)
+            Path(p2).write_bytes(bz2.compress(raw) * 2)
             f2 = tar_facts(p2)
             self.assertEqual(f2["wrapper"], "bzip2")
             self.assertIn("wrapper_concatenated_streams",
@@ -159,7 +160,7 @@ class WrapperMirror(unittest.TestCase):
             frame = b"\x28\xb5\x2f\xfd" + bytes([0x20, 5]) + \
                 struct.pack("<I", (5 << 3) | 1)[:3] + b"hello"
             p = f"{d}/x.tar.zst"
-            open(p, "wb").write(skip + frame)
+            Path(p).write_bytes(skip + frame)
             f = tar_facts(p)
             self.assertEqual(f["format"], "compressed_wrapper")
             self.assertIn("zstd_skippable_frame_user_data",
@@ -175,7 +176,7 @@ class WrapperMirror(unittest.TestCase):
             # descriptor: FCS flag 0, not single, dictID flag 1
             frame = b"\x28\xb5\x2f\xfd" + bytes([0x01, 0x00, 7]) + \
                 struct.pack("<I", 1)[:3] + b"Z"
-            p = f"{d}/x.zst"; open(p, "wb").write(frame)
+            p = f"{d}/x.zst"; Path(p).write_bytes(frame)
             f = tar_facts(p)
             self.assertIn("zstd_dictionary_id", f["metadata_leaks"])
 

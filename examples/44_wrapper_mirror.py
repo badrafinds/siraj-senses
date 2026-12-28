@@ -23,7 +23,7 @@ with tarfile.open(fileobj=buf, mode="w",
 
 with tempfile.TemporaryDirectory() as d:
     xz = f"{d}/share.tar.xz"
-    open(xz, "wb").write(
+    pathlib.Path(xz).write_bytes(
         lzma.compress(buf.getvalue(), check=lzma.CHECK_NONE)
         + b"JUNKJUNK")
     f = tar_facts(xz)
@@ -36,6 +36,6 @@ with tempfile.TemporaryDirectory() as d:
     frame = b"\x28\xb5\x2f\xfd" + bytes([0x20, 5]) + \
         struct.pack("<I", (5 << 3) | 1)[:3] + b"hello"
     zst = f"{d}/share.tar.zst"
-    open(zst, "wb").write(skip + frame)
+    pathlib.Path(zst).write_bytes(skip + frame)
     f = tar_facts(zst)
     print(f"zstd gate={f['share_gate']} leaks={f['metadata_leaks']}")

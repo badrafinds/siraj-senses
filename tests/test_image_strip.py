@@ -1,5 +1,6 @@
 """Selective lossless stripper: fix beside the share_gate."""
 import os, struct, sys, tempfile, unittest, zlib
+from pathlib import Path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from siraj_senses import dispatch, image_facts, strip_image_metadata
 
@@ -46,7 +47,7 @@ class TestImageStrip(unittest.TestCase):
         self.assertEqual(r["verdict"], "ready_to_share")
         self.assertIn("tEXt", r["removed"])
         self.assertEqual(r["trailing_bytes_removed"], 54)
-        self.assertNotIn(b"secret prompt", open(out, "rb").read())
+        self.assertNotIn(b"secret prompt", Path(out).read_bytes())
         self.assertEqual(image_facts(out)["share_gate"],
                          "ok_no_trailing_or_leak_found")
 
@@ -83,7 +84,7 @@ class TestImageStrip(unittest.TestCase):
         seg = b"\xff\xe2" + struct.pack(">H", len(icc) + 2) + icc
         r, out = self.strip(_jpeg(extra_segments=seg), ".jpg")
         self.assertIn("icc_profile", r["kept"])
-        self.assertIn(b"ICC_PROFILE", open(out, "rb").read())
+        self.assertIn(b"ICC_PROFILE", Path(out).read_bytes())
 
     def test_webp_exif_dropped_flags_and_riff_size_fixed(self):
         def chunk(t, d):
@@ -94,7 +95,7 @@ class TestImageStrip(unittest.TestCase):
             + chunk(b"VP8L", b"\x2f\x00\x00\x00\x00")
         webp = b"RIFF" + struct.pack("<I", 4 + len(body)) + b"WEBP" + body
         r, out = self.strip(webp + b"trailing!", ".webp")
-        data = open(out, "rb").read()
+        data = Path(out).read_bytes()
         self.assertIn("EXIF", r["removed"])
         self.assertTrue(r["payload_identical"])
         self.assertEqual(struct.unpack("<I", data[4:8])[0], len(data) - 8)
@@ -111,7 +112,7 @@ class TestImageStrip(unittest.TestCase):
         self.assertIn("gif_comment", r["removed"])
         self.assertIn("gif_animation_loop", r["kept"])
         self.assertTrue(r["payload_identical"])
-        self.assertNotIn(b"hello", open(out, "rb").read())
+        self.assertNotIn(b"hello", Path(out).read_bytes())
 
     def test_refuses_inplace_and_unknown_no_output(self):
         fd, src = tempfile.mkstemp(suffix=".bin")
