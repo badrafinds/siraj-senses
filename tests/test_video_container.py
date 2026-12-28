@@ -220,6 +220,49 @@ class VideoContainer(unittest.TestCase):
         self.assertEqual(f["metadata_census"]["timed_tracks"][0]
                          ["family"], "subtitle")
 
+    def test_telemetry_srt_sidecar_rank4_no_values_echoed(self):
+        p = f"{self.d.name}/DJI_0042.mp4"
+        make_mp4(p, trailing=b"")
+        pathlib.Path(f"{self.d.name}/DJI_0042.SRT").write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\n"
+            "[latitude: 37.7749] [longitude: -122.4194] "
+            "[rel_alt: 42.3]\n")
+        pathlib.Path(f"{self.d.name}/OTHER.SRT").write_text(
+            "[latitude: 1] [longitude: 2]\n")
+        f = video_facts(p)
+        self.assertIn("telemetry_gps_sidecar", f["metadata_leaks"])
+        self.assertEqual(f["leak_rank"], 4)
+        self.assertEqual([sc["extension"] for sc in f["sidecars"]],
+                         ["srt"])
+        self.assertNotIn("37.7749", repr(f))
+
+    def test_plain_subtitle_and_proxy_sidecars_rank2(self):
+        p = f"{self.d.name}/clip.mp4"
+        make_mp4(p, trailing=b"")
+        pathlib.Path(f"{self.d.name}/clip.srt").write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\nhello world\n")
+        pathlib.Path(f"{self.d.name}/clip.LRV").write_bytes(b"\x00" * 10)
+        f = video_facts(p)
+        kinds = {sc["kind"]: sc["rank"] for sc in f["sidecars"]}
+        self.assertEqual(kinds, {"subtitle_sidecar": 2,
+                                 "proxy_video_sidecar": 2})
+        self.assertNotIn("telemetry_gps_sidecar",
+                         f["metadata_leaks"])
+
+    def test_strip_warns_gps_sidecar_beside_original(self):
+        p = f"{self.d.name}/flight.mp4"
+        make_mp4(p, trailing=b"")
+        pathlib.Path(f"{self.d.name}/flight.gpx").write_text(
+            "<gpx><trk><trkseg><trkpt lat='1' lon='2'/></trkseg>"
+            "</trk></gpx>")
+        r = strip_video_metadata(p, f"{self.d.name}/clean.mp4")
+        self.assertTrue(any("GPS sidecar" in w
+                            for w in r["warnings"]))
+        # clean.mp4 has no same-stem sidecar: gate judges the file
+        self.assertEqual(video_facts(
+            f"{self.d.name}/clean.mp4")["sidecars"], [])
+
+
     def test_tools_registered(self):
         names = [t["name"] for t in tool_schemas()]
         self.assertIn("senses_video_facts", names)

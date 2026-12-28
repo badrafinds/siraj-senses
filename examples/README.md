@@ -68,6 +68,7 @@ missing and what it would unlock instead of faking a result
 - [38_flac_ogg_container.py](38_flac_ogg_container.py) — FLAC/Ogg mirror: Vorbis-comment keys, nonzero padding, chained Ogg links, re-page strip with payload-hash proof
 - [39_video_container.py](39_video_container.py) — video container mirror: MP4/MOV + WebM/MKV leak census presence-only, MP4 strip with stco/co64 offset rewrite + mdat payload-hash proof
 - [40_timed_telemetry_tracks.py](40_timed_telemetry_tracks.py) — timed telemetry tracks: gpmd/djmd/camm GPS-track census rank 4, Matroska subtitle tracks, strip RETAINED warning
+- [41_sidecar_join.py](41_sidecar_join.py) — sidecar join: same-stem .SRT flight log rank 4, GPX/KML/.THM/.LRV/.LRF/.M4A siblings in the share gate
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

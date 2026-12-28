@@ -12,7 +12,15 @@ telemetry TRACK (GoPro gpmd/GPMF ~18 Hz GPS, DJI djmd/dbgi
 protobuf flight log, Google camm) is not a tag at all: tag
 clearing and box stripping both leave the per-second position
 track in place, so handler+codec are censused per track and the
-stripper warns instead of calling such output clean. Census here is
+stripper warns instead of calling such output clean. And the
+container is not the whole recording: a same-stem sidecar beside
+it (DJI .SRT per-second GPS flight log -- first point is usually
+the home/takeoff point -- GPX/KML track, .THM thumbnail carrying
+its own EXIF, GoPro .LRV / DJI .LRF proxy clip, separate .M4A
+audio) travels whenever the folder or zip is shared, however
+clean the video itself is, so sidecars are censused by extension
++ presence-only content sniff (telemetry keywords, never values).
+Census here is
 PRESENCE ONLY: coordinate strings, tag values, attachment names
 and chapter titles are never echoed. Structural walk only, capped;
 mdat/Cluster payload is never decoded, so frame/sample-hidden data
@@ -478,6 +486,67 @@ def _ebml_facts(path, size_bytes):
         "truncated_element" in census
 
 
+_SIDECARS = {  # ext -> (kind, leak, rank); sniff may raise rank
+    "srt": ("subtitle_sidecar", "subtitle_sidecar", 2),
+    "vtt": ("subtitle_sidecar", "subtitle_sidecar", 2),
+    "gpx": ("gps_track_sidecar", "gps_track_sidecar", 4),
+    "kml": ("gps_track_sidecar", "gps_track_sidecar", 4),
+    "thm": ("thumbnail_sidecar", "thumbnail_sidecar", 3),
+    "lrv": ("proxy_video_sidecar", "proxy_video_sidecar", 2),
+    "lrf": ("proxy_video_sidecar", "proxy_video_sidecar", 2),
+    "xmp": ("xmp_sidecar", "xmp_sidecar", 3),
+    "m4a": ("separate_audio_sidecar", "separate_audio_sidecar", 2),
+    "wav": ("separate_audio_sidecar", "separate_audio_sidecar", 2),
+}
+_TELEMETRY_WORDS = (b"latitude", b"longitude", b"rel_alt",
+                    b"abs_alt", b"gps", b"home_lat", b"distance")
+
+
+def _sidecars(path, leaks):
+    """Same-stem siblings: the recording beside the container.
+
+    Extension + capped presence-only sniff; file names beyond the
+    shared stem, coordinates and subtitle text never echoed. A
+    telemetry SRT is a flight log wearing a subtitle extension:
+    keyword presence raises it to rank 4. Unreadable directory =
+    empty list, never a fabricated absence claim elsewhere.
+    """
+    folder = os.path.dirname(os.path.abspath(str(path)))
+    stem = os.path.splitext(os.path.basename(str(path)))[0].lower()
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    out = []
+    for name in sorted(names):
+        nstem, _, ext = name.rpartition(".")
+        ext = ext.lower()
+        if nstem.lower() != stem or ext not in _SIDECARS:
+            continue
+        full = os.path.join(folder, name)
+        if os.path.abspath(full) == os.path.abspath(str(path)) \
+                or not os.path.isfile(full):
+            continue
+        kind, leak, rank = _SIDECARS[ext]
+        if ext in ("srt", "vtt", "gpx", "kml", "xmp"):
+            try:
+                with open(full, "rb") as f:
+                    head = f.read(65536).lower()
+            except OSError:
+                head = b""
+            if ext in ("srt", "vtt") and any(
+                    w in head for w in _TELEMETRY_WORDS):
+                kind, leak, rank = ("telemetry_sidecar",
+                                    "telemetry_gps_sidecar", 4)
+            elif ext == "xmp" and b"gps" in head:
+                leak, rank = "gps_xmp_sidecar", 4
+        _leak(leaks, leak, rank)
+        out.append({"kind": kind, "extension": ext,
+                    "size_bytes": os.path.getsize(full),
+                    "rank": rank})
+    return out
+
+
 def video_facts(path):
     """Container facts for MP4/MOV/WebM/MKV, zero models.
 
@@ -499,18 +568,24 @@ def video_facts(path):
         fmt, census, leaks, trailing, tkind, trank, truncated = \
             _mp4_facts(path, size_bytes)
     else:
+        leaks = {}
+        sidecars = _sidecars(path, leaks)
         return {"format": "unknown", "size_bytes": size_bytes,
                 "share_gate": "unknown_format_inspect_first",
-                "metadata_leaks": [], "trailing_bytes": None,
+                "sidecars": sidecars,
+                "metadata_leaks": sorted(leaks,
+                                         key=lambda k: -leaks[k]),
+                "trailing_bytes": None,
                 "boundary": "not an MP4/MOV/WebM/MKV container "
                             "by magic; nothing decoded"}
+    sidecars = _sidecars(path, leaks)
     leak_rank = max(leaks.values(), default=0)
     facts = {
         "format": fmt, "size_bytes": size_bytes,
         "extension_mismatch": bool(ext) and ext not in (
             fmt, "m4v" if fmt == "mp4" else fmt,
             "matroska" if fmt == "mkv" else fmt),
-        "metadata_census": census,
+        "metadata_census": census, "sidecars": sidecars,
         "metadata_leaks": sorted(leaks, key=lambda k: -leaks[k]),
         "leak_rank": leak_rank,
         "trailing_bytes": trailing, "trailing_kind": tkind,
@@ -673,6 +748,12 @@ def strip_video_metadata(path, output_path, keep_provenance=True):
             "not remove a gpmd/djmd/camm GPS track (its samples "
             "live in mdat); re-mux keeping only video+audio "
             "before sharing, this output is not clean")
+    if any(sc["rank"] >= 4 for sc in before.get("sidecars", [])):
+        warnings.append(
+            "GPS sidecar beside the ORIGINAL retained: stripping "
+            "the video does not touch a same-stem .SRT/.GPX/.KML "
+            "flight log; do not share the folder/zip, share the "
+            "stripped file alone")
     if keep_provenance and after["metadata_census"].get(
             "c2pa_provenance"):
         warnings.append("C2PA provenance kept: binding not "
