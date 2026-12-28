@@ -90,7 +90,7 @@ class Tools(unittest.TestCase):
     def test_schemas_mcp_shaped(self):
         tools = tool_schemas()
         self.assertEqual({t["name"] for t in tools},
-            {"senses_look","senses_image_facts", "senses_strip_image", "senses_audio_facts", "senses_strip_audio","senses_video_facts","senses_strip_video","senses_document_facts","senses_listen","senses_speak","senses_voices","senses_fuse",
+            {"senses_look","senses_image_facts", "senses_strip_image", "senses_audio_facts", "senses_strip_audio","senses_video_facts","senses_strip_video","senses_archive_facts","senses_strip_archive","senses_document_facts","senses_listen","senses_speak","senses_voices","senses_fuse",
              "senses_turn_check", "senses_doctor","senses_credibility","senses_record_outcome","senses_reconcile", "senses_readback", "senses_identifier_check", "senses_identifier_readback", "senses_replay","senses_read_document","senses_vad","senses_stream_listen"})
         for t in tools:
             self.assertEqual(t["inputSchema"]["type"], "object")

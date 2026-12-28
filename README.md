@@ -103,6 +103,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/39_video_container.py](examples/39_video_container.py) — video container mirror: MP4/MOV box census (GPS atom/Apple location key, device/encoder, unknown uuid, nonzero free padding, trailing payload) + WebM/MKV EBML census (embedded-file attachments, hidden chapters, LOCATION tag, nonzero Void), lossless MP4 strip with stco/co64 chunk-offset rewrite and mdat payload-hash proof
 - [examples/40_timed_telemetry_tracks.py](examples/40_timed_telemetry_tracks.py) — timed telemetry tracks: GoPro gpmd/GPMF, DJI djmd/dbgi and Google camm GPS tracks censused per handler+codec (rank 4, handler names classified never echoed), Matroska subtitle tracks named, strip warns RETAINED instead of calling telemetry output clean
 - [examples/41_sidecar_join.py](examples/41_sidecar_join.py) — sidecar join: same-stem DJI .SRT GPS flight log (rank 4, keywords only never coordinates), GPX/KML tracks, .THM/.LRV/.LRF/.M4A siblings censused in the share gate; strip warns the sidecar beside the original is untouched
+- [examples/42_archive_mirror.py](examples/42_archive_mirror.py) — archive mirror: the ZIP re-leaks what strippers removed (central directory readable even when encrypted, uid/gid + NTFS/UT extras, DOS-vs-UTC timezone inference, comments, __MACOSX AppleDouble, SFX stub/appended bytes); rebuild strip drops junk/extras/comments, payloads SHA-256 proven
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -276,6 +277,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-589 tests.
+593 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

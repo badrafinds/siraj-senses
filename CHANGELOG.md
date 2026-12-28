@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **Archive container mirror** (`archive`, `senses_archive_facts`
+  + `senses_strip_archive` tools, CLI `archive`): the ZIP shared
+  after stripping re-leaks at archive level -- central directory
+  never compressed/encrypted (inventory readable for password
+  entries), uid/gid (0x7875) + NTFS/UT extra fields, DOS-local
+  vs UT-UTC timezone inference, archive/entry comments,
+  __MACOSX/._ AppleDouble + .DS_Store/Thumbs.db, symlink/setuid,
+  sensitive/traversal/duplicate names, prepended SFX stub,
+  appended bytes after EOCD -- presence-only, names/values never
+  echoed, one share_gate. Strip rebuilds junk-free, comments/
+  extras removed, times/permissions normalised, payloads
+  SHA-256 proven decompressed-identical; encrypted/symlink/
+  duplicate/bomb-shaped refused. Example 42. Tests 589 -> 593,
+  tools 24 -> 26.
 - **Timed telemetry track census** (`video`): run #38 extension.
   GoPro gpmd/GPMF, DJI djmd/dbgi and Google camm per-second GPS
   is a timed TRACK, not a tag -- tag clearing and box stripping

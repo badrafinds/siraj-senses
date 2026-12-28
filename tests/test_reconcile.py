@@ -131,7 +131,7 @@ class Reconcile(unittest.TestCase):
 
     def test_tool_dispatch_and_schema(self):
         names = [t["name"] for t in tool_schemas()]
-        assert "senses_reconcile" in names and len(names) == 24
+        assert "senses_reconcile" in names and len(names) == 26
         out = dispatch("senses_reconcile", GOOD)
         assert out["verdict"] == "reconciled"
         out = dispatch("senses_reconcile", {"total": "1,234"})

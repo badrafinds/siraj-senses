@@ -46,6 +46,8 @@ def main(argv=None):
     au.add_argument("file")
     vi = sub.add_parser("video", help="zero-model video container: MP4/MOV/WebM/MKV leak census + share_gate (GPS/device/attachments/trailing bytes, presence-only)")
     vi.add_argument("file")
+    ar = sub.add_parser("archive", help="zero-model ZIP archive: central-directory leak census + share_gate (uid/gid extras, comments, __MACOSX junk, stub/appended bytes, presence-only)")
+    ar.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
@@ -184,6 +186,11 @@ def main(argv=None):
     if a.cmd == "video":
         from .tools import dispatch
         out = dispatch("senses_video_facts", {"video_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "archive":
+        from .tools import dispatch
+        out = dispatch("senses_archive_facts", {"archive_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "document":

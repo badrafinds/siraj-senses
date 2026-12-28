@@ -109,6 +109,33 @@ def tool_schemas():
           "properties": {"video_path": {"type": "string"},
                          "output_path": {"type": "string"},
                          "keep_provenance": {"type": "boolean"}}}},
+        {"name": "senses_archive_facts", "description":
+         "ZIP archive container facts with zero models, nothing "
+         "extracted: central-directory census (never compressed "
+         "or encrypted, so names/sizes/times show even for "
+         "password entries), presence-only leak census (uid/gid "
+         "and NTFS/UT extra fields, DOS-vs-UTC timezone "
+         "inference, archive/entry comments, __MACOSX "
+         "AppleDouble + OS junk, symlink/setuid, sensitive/"
+         "traversal/duplicate names, prepended SFX stub, "
+         "appended bytes; names/values never echoed), "
+         "share_gate verdict.",
+         "inputSchema": {"type": "object", "required": ["archive_path"],
+          "properties": {"archive_path": {"type": "string"}}}},
+        {"name": "senses_strip_archive", "description":
+         "Rebuild a ZIP without archive-level leaks before "
+         "sharing: drops __MACOSX/AppleDouble + OS junk entries, "
+         "removes comments and extra fields (uid/gid, times), "
+         "normalises timestamps/permissions, drops prepended/"
+         "appended bytes, kept payloads SHA-256 proven "
+         "decompressed-identical, archive_facts re-run on "
+         "output. Encrypted/symlink/duplicate/bomb-shaped "
+         "refused; entry names kept, sensitive names warned. "
+         "Entry contents are identical, not cleaned.",
+         "inputSchema": {"type": "object",
+          "required": ["archive_path", "output_path"],
+          "properties": {"archive_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -799,6 +826,21 @@ def dispatch(name, args=None, senses=None):
                     keep_provenance=args.get("keep_provenance", True))
             except FileNotFoundError as e:
                 return {"error": "video_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_archive_facts":
+            from .archive import archive_facts
+            try:
+                return archive_facts(args["archive_path"])
+            except FileNotFoundError as e:
+                return {"error": "archive_not_found", "hint": str(e)}
+        if name == "senses_strip_archive":
+            from .archive import strip_archive_metadata
+            try:
+                return strip_archive_metadata(
+                    args["archive_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "archive_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_document_facts":
