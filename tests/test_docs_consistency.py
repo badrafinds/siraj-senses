@@ -33,6 +33,33 @@ class DocsConsistency(unittest.TestCase):
                     broken.append(f"{md.relative_to(ROOT)} -> {target}")
         self.assertEqual([], broken, f"broken internal links: {broken}")
 
+    def test_every_cli_subcommand_is_in_readme(self):
+        # Maintenance 2026-12-28: audio/video/archive/document/turn/
+        # readback/check-id/reconcile/fuse/serve shipped but were absent
+        # from the README CLI block. Guard the whole surface, with a
+        # word boundary so "cli tools" cannot cover "cli tool".
+        cli = (ROOT / "src" / "siraj_senses" / "cli.py").read_text(
+            encoding="utf-8")
+        commands = re.findall(r'(?m)^\s*\w+ = sub\.add_parser\("([^"]+)"'
+                              r'|^\s*sub\.add_parser\("([^"]+)"', cli)
+        names = sorted({a or b for a, b in commands})
+        self.assertTrue(names, "no CLI subcommands found -- wrong root?")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        missing = [name for name in names
+                   if not re.search(rf"cli {re.escape(name)}(?![\w-])",
+                                    readme)]
+        self.assertEqual([], missing,
+                         f"CLI subcommands not in README: {missing}")
+
+    def test_every_example_is_in_examples_readme(self):
+        index = (ROOT / "examples" / "README.md").read_text(
+            encoding="utf-8")
+        examples = sorted(p.name for p in (ROOT / "examples").glob("*.py"))
+        missing = [name for name in examples
+                   if f"({name})" not in index]
+        self.assertEqual([], missing,
+                         f"examples not in examples/README: {missing}")
+
     def test_version_strings_agree(self):
         init = (ROOT / "src" / "siraj_senses" / "__init__.py").read_text(
             encoding="utf-8")

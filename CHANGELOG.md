@@ -1,5 +1,11 @@
 # Changelog
 ## Unreleased
+- **README CLI surface completed** (maintenance): the CLI block was
+  missing audio/video/archive/document/turn/readback/check-id/
+  reconcile/fuse/tool/serve; all now listed and verified runnable,
+  with docs-consistency guards (every CLI subcommand in README,
+  every example in examples/README) so the front door cannot drift
+  silently again. Tests 593 -> 595.
 - **Archive container mirror** (`archive`, `senses_archive_facts`
   + `senses_strip_archive` tools, CLI `archive`): the ZIP shared
   after stripping re-leaks at archive level -- central directory

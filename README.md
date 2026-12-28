@@ -53,11 +53,22 @@ pip install -e ".[mouth]"       # Piper offline TTS
 PYTHONPATH=src python3 -m siraj_senses.cli read invoice.pdf   # local file -> Markdown
 PYTHONPATH=src python3 -m siraj_senses.cli read invoice.docx --db journal.db --session inv1  # + journal it
 PYTHONPATH=src python3 -m siraj_senses.cli look photo.jpg   # header facts always; YOLO+OCR when installed, named hints when not
+PYTHONPATH=src python3 -m siraj_senses.cli audio call.wav     # zero-model ears: signal facts + ASR-readiness, container leak census
+PYTHONPATH=src python3 -m siraj_senses.cli video clip.mp4     # zero-model video container: GPS/device/attachment leak census + share_gate
+PYTHONPATH=src python3 -m siraj_senses.cli archive share.zip  # zero-model ZIP: central-directory leak census + share_gate
+PYTHONPATH=src python3 -m siraj_senses.cli document contract.pdf  # container facts + parse-ready verdict before any parser
 PYTHONPATH=src python3 -m siraj_senses.cli vad call.wav       # voice windows (Silero ONNX, else stdlib energy VAD)
 PYTHONPATH=src python3 -m siraj_senses.cli stream call.wav --transcribe  # live ears: utterances print as they close, Whisper per utterance
+PYTHONPATH=src python3 -m siraj_senses.cli turn "that is all" --silence-ms 800  # semantic turn-taking: commit or wait
+PYTHONPATH=src python3 -m siraj_senses.cli readback claim.json  # digit-by-digit read-back plan for a numeric claim
+PYTHONPATH=src python3 -m siraj_senses.cli check-id luhn 79927398713  # check-digit verdict (well-formed only, never proof)
+PYTHONPATH=src python3 -m siraj_senses.cli reconcile invoice.json  # invoice arithmetic self-check
+PYTHONPATH=src python3 -m siraj_senses.cli fuse events.json   # fuse a JSON list of sense events
+PYTHONPATH=src python3 -m siraj_senses.cli tool senses_doctor  # run one agent tool by name
 PYTHONPATH=src python3 -m siraj_senses.cli voices ~/piper-voices  # per-voice license verdicts
 PYTHONPATH=src python3 -m siraj_senses.cli journal record examples/demo_events.json --session first
 PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stored senses
+PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only HTTP API (POST /fuse)
 ```
 
 ## Examples (all verified runnable)
