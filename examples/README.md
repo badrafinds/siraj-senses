@@ -70,6 +70,7 @@ missing and what it would unlock instead of faking a result
 - [40_timed_telemetry_tracks.py](40_timed_telemetry_tracks.py) — timed telemetry tracks: gpmd/djmd/camm GPS-track census rank 4, Matroska subtitle tracks, strip RETAINED warning
 - [41_sidecar_join.py](41_sidecar_join.py) — sidecar join: same-stem .SRT flight log rank 4, GPX/KML/.THM/.LRV/.LRF/.M4A siblings in the share gate
 - [42_archive_mirror.py](42_archive_mirror.py) — archive mirror: ZIP central-directory leak census (uid/gid extras, comments, __MACOSX junk, timezone inference) + rebuild strip with payload-hash proof
+- [43_tar_mirror.py](43_tar_mirror.py) — TAR mirror: uname/gname + pax atime/comment/xattr leak census + plain-ustar rebuild strip with payload-hash proof
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

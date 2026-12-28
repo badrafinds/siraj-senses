@@ -48,6 +48,8 @@ def main(argv=None):
     vi.add_argument("file")
     ar = sub.add_parser("archive", help="zero-model ZIP archive: central-directory leak census + share_gate (uid/gid extras, comments, __MACOSX junk, stub/appended bytes, presence-only)")
     ar.add_argument("file")
+    tr = sub.add_parser("tar", help="zero-model TAR archive: header/pax leak census + share_gate (uname/gname, uid/gid, atime/ctime/comment/xattr pax keys, appended bytes, presence-only)")
+    tr.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
@@ -191,6 +193,11 @@ def main(argv=None):
     if a.cmd == "archive":
         from .tools import dispatch
         out = dispatch("senses_archive_facts", {"archive_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "tar":
+        from .tools import dispatch
+        out = dispatch("senses_tar_facts", {"archive_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "document":

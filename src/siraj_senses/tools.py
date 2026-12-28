@@ -136,6 +136,32 @@ def tool_schemas():
           "required": ["archive_path", "output_path"],
           "properties": {"archive_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_tar_facts", "description":
+         "TAR archive container facts with zero models, nothing "
+         "extracted: manual 512-byte header walk (gzip inner "
+         "censused under a cap, gzip filename/mtime named), "
+         "presence-only leak census (uname/gname owner names in "
+         "plain text, uid/gid, pax atime/ctime/comment/"
+         "SCHILY.xattr/security keys -- keys only, values never "
+         "echoed, PaxHeaders pid path, GNU longname/sparse/"
+         "volume/dumpdir, symlink/hardlink/device nodes, "
+         "setuid, sensitive/traversal/duplicate names, junk, "
+         "appended bytes after end blocks), share_gate verdict.",
+         "inputSchema": {"type": "object", "required": ["archive_path"],
+          "properties": {"archive_path": {"type": "string"}}}},
+        {"name": "senses_strip_tar", "description":
+         "Rebuild plain ustar without creator leaks before "
+         "sharing: drops pax/GNU/junk entries, blanks uname/"
+         "gname, zeroes uid/gid/mtime, normalises modes, drops "
+         "appended bytes and any gzip wrapper, kept payloads "
+         "SHA-256 proven identical, tar_facts re-run on output. "
+         "Symlink/hardlink/device/sparse/duplicate/traversal "
+         "refused; entry names kept, sensitive names warned. "
+         "Entry contents are identical, not cleaned.",
+         "inputSchema": {"type": "object",
+          "required": ["archive_path", "output_path"],
+          "properties": {"archive_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -838,6 +864,21 @@ def dispatch(name, args=None, senses=None):
             from .archive import strip_archive_metadata
             try:
                 return strip_archive_metadata(
+                    args["archive_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "archive_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_tar_facts":
+            from .tarball import tar_facts
+            try:
+                return tar_facts(args["archive_path"])
+            except FileNotFoundError as e:
+                return {"error": "archive_not_found", "hint": str(e)}
+        if name == "senses_strip_tar":
+            from .tarball import strip_tar_metadata
+            try:
+                return strip_tar_metadata(
                     args["archive_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "archive_not_found", "hint": str(e)}

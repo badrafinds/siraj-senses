@@ -1,5 +1,18 @@
 # Changelog
 ## Unreleased
+- **TAR container mirror** (`tar`, `senses_tar_facts` +
+  `senses_strip_tar` tools, CLI `tar`): ZIP hides owners behind
+  numeric extras, ustar writes uname/gname as plain text in every
+  header plus uid/gid/mtime; pax headers add atime (last READ),
+  ctime, comment, SCHILY.xattr/security keys, PaxHeaders.<pid>
+  path; GNU longname/sparse/volume/dumpdir, symlink/hardlink/
+  device nodes, setuid, appended bytes after end blocks, gzip
+  original filename/mtime -- presence-only, names/values never
+  echoed (pax keys only), one share_gate. Strip rebuilds plain
+  ustar (owner blank, uid/gid/mtime zero, modes normalised,
+  pax/GNU/junk dropped), payloads SHA-256 proven identical;
+  link/device/sparse/duplicate/traversal refused. Example 43.
+  Tests 595 -> 600, tools 26 -> 28.
 - **README CLI surface completed** (maintenance): the CLI block was
   missing audio/video/archive/document/turn/readback/check-id/
   reconcile/fuse/tool/serve; all now listed and verified runnable,

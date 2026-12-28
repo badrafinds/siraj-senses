@@ -56,6 +56,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli look photo.jpg   # header facts alway
 PYTHONPATH=src python3 -m siraj_senses.cli audio call.wav     # zero-model ears: signal facts + ASR-readiness, container leak census
 PYTHONPATH=src python3 -m siraj_senses.cli video clip.mp4     # zero-model video container: GPS/device/attachment leak census + share_gate
 PYTHONPATH=src python3 -m siraj_senses.cli archive share.zip  # zero-model ZIP: central-directory leak census + share_gate
+PYTHONPATH=src python3 -m siraj_senses.cli tar share.tar  # zero-model TAR: header/pax leak census + share_gate (uname/gname, atime/ctime/comment/xattr keys)
 PYTHONPATH=src python3 -m siraj_senses.cli document contract.pdf  # container facts + parse-ready verdict before any parser
 PYTHONPATH=src python3 -m siraj_senses.cli vad call.wav       # voice windows (Silero ONNX, else stdlib energy VAD)
 PYTHONPATH=src python3 -m siraj_senses.cli stream call.wav --transcribe  # live ears: utterances print as they close, Whisper per utterance
@@ -115,6 +116,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/40_timed_telemetry_tracks.py](examples/40_timed_telemetry_tracks.py) — timed telemetry tracks: GoPro gpmd/GPMF, DJI djmd/dbgi and Google camm GPS tracks censused per handler+codec (rank 4, handler names classified never echoed), Matroska subtitle tracks named, strip warns RETAINED instead of calling telemetry output clean
 - [examples/41_sidecar_join.py](examples/41_sidecar_join.py) — sidecar join: same-stem DJI .SRT GPS flight log (rank 4, keywords only never coordinates), GPX/KML tracks, .THM/.LRV/.LRF/.M4A siblings censused in the share gate; strip warns the sidecar beside the original is untouched
 - [examples/42_archive_mirror.py](examples/42_archive_mirror.py) — archive mirror: the ZIP re-leaks what strippers removed (central directory readable even when encrypted, uid/gid + NTFS/UT extras, DOS-vs-UTC timezone inference, comments, __MACOSX AppleDouble, SFX stub/appended bytes); rebuild strip drops junk/extras/comments, payloads SHA-256 proven
+- [examples/43_tar_mirror.py](examples/43_tar_mirror.py) — TAR mirror: the tarball names its creator outright (uname/gname plain text, uid/gid, pax atime/ctime/comment/SCHILY.xattr keys, GNU longname/sparse/volume, symlink/device nodes, appended bytes, gzip filename/mtime); rebuild strip to plain ustar, payloads SHA-256 proven
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -288,6 +290,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-593 tests.
+600 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐
