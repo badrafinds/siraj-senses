@@ -413,7 +413,11 @@ def tool_schemas():
          "diarization) never seed, never get primed and never "
          "enter the bank -- two voices blended into one "
          "transcript must not prime the next decode; a small "
-         "overlap_ratio (backchannel) is tolerated. Prevents "
+         "overlap_ratio (backchannel) is tolerated. A short "
+         "clean turn within 0.8s after overlap is re-anchoring "
+         "(fragile speaker label): no bank restore, no "
+         "banking, halved seed cap; a long turn restores "
+         "normally. Prevents "
          "Whisper condition_on_previous_text poisoning across "
          "pauses and speakers.",
          "inputSchema": {"type": "object", "required": ["history"],
@@ -1281,7 +1285,13 @@ def dispatch(name, args=None, senses=None):
                     mask_prompt_digits=bool(args.get(
                         "mask_prompt_digits", True)),
                     overlap_tolerance=float(args.get(
-                        "overlap_tolerance", 0.1)))}
+                        "overlap_tolerance", 0.1)),
+                    reanchor_window_s=float(args.get(
+                        "reanchor_window_s", 0.8)),
+                    reanchor_max_duration_s=float(args.get(
+                        "reanchor_max_duration_s", 1.0)),
+                    reanchor_prompt_ratio=float(args.get(
+                        "reanchor_prompt_ratio", 0.5)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

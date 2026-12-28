@@ -138,6 +138,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/54_speaker_carry.py](examples/54_speaker_carry.py) — speaker-scoped carry bank: diarization speaker change resets (another person's words never prime this speaker), A-B-A return restores the speaker's own last trusted banked tail within 30s, stale/unknown resets, looped/untrusted turn evicts the bank
 - [examples/55_prompt_digit_masking.py](examples/55_prompt_digit_masking.py) — prompt digit-masking: carried ASR prompts keep names/style, not values (standalone numbers/amounts/identifiers and spelled digit-word readback runs masked out, Q3-style vocabulary stays, continued utterances exempt) so a wrong digit never primes the next decode
 - [examples/56_overlap_guard.py](examples/56_overlap_guard.py) — overlap guard: an overlapped turn (two voices blended into one transcript) never seeds the next decode, is never primed itself, and never enters the speaker carry bank; backchannel overlap_ratio tolerated, clean bank restore not blocked by another speaker's overlap
+- [examples/57_reanchor_guard.py](examples/57_reanchor_guard.py) — post-overlap re-anchor guard: a short clean turn right after overlap has a fragile speaker label, so no bank restore, no banking, halved seed cap; a long turn re-anchors itself
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -311,6 +312,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-676 tests, 45 MCP tools, 56 examples.
+683 tests, 45 MCP tools, 57 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

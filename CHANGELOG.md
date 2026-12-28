@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Post-overlap re-anchor guard**
+  (`context_carry_plan(reanchor_window_s=0.8,
+  reanchor_max_duration_s=1.0, reanchor_prompt_ratio=0.5)`,
+  example 57): diarization error stays elevated just after
+  overlap ends and a short reply beside a boundary ("no")
+  is handed to the wrong speaker by a tiny boundary shift,
+  so a short clean turn starting within the window of an
+  overlapped turn is re-anchoring -- its label is not yet
+  proof of identity. It gets no speaker-return restore
+  (`post_overlap_reanchor`), never enters the carry bank
+  (and does not evict), and seeds the next decode at a
+  prompt cap scaled by the ratio. A long clean turn
+  re-anchors itself acoustically, so the overlap guard's
+  restore path stays intact. Entries report
+  `post_overlap_reanchor`/`reanchor_previous`/
+  `prompt_cap_chars`; `senses_context_carry` gains the
+  three dials. Tests 676 -> 683.
 - **Overlap guard** (`context_carry_plan(overlap_tolerance=0.1)`,
   `next_context(next_overlap=)`, example 56): overlapped speech
   is where ASR blends two voices into one plausible wrong

@@ -406,7 +406,10 @@ def _is_overlapped(item, tolerance):
 def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        speaker_return_max_gap_s=30.0,
                        mask_prompt_digits=True,
-                       overlap_tolerance=0.1):
+                       overlap_tolerance=0.1,
+                       reanchor_window_s=0.8,
+                       reanchor_max_duration_s=1.0,
+                       reanchor_prompt_ratio=0.5):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -488,8 +491,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError("speaker_return_max_gap_s must be >= 0")
     if not 0 <= overlap_tolerance <= 1:
         raise ValueError("overlap_tolerance must be within [0, 1]")
+    if reanchor_window_s < 0 or reanchor_max_duration_s < 0:
+        raise ValueError("reanchor window/duration must be >= 0")
+    if not 0 < reanchor_prompt_ratio <= 1:
+        raise ValueError("reanchor_prompt_ratio must be in (0, 1]")
     plan = []
     prev = None
+    reanchoring = False
     bank = {}  # speaker -> {text, end, index} last trusted turn
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
@@ -507,7 +515,10 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "overlap_previous": False,
                          "overlap_incoming":
                              _is_overlapped(item,
-                                            overlap_tolerance)})
+                                            overlap_tolerance),
+                         "post_overlap_reanchor": False,
+                         "reanchor_previous": False,
+                         "prompt_cap_chars": max_prompt_chars})
         else:
             gap = round(max(0.0, start - prev["end"]), 3)
             text = str(prev.get("text") or "").strip()
@@ -523,6 +534,11 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             seed = text
             overlap_prev = _is_overlapped(prev, overlap_tolerance)
             overlap_cur = _is_overlapped(item, overlap_tolerance)
+            reanchoring = (overlap_prev and not overlap_cur
+                           and gap <= reanchor_window_s
+                           and end - start
+                           <= reanchor_max_duration_s)
+            reanchor_prev = bool(prev.get("_reanchoring"))
             if overlap_cur:
                 # Two voices arriving: no prompt may prime a
                 # blended decode, not even the speaker's own
@@ -537,7 +553,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 # empty / untrusted turn cannot poison it and
                 # must not block the restore either.
                 banked = bank.get(cur_spk)
-                if (banked is not None and start - banked["end"]
+                if reanchoring:
+                    # Label not yet proof of identity: never
+                    # restore one speaker's tail onto a short
+                    # post-overlap turn that may be the other.
+                    carry, reason = False, "post_overlap_reanchor"
+                elif (banked is not None and start - banked["end"]
                         <= speaker_return_max_gap_s):
                     carry, reason = True, "speaker_return_restore"
                     seed = banked["text"]
@@ -564,6 +585,10 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             else:
                 carry, reason = True, "short_pause_trusted"
             prompt, truncated = None, False
+            cap = max_prompt_chars
+            if reanchor_prev:
+                cap = max(1, int(max_prompt_chars
+                                 * reanchor_prompt_ratio))
             digits_masked, digit_classes = 0, []
             if carry:
                 prompt = seed
@@ -572,8 +597,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     prompt = census["masked_text"]
                     digits_masked = census["masked_digits"]
                     digit_classes = census["classes"]
-                if len(prompt) > max_prompt_chars:
-                    cut = prompt[-max_prompt_chars:]
+                if len(prompt) > cap:
+                    cut = prompt[-cap:]
                     prompt = cut.split(" ", 1)[-1].strip() or cut
                     truncated = True
             plan.append({"index": index, "carry": carry,
@@ -586,13 +611,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "prompt_digits_masked": digits_masked,
                          "prompt_digit_classes": digit_classes,
                          "overlap_previous": overlap_prev,
-                         "overlap_incoming": overlap_cur})
+                         "overlap_incoming": overlap_cur,
+                         "post_overlap_reanchor": reanchoring,
+                         "reanchor_previous": reanchor_prev,
+                         "prompt_cap_chars": cap})
         # Bank maintenance for THIS item: only a trusted,
         # non-looped, non-empty labelled turn may be restored
         # when its speaker returns; anything else evicts.
         spk = item.get("speaker")
-        if spk is not None and _is_overlapped(
-                item, overlap_tolerance):
+        if spk is not None and (reanchoring or _is_overlapped(
+                item, overlap_tolerance)):
             # Blended turn: never banked, but it is not this
             # speaker's poison either -- their earlier clean
             # banked tail stays, guarded by its age.
@@ -608,7 +636,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              "index": index}
             else:
                 bank.pop(spk, None)
-        prev = {**item, "start": start, "end": end}
+        prev = {**item, "start": start, "end": end,
+                "_reanchoring": reanchoring}
     return plan
 
 
@@ -616,7 +645,10 @@ def next_context(history, next_start, max_gap_s=1.5,
                  max_prompt_chars=200, next_speaker=None,
                  speaker_return_max_gap_s=30.0,
                  mask_prompt_digits=True, next_overlap=False,
-                 overlap_tolerance=0.1):
+                 overlap_tolerance=0.1, reanchor_window_s=0.8,
+                 reanchor_max_duration_s=1.0,
+                 reanchor_prompt_ratio=0.5,
+                 next_duration_s=0.0):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -624,7 +656,8 @@ def next_context(history, next_start, max_gap_s=1.5,
     transcriber should honour (``prompt`` is None on a reset).
     """
     probe_item = {"start": float(next_start),
-                  "end": float(next_start), "text": ""}
+                  "end": float(next_start)
+                  + float(next_duration_s), "text": ""}
     if next_speaker is not None:
         probe_item["speaker"] = next_speaker
     if next_overlap:
@@ -635,7 +668,10 @@ def next_context(history, next_start, max_gap_s=1.5,
         max_prompt_chars=max_prompt_chars,
         speaker_return_max_gap_s=speaker_return_max_gap_s,
         mask_prompt_digits=mask_prompt_digits,
-        overlap_tolerance=overlap_tolerance)[-1]
+        overlap_tolerance=overlap_tolerance,
+        reanchor_window_s=reanchor_window_s,
+        reanchor_max_duration_s=reanchor_max_duration_s,
+        reanchor_prompt_ratio=reanchor_prompt_ratio)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

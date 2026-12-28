@@ -84,6 +84,7 @@ missing and what it would unlock instead of faking a result
 - [54_speaker_carry.py](54_speaker_carry.py) — speaker-scoped carry bank: speaker change resets, A-B-A restores own trusted tail, poison evicts bank
 - [55_prompt_digit_masking.py](55_prompt_digit_masking.py) — prompt digit-masking: carried prompts keep names/style, not values; numbers/amounts/identifiers/spelled readbacks masked, continued utterances exempt
 - [56_overlap_guard.py](56_overlap_guard.py) — overlap guard: overlapped turns never seed, never get primed, never bank; backchannel ratio tolerated
+- [57_reanchor_guard.py](57_reanchor_guard.py) — post-overlap re-anchor: short post-overlap turn gets no restore/bank, halved seed cap
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
