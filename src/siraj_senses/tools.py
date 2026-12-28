@@ -364,6 +364,33 @@ def tool_schemas():
           "required": ["binary_path", "output_path"],
           "properties": {"binary_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_macho_facts", "description":
+         "Mach-O executable (macOS/iOS, thin or fat) facts "
+         "with zero models, presence-only, nothing executed: "
+         "load-command witness census -- LC_UUID dSYM join "
+         "key, rpath/install-name path classes (home-user/CI/"
+         "absolute/loader-relative/system, never echoed), "
+         "symbol/stab/local names, __DWARF segment, build/"
+         "source versions, code-signature identity/team/"
+         "entitlements/CMS with signature-story divergence, "
+         "fat-slice divergence, core/dSYM kinds, home-path "
+         "strings, overlay bytes. share_gate verdict.",
+         "inputSchema": {"type": "object", "required": ["binary_path"],
+          "properties": {"binary_path": {"type": "string"}}}},
+        {"name": "senses_strip_macho", "description":
+         "Blank a Mach-O executable before sharing: LC_UUID, "
+         "rpath strings, symbol/string tables, note/ident/"
+         "linker-option/dyld-environment strings and home-path "
+         "strings blanked in place (size-preserving), masked "
+         "SHA-256 proving only blanked ranges changed, "
+         "macho_facts re-run on output. Code-signed binaries "
+         "(ad-hoc included) and core dumps refused; install "
+         "names, build/source versions and overlay kept as "
+         "warnings.",
+         "inputSchema": {"type": "object",
+          "required": ["binary_path", "output_path"],
+          "properties": {"binary_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1186,6 +1213,21 @@ def dispatch(name, args=None, senses=None):
             from .pe import strip_pe_metadata
             try:
                 return strip_pe_metadata(
+                    args["binary_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "binary_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_macho_facts":
+            from .macho import macho_facts
+            try:
+                return macho_facts(args["binary_path"])
+            except FileNotFoundError as e:
+                return {"error": "binary_not_found", "hint": str(e)}
+        if name == "senses_strip_macho":
+            from .macho import strip_macho_metadata
+            try:
+                return strip_macho_metadata(
                     args["binary_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "binary_not_found", "hint": str(e)}

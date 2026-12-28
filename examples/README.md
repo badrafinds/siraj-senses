@@ -79,6 +79,7 @@ missing and what it would unlock instead of faking a result
 - [49_iso_mirror.py](49_iso_mirror.py) — ISO mirror: one disc, three inventories (plain/Joliet/Rock Ridge trees, publisher/preparer IDs, El Torito boot, UDF named not-censused); blank-in-place strip, payload SHA-256 proven
 - [50_elf_mirror.py](50_elf_mirror.py) — ELF mirror: the binary names its builder (DWARF home paths, .comment, build-id/debuglink join key, RPATH, Go buildinfo, overlay); blank-in-place strip, executable sections SHA-256 proven
 - [51_pe_mirror.py](51_pe_mirror.py) — PE mirror: PDB path class/GUID, embedded PDB, Rich header, witness divergence; blank-in-place strip, signed refused
+- [52_macho_mirror.py](52_macho_mirror.py) — Mach-O mirror: LC_UUID dSYM join, rpath classes, signature team/entitlements, fat-slice divergence; blank-in-place strip, signed refused
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

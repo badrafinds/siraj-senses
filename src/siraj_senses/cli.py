@@ -64,6 +64,8 @@ def main(argv=None):
     elf.add_argument("file")
     pe = sub.add_parser("pe", help="zero-model PE executable: build-machine witness census + share_gate (PDB path class/GUID, embedded PDB, Rich header, version identity, certificate, overlay, presence-only)")
     pe.add_argument("file")
+    mo = sub.add_parser("macho", help="zero-model Mach-O executable: load-command witness census + share_gate (LC_UUID dSYM join key, rpath/install-name classes, symbol/stab names, code-signature team/entitlements, fat-slice divergence, overlay, presence-only)")
+    mo.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
@@ -247,6 +249,11 @@ def main(argv=None):
     if a.cmd == "pe":
         from .tools import dispatch
         out = dispatch("senses_pe_facts", {"binary_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "macho":
+        from .tools import dispatch
+        out = dispatch("senses_macho_facts", {"binary_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "document":

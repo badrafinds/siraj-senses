@@ -1,5 +1,29 @@
 # Changelog
 ## Unreleased
+- **Mach-O container mirror** (`macho`, `senses_macho_facts` +
+  `senses_strip_macho` tools, CLI `macho`): the third
+  executable sibling -- no build timestamp, but the load
+  commands are a witness list. LC_UUID joins this build to
+  any .dSYM that surfaces; LC_RPATH and dylib install names
+  spelled as the build machine spelled them (routinely
+  /Users/<name>/..., classified home-user/CI/absolute/
+  loader-relative/system, never echoed); LC_SYMTAB local +
+  stab debug symbols, __DWARF segment, LC_BUILD_VERSION
+  toolchain + LC_SOURCE_VERSION revision. Code-signature
+  SuperBlob census: signing identity, team ID, entitlements
+  (key occurrences counted, never echoed), CMS envelope,
+  hardened runtime -- with signature-story divergence
+  (ad-hoc beside a team ID, entitlements without CMS) and
+  fat-slice divergence (one slice signed/UUID'd, one not)
+  as the invented combination. MH_CORE memory dumps and
+  MH_DSYM debug companions named; home-path strings,
+  overlay bytes. Presence-only. Strip blanks UUID/rpaths/
+  symbol+string tables/note/ident/linker-option/dyld-env/
+  home strings in place (size-preserving), masked SHA-256
+  proving only blanked ranges changed; code-signed (ad-hoc
+  included) and core dumps refused, install names/build+
+  source versions/overlay kept as warnings. Example 52.
+  Tests 641 -> 647, tools 42 -> 44.
 - **PE container mirror** (`pe`, `senses_pe_facts` +
   `senses_strip_pe` tools, CLI `pe`): the release build names
   its builder -- the debug directory's CodeView record holds
