@@ -166,6 +166,30 @@ def tool_schemas():
           "required": ["archive_path", "output_path"],
           "properties": {"archive_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_sqlite_facts", "description":
+         "SQLite database container facts with zero models, database "
+         "never opened and no query run: manual 100-byte header + "
+         "page walk, presence-only census (freelist/freeblock/"
+         "unallocated deleted-content remnants measured as nonzero "
+         "bytes -- DELETE is not erasure unless secure_delete was on, "
+         "which the file does not record; application_id/user_version "
+         "fingerprint, change-counter write history, WAL/journal "
+         "sidecars, reserved bytes, appended bytes), share_gate "
+         "verdict. Cell content never echoed.",
+         "inputSchema": {"type": "object", "required": ["db_path"],
+          "properties": {"db_path": {"type": "string"}}}},
+        {"name": "senses_strip_sqlite", "description":
+         "Rebuild a SQLite database with VACUUM INTO before sharing: "
+         "live rows only (freelist/freeblock/unallocated deleted "
+         "remnants dropped), application_id/user_version zeroed, "
+         "schema shape + per-table row counts proven identical, "
+         "sqlite_facts re-run on output. WAL/journal sidecar or "
+         "reserved-byte databases refused. Live data and schema "
+         "names kept -- not cleaned.",
+         "inputSchema": {"type": "object",
+          "required": ["db_path", "output_path"],
+          "properties": {"db_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -886,6 +910,21 @@ def dispatch(name, args=None, senses=None):
                     args["archive_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "archive_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_sqlite_facts":
+            from .sqlitedb import sqlite_facts
+            try:
+                return sqlite_facts(args["db_path"])
+            except FileNotFoundError as e:
+                return {"error": "db_not_found", "hint": str(e)}
+        if name == "senses_strip_sqlite":
+            from .sqlitedb import strip_sqlite_metadata
+            try:
+                return strip_sqlite_metadata(
+                    args["db_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "db_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_document_facts":

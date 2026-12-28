@@ -72,6 +72,7 @@ missing and what it would unlock instead of faking a result
 - [42_archive_mirror.py](42_archive_mirror.py) — archive mirror: ZIP central-directory leak census (uid/gid extras, comments, __MACOSX junk, timezone inference) + rebuild strip with payload-hash proof
 - [43_tar_mirror.py](43_tar_mirror.py) — TAR mirror: uname/gname + pax atime/comment/xattr leak census + plain-ustar rebuild strip with payload-hash proof
 - [44_wrapper_mirror.py](44_wrapper_mirror.py) — wrapper mirror: xz/bzip2 inner census + check/filter/concatenated/trailing census, zstd skippable-frame walk
+- [45_sqlite_mirror.py](45_sqlite_mirror.py) — SQLite mirror: deleted-content remnant census + VACUUM INTO rebuild strip
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

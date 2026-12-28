@@ -1,5 +1,18 @@
 # Changelog
 ## Unreleased
+- **SQLite container mirror** (`sqlite`, `senses_sqlite_facts` +
+  `senses_strip_sqlite` tools, CLI `sqlite`): DELETE is not
+  erasure -- deleted cells survive in freelist pages, freeblocks
+  and the unallocated gap unless secure_delete was on (the file
+  does not record it), so remnants are measured as nonzero bytes
+  by a manual header + page walk, database never opened, cell
+  content never echoed. application_id/user_version fingerprint,
+  change-counter write history, WAL/journal sidecars (stale share
+  or uncheckpointed rows), reserved bytes, appended bytes, one
+  share_gate. Strip rebuilds live rows only with VACUUM INTO,
+  zeroes the fingerprint, schema shape + per-table row counts
+  proven identical; sidecar/reserved-byte databases refused.
+  Example 45. Tests 604 -> 608, tools 28 -> 30.
 - **Wrapper mirror** (extends TAR mirror): xz/bzip2-wrapped TARs
   censused under the same decompression cap -- xz integrity-check
   type named (none = no check), BCJ filter = executable-content
