@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Audio container ladder + selective stripper** (`audio`,
+  `senses_strip_audio` tool): ears mirror of the image ladder.
+  Players decode fmt/data or MPEG frames and skip the rest, so
+  WAV LIST INFO tags, bext originator/UMID, iXML production
+  notes, _PMX XMP, embedded id3, unknown chunks, nonzero
+  JUNK filler and bytes appended after the RIFF logical end
+  travel invisibly; MP3 carries ID3v2 cover art/comments/
+  lyrics/PRIV/GEOB embedded objects in front and ID3v1/APE
+  tags behind. audio_facts censuses presence-only (values
+  never echoed), ranks trailing bytes magic x size-share, one
+  share_gate. strip_audio_metadata filters at container level
+  (WAV fmt/fact/data verbatim, C2PA provenance kept by
+  default; MP3 frames verbatim), proves payload SHA-256
+  identical, re-runs audio_facts on output, refuses
+  in-place/unknown/truncated with no output. Sample-hidden
+  data (LSB stego, watermark) is not removed; receipt says
+  so. Example 37. Tests 557 -> 568.
 - **Selective lossless image stripper** (`imaging.strip_image_metadata`,
   `senses_strip_image` tool): detection without the fix is half a
   gate, but nuking all metadata flips portrait photos (orientation

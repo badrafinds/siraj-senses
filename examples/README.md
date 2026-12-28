@@ -1,6 +1,6 @@
 # Examples
 
-36 runnable examples, numbered in the order the ideas were built.
+37 runnable examples, numbered in the order the ideas were built.
 Every one runs with zero dependencies and no models installed:
 
 ```bash
@@ -64,6 +64,7 @@ missing and what it would unlock instead of faking a result
 - [34_ooxml_embedded_objects.py](34_ooxml_embedded_objects.py) — altChunk/OLE Package/ActiveX ranked part x magic x trigger x size-share
 - [35_image_container.py](35_image_container.py) — trailing payload after logical end + metadata-leak census, share_gate verdict
 - [36_image_strip.py](36_image_strip.py) — selective lossless strip with payload-hash proof receipt; orientation/ICC/C2PA kept by default
+- [37_audio_container.py](37_audio_container.py) — audio container ladder + lossless strip; WAV/MP3 census presence-only, share_gate, payload-hash proof, C2PA kept by default
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

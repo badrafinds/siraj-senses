@@ -60,9 +60,25 @@ def tool_schemas():
          "ASR-readiness verdict naming each fix (resample to "
          "16kHz, downmix-or-split, too quiet, clipped at capture, "
          "narrowband). Energy is not speech; compressed formats "
-         "are named, not decoded by guessing.",
+         "are named, not decoded by guessing. Plus container "
+         "walk: WAV chunk census (LIST INFO/bext/iXML/_PMX/id3/"
+         "unknown, presence-only) + bytes after the RIFF logical "
+         "end ranked magic x size-share, MP3 ID3v2 frame census "
+         "(cover art/GEOB/PRIV) + ID3v1/APE tails, share_gate.",
          "inputSchema": {"type": "object", "required": ["audio_path"],
           "properties": {"audio_path": {"type": "string"}}}},
+        {"name": "senses_strip_audio", "description":
+         "Losslessly strip audio metadata leaks + trailing bytes "
+         "before sharing: WAV chunk filter (fmt/fact/data verbatim, "
+         "C2PA provenance kept by default) or MP3 ID3v2/ID3v1/APE "
+         "tag removal, sample/frame payload SHA-256 proven, "
+         "audio_facts re-run on output. Sample-hidden data (LSB "
+         "stego, watermark) is NOT removed; receipt says so.",
+         "inputSchema": {"type": "object",
+          "required": ["audio_path", "output_path"],
+          "properties": {"audio_path": {"type": "string"},
+                         "output_path": {"type": "string"},
+                         "keep_provenance": {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -729,6 +745,16 @@ def dispatch(name, args=None, senses=None):
                 return audio_facts(args["audio_path"])
             except FileNotFoundError as e:
                 return {"error": "audio_not_found", "hint": str(e)}
+        if name == "senses_strip_audio":
+            from .audio import strip_audio_metadata
+            try:
+                return strip_audio_metadata(
+                    args["audio_path"], args["output_path"],
+                    keep_provenance=args.get("keep_provenance", True))
+            except FileNotFoundError as e:
+                return {"error": "audio_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_document_facts":
             from .docfacts import document_facts
             try:
