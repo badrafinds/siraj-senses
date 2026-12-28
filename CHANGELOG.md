@@ -1,5 +1,11 @@
 # Changelog
 ## Unreleased
+- **Headline-count guards** (maintenance): README's
+  "662 tests, 45 MCP tools, 54 examples" line is now verified
+  against the repo in CI (AST test-method count, live tool
+  schemas, example files), and duplicate MCP tool names fail
+  the suite instead of silently shadowing a schema.
+  Tests 660 -> 662.
 - **Speaker-scoped carry bank** (`context_carry_plan` speaker
   labels, `next_context(next_speaker=)`, example 54): with
   diarization labels, another person's words never prime this

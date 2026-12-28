@@ -5,9 +5,14 @@ README. These tests make that class of staleness fail CI instead of
 waiting for a human audit: every example is linked from the README,
 every internal markdown link resolves, and the version strings agree.
 """
+import ast
 import pathlib
 import re
+import sys
 import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]
+                       / "src"))
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -70,6 +75,45 @@ class DocsConsistency(unittest.TestCase):
         self.assertIsNotNone(init_version, "__version__ not found")
         self.assertIsNotNone(project_version, "pyproject version not found")
         self.assertEqual(init_version.group(1), project_version.group(1))
+
+    def test_readme_headline_counts_match_reality(self):
+        # Maintenance 2026-12-28: the README headline counts are
+        # the first numbers a stranger checks; guard all three
+        # against the repo instead of trusting each ship to
+        # update them by hand. Test count = AST count of test_
+        # methods (matches unittest discovery; no imports, so
+        # optional-dependency skips cannot skew it).
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        m = re.search(r"(\d+) tests, (\d+) MCP tools, "
+                      r"(\d+) examples\.", readme)
+        self.assertIsNotNone(m, "README headline counts not found")
+        claimed_tests, claimed_tools, claimed_examples = (
+            int(g) for g in m.groups())
+        actual_tests = 0
+        for path in sorted((ROOT / "tests").glob("test_*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            actual_tests += sum(
+                1 for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef,
+                                     ast.AsyncFunctionDef))
+                and node.name.startswith("test_"))
+        from siraj_senses import tool_schemas
+        self.assertEqual(claimed_tests, actual_tests,
+                         "README test count is stale")
+        self.assertEqual(claimed_tools, len(tool_schemas()),
+                         "README MCP tool count is stale")
+        self.assertEqual(
+            claimed_examples,
+            len(list((ROOT / "examples").glob("*.py"))),
+            "README example count is stale")
+
+    def test_tool_names_are_unique(self):
+        # A duplicated tool name would silently shadow the
+        # earlier schema for MCP clients; fail CI instead.
+        from siraj_senses import tool_schemas
+        names = [t["name"] for t in tool_schemas()]
+        self.assertEqual(len(names), len(set(names)),
+                         f"duplicate tool names: {names}")
 
 
 if __name__ == "__main__":
