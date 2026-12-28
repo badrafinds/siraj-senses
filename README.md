@@ -99,6 +99,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli journal replay first   # re-fuse stor
 - [examples/35_image_container.py](examples/35_image_container.py) — a picture is a container: bytes after the logical end (JPEG EOI/PNG IEND/GIF trailer) ranked magic x size-share, EXIF GPS/serial/PNG-text leak census presence-only, one share_gate verdict
 - [examples/36_image_strip.py](examples/36_image_strip.py) — selective lossless strip: leaks + trailing bytes removed at container level, pixel payload SHA-256 proven identical, orientation/ICC/C2PA provenance kept by default (opt-outs warned), receipt verdict
 - [examples/37_audio_container.py](examples/37_audio_container.py) — audio container ladder + strip: WAV LIST INFO/bext/iXML/unknown-chunk census and trailing payload after the RIFF end, MP3 ID3v2 cover-art/GEOB + ID3v1/APE census, share_gate, lossless strip with payload-hash proof and C2PA kept by default
+- [examples/38_flac_ogg_container.py](examples/38_flac_ogg_container.py) — FLAC/Ogg container mirror: metadata-block census (Vorbis-comment keys presence-only, sensitive LOCATION/CONTACT keys, nonzero padding, picture/application/cuesheet blocks), Ogg page walk (codec, chained links, sequence gaps, CRC mismatches, trailing bytes), lossless strip — FLAC frames verbatim, Ogg comment packets emptied and re-paged with CRC recomputed, payload-hash proof
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -268,6 +269,8 @@ ladder, OOXML embedded-object ladder, image container ladder
 selective lossless image stripper (payload-hash proof receipt,
 orientation/ICC/C2PA kept by default) and the audio container
 ladder + stripper (WAV/MP3 census, share gate, payload-hash
-proof, C2PA kept by default) — 568 tests.
+proof, C2PA kept by default) and the FLAC/Ogg container mirror
+(block/page census, chained-link detection, re-page strip) —
+578 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

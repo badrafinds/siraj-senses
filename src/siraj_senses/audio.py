@@ -8,8 +8,9 @@ speaker per channel downmixed into mush, a dead channel. Zero-model
 ears: read the container and the samples, report what they honestly
 prove, and name the fix. Energy is not speech: silence here means
 low energy in a window, never "nobody talked" — that verdict belongs
-to VAD. Compressed formats (MP3/Ogg/FLAC/M4A) are sniffed and named,
-not decoded by guessing; decode to WAV first.
+to VAD. Compressed formats are sniffed and named, not decoded by
+guessing; decode to WAV first for signal facts. MP3/FLAC/Ogg
+still get a container census + share_gate (run #36/#37).
 """
 import math
 import os
@@ -140,6 +141,10 @@ def audio_facts(path):
                                else "unknown_format"]
             if facts["format"] == "mp3":
                 facts.update(_mp3_container(path, size_bytes))
+            elif facts["format"] == "flac":
+                facts.update(_flac_container(path, size_bytes))
+            elif facts["format"] == "ogg":
+                facts.update(_ogg_container(path, size_bytes))
             return facts
         facts["format"] = "wav"
         facts.update(_wav_container(path, size_bytes))
@@ -575,7 +580,10 @@ def strip_audio_metadata(path, output_path, keep_provenance=True):
     WAV: keep fmt/fact/data (and the c2pa provenance chunk by
     default), drop LIST INFO/bext/iXML/_PMX/id3/unknown/filler
     chunks and bytes after the RIFF logical end, RIFF size fixed.
-    MP3: drop ID3v2/ID3v1/APE tags, MPEG frames verbatim. Payload
+    MP3: drop ID3v2/ID3v1/APE tags, MPEG frames verbatim.
+    FLAC: keep STREAMINFO/SEEKTABLE + frames verbatim.
+    Ogg: empty comment packets, re-page (CRC recomputed, chain
+    links kept -- deleting a link deletes audio). Payload
     SHA-256 is recomputed on input and output and audio_facts is
     re-run on the output. Refuses in-place, unknown formats and
     truncated containers with no output written. Sample-hidden
@@ -587,10 +595,10 @@ def strip_audio_metadata(path, output_path, keep_provenance=True):
     size_bytes = os.path.getsize(path)             # missing raises
     before = audio_facts(path)
     fmt = before.get("format")
-    if fmt not in ("wav", "mp3"):
+    if fmt not in ("wav", "mp3", "flac", "ogg"):
         raise ValueError(f"cannot strip {fmt or 'unknown'} audio "
-                         "losslessly here; WAV/MP3 only, nothing "
-                         "written")
+                         "losslessly here; WAV/MP3/FLAC/Ogg only, "
+                         "nothing written")
     if before.get("container_truncated"):
         raise ValueError("truncated container; refusing to strip, "
                          "nothing written")
@@ -623,6 +631,83 @@ def strip_audio_metadata(path, output_path, keep_provenance=True):
             out = b"RIFF" + struct.pack("<I", len(body)) + bytes(body)
             with open(output_path, "wb") as g:
                 g.write(out)
+        elif fmt == "flac":
+            blocks, frames_at, _t = _flac_blocks(f, size_bytes)
+            if not blocks or blocks[0][0] != 0 \
+                    or frames_at >= size_bytes:
+                raise ValueError("flac without streaminfo/frames; "
+                                 "nothing written")
+            payload_before = _hash_range(
+                f, frames_at, size_bytes - frames_at)
+            kept_blocks = [(t, at, n) for t, at, n in blocks
+                           if t in (0, 3)]
+            out = bytearray(b"fLaC")
+            for i, (t, at, n) in enumerate(kept_blocks):
+                f.seek(at + 4)
+                data = f.read(n)
+                last = 0x80 if i == len(kept_blocks) - 1 else 0
+                out += bytes([last | t]) + n.to_bytes(3, "big") + data
+                kept.append(f"block:{_FLAC_BLOCKS[t]}")
+            for t, at, n in blocks:
+                if t not in (0, 3):
+                    removed.append(
+                        f"block:{_FLAC_BLOCKS.get(t, t)}:{n}")
+            warnings.append("tags_picture_cuesheet_removed")
+            f.seek(frames_at)
+            with open(output_path, "wb") as g:
+                g.write(bytes(out))
+                left = size_bytes - frames_at
+                while left:
+                    block = f.read(min(left, 262144))
+                    if not block:
+                        break
+                    g.write(block)
+                    left -= len(block)
+        elif fmt == "ogg":
+            streams, _pages, _trail = _ogg_streams(path, size_bytes)
+            if not streams or any(
+                    s["crc_mismatches"] or s["seq_gaps"]
+                    for s in streams):
+                raise ValueError("ogg pages corrupt (crc/sequence); "
+                                 "refusing to re-page, nothing "
+                                 "written")
+            def payload_hash(streams_):
+                h = hashlib.sha256()
+                for st in streams_:
+                    for packet, _g in st["packets"]:
+                        if not _is_metadata_packet(st, packet):
+                            h.update(packet)
+                return h.hexdigest()
+            payload_before = payload_hash(streams)
+            out = bytearray()
+            for st in streams:
+                new_packets = []
+                for packet, granule in st["packets"]:
+                    kind, _keys = _comment_packet(packet)
+                    if kind == "vorbis":
+                        packet = b"\x03vorbis" + struct.pack(
+                            "<II", 0, 0) + b"\x01"
+                        removed.append("vorbis_comment_packet")
+                    elif kind == "opus":
+                        packet = b"OpusTags" + struct.pack(
+                            "<II", 0, 0)
+                        removed.append("opus_tags_packet")
+                    elif kind == "flac":
+                        packet = bytes([packet[0] & 0x80 | 1]) \
+                            + packet[1:4] + b"\x00" * (len(packet) - 4)
+                        removed.append("flac_comment_block_zeroed")
+                    new_packets.append((packet, granule))
+                st = {**st, "packets": new_packets}
+                out += _repage_stream(st)
+                kept.append(f"stream:{st['codec']}")
+            if before.get("metadata_census", {}).get(
+                    "chain_links", 1) > 1:
+                warnings.append(
+                    "chained_links_kept_deleting_a_link_deletes_"
+                    "audio_caller_decides")
+            warnings.append("comment_packets_emptied_pages_rebuilt")
+            with open(output_path, "wb") as g:
+                g.write(bytes(out))
         else:
             start, end, census, _l, _r = _mp3_spans(f, size_bytes)
             f.seek(start)
@@ -657,10 +742,23 @@ def strip_audio_metadata(path, output_path, keep_provenance=True):
             at, clen = next((a + 8, c) for cid, a, c in chunks
                             if cid == b"data")
             payload_after = _hash_range(f, at, clen)
+        elif fmt == "flac":
+            _b, frames_at, _t = _flac_blocks(f, out_size)
+            payload_after = _hash_range(
+                f, frames_at, out_size - frames_at)
+        elif fmt == "ogg":
+            streams_after, _p, _tr = _ogg_streams(
+                output_path, out_size)
+            h = hashlib.sha256()
+            for st in streams_after:
+                for packet, _g in st["packets"]:
+                    if not _is_metadata_packet(st, packet):
+                        h.update(packet)
+            payload_after = h.hexdigest()
         else:
             payload_after = _hash_range(f, 0, out_size)
     identical = payload_before == payload_after
-    if before.get("trailing_bytes") and fmt == "wav":
+    if before.get("trailing_bytes") and fmt in ("wav", "ogg"):
         removed.append(f"trailing_bytes:{before['trailing_bytes']}")
     if keep_provenance and before.get("metadata_census", {}).get(
             "c2pa_provenance"):
@@ -674,8 +772,8 @@ def strip_audio_metadata(path, output_path, keep_provenance=True):
             "bytes_before": size_bytes, "bytes_after": out_size,
             "removed": removed, "kept": kept, "warnings": warnings,
             "trailing_bytes_removed":
-                before.get("trailing_bytes") or 0 if fmt == "wav"
-                else 0,
+                (before.get("trailing_bytes") or 0)
+                if fmt in ("wav", "ogg") else 0,
             "payload_sha256_before": payload_before,
             "payload_sha256_after": payload_after,
             "payload_identical": identical,
@@ -684,3 +782,442 @@ def strip_audio_metadata(path, output_path, keep_provenance=True):
             "verdict": verdict,
             "boundary": "container strip only: sample-hidden data "
             "(LSB stego in PCM, audio watermark) is not removed"}
+
+
+# --- FLAC/Ogg container mirror (run #37) ---------------------------
+# Run #36 extension (a). FLAC metadata blocks (RFC 9639): readers
+# skip APPLICATION / CUESHEET / PICTURE / reserved blocks and the
+# Vorbis comment (LOCATION/CONTACT/DESCRIPTION keys, base64 cover
+# in METADATA_BLOCK_PICTURE) rides along on re-share; PADDING is
+# specified zero, so nonzero padding is a hiding place exactly
+# like WAV JUNK. Ogg is pages, not frames: a chained file (BOS
+# after every earlier EOS) is a second logical stream many
+# agents never notice, comment packets (Vorbis/OpusTags) carry
+# the same keys, and bytes after the last complete page are
+# trailing payload. Census PRESENCE ONLY: comment values, vendor
+# strings, catalog/ISRC and serial numbers are never echoed.
+# Strip: FLAC keeps STREAMINFO/SEEKTABLE (seek offsets are from
+# the first frame, so dropping earlier blocks is safe) + frames
+# verbatim; Ogg empties comment packets and re-pages (Ogg CRC
+# recomputed, per-packet granules preserved, chain links kept --
+# deleting a link deletes audio, that is the caller's call).
+_FLAC_BLOCKS = {0: "streaminfo", 1: "padding", 2: "application",
+                3: "seektable", 4: "vorbis_comment", 5: "cuesheet",
+                6: "picture"}
+_SENSITIVE_KEYS = {"LOCATION", "CONTACT", "GPS", "GPS_LOCATION",
+                   "COORDINATES", "ADDRESS", "PHONE", "EMAIL"}
+_OGG_CRC_TABLE = []
+for _i in range(256):
+    _r = _i << 24
+    for _ in range(8):
+        _r = ((_r << 1) ^ 0x04C11DB7) & 0xFFFFFFFF \
+            if _r & 0x80000000 else (_r << 1) & 0xFFFFFFFF
+    _OGG_CRC_TABLE.append(_r)
+
+
+def _ogg_crc(data):
+    crc = 0
+    for b in data:
+        crc = ((crc << 8) & 0xFFFFFFFF) ^ \
+            _OGG_CRC_TABLE[((crc >> 24) ^ b) & 0xFF]
+    return crc
+
+
+def _vorbis_keys(buf):
+    """(keys, vendor_present) from a Vorbis comment body.
+
+    Lengths are little-endian u32 and attacker-controlled: every
+    step is bounds-checked against the buffer, counts capped,
+    keys sanitised to printable ASCII before the '='. Values are
+    never returned.
+    """
+    keys, at = [], 0
+
+    def take(n):
+        nonlocal at
+        if n < 0 or at + n > len(buf):
+            raise ValueError("overrun")
+        out = buf[at:at + n]
+        at += n
+        return out
+
+    try:
+        vendor_len = struct.unpack("<I", take(4))[0]
+        vendor = take(vendor_len)
+        count = struct.unpack("<I", take(4))[0]
+        for _ in range(min(count, 256)):
+            entry_len = struct.unpack("<I", take(4))[0]
+            entry = take(entry_len)
+            key = entry.split(b"=", 1)[0][:64]
+            if key and all(32 < c < 127 for c in key):
+                keys.append(key.decode("ascii").upper())
+    except (ValueError, struct.error):
+        return keys, False
+    return keys, bool(vendor)
+
+
+def _comment_leaks(keys, leaks):
+    """Rank comment keys; returns leak_rank contribution."""
+    if not keys:
+        return 0
+    leaks.append("vorbis_comment_keys")
+    rank = 2
+    if _SENSITIVE_KEYS & set(keys):
+        leaks.append("sensitive_comment_key")
+        rank = 3
+    if "METADATA_BLOCK_PICTURE" in keys:
+        leaks.append("embedded_picture_in_comment")
+        rank = max(rank, 3)
+    return rank
+
+
+def _flac_blocks(f, size_bytes):
+    """(blocks, frames_at, truncated); block=(type, at, length)."""
+    blocks, at, truncated = [], 4, False
+    while at + 4 <= size_bytes and len(blocks) < 128:
+        f.seek(at)
+        hdr = f.read(4)
+        last, btype = hdr[0] & 0x80, hdr[0] & 0x7F
+        blen = int.from_bytes(hdr[1:4], "big")
+        if at + 4 + blen > size_bytes:
+            truncated = True
+            blocks.append((btype, at, blen))
+            return blocks, size_bytes, truncated
+        blocks.append((btype, at, blen))
+        at += 4 + blen
+        if last:
+            return blocks, at, truncated
+    return blocks, at, True        # no last-block bit seen
+
+
+def _flac_container(path, size_bytes):
+    leaks, census, leak_rank = [], {}, 0
+    extra = {}
+    with open(path, "rb") as f:
+        blocks, frames_at, truncated = _flac_blocks(f, size_bytes)
+        census["blocks"] = [
+            {"type": _FLAC_BLOCKS.get(t, f"reserved_{t}"),
+             "bytes": n} for t, _at, n in blocks]
+        census["frames_bytes"] = max(size_bytes - frames_at, 0)
+        meta_bytes = frames_at
+        if not blocks or blocks[0][0] != 0:
+            leaks.append("streaminfo_not_first")
+            leak_rank = max(leak_rank, 3)
+            truncated = True
+        for btype, at, blen in blocks:
+            f.seek(at + 4)
+            if btype == 0 and blen >= 34:
+                raw = f.read(34)
+                rate = int.from_bytes(raw[10:13], "big") >> 4
+                channels = ((raw[12] >> 1) & 0x7) + 1
+                bps = (((raw[12] & 1) << 4) | (raw[13] >> 4)) + 1
+                total = int.from_bytes(
+                    bytes([raw[13] & 0x0F]) + raw[14:18], "big")
+                extra.update(sample_rate=rate or None,
+                             channels=channels, bits_per_sample=bps)
+                if rate and total:
+                    extra["duration_seconds"] = round(total / rate, 3)
+                census["streaminfo_md5_zero"] = raw[18:34] == b"\x00" * 16
+            elif btype == 1:
+                probe = f.read(min(blen, 65536))
+                census["padding_bytes"] = census.get(
+                    "padding_bytes", 0) + blen
+                if any(probe):
+                    leaks.append("nonzero_padding_block")
+                    leak_rank = max(leak_rank, 3)
+            elif btype == 2 and blen >= 4:
+                app_id = f.read(4)
+                census.setdefault("application_ids", []).append(
+                    app_id.decode("latin1")
+                    if all(32 <= c < 127 for c in app_id) else "binary")
+                leaks.append("application_block")
+                leak_rank = max(leak_rank,
+                                3 if blen >= 1024 else 2)
+            elif btype == 4:
+                keys, vendor = _vorbis_keys(f.read(min(blen, 1 << 20)))
+                census["comment_keys"] = keys
+                census["comment_vendor_present"] = vendor
+                leak_rank = max(leak_rank,
+                                _comment_leaks(keys, leaks))
+            elif btype == 5:
+                census["cuesheet"] = True
+                leaks.append("cuesheet_catalog_isrc")
+                leak_rank = max(leak_rank, 2)
+            elif btype == 6 and blen >= 8:
+                raw = f.read(min(blen, 4096))
+                mime_len = struct.unpack(">I", raw[4:8])[0]
+                mime = raw[8:8 + min(mime_len, 64)]
+                census.setdefault("picture_mimes", []).append(
+                    mime.decode("latin1")
+                    if all(32 <= c < 127 for c in mime) else "binary")
+                leaks.append("picture_block")
+                leak_rank = max(leak_rank, 2)
+            elif btype == 127:
+                leaks.append("invalid_block_type_127")
+                leak_rank = max(leak_rank, 3)
+            elif btype not in _FLAC_BLOCKS:
+                leaks.append(f"reserved_block_{btype}")
+                leak_rank = max(leak_rank, 2)
+        census["metadata_bytes"] = meta_bytes
+        if meta_bytes >= 1024 and size_bytes \
+                and meta_bytes / size_bytes >= 0.5:
+            leaks.append("metadata_majority_of_file")
+            leak_rank = max(leak_rank, 3)
+    return {**extra, "logical_end": None, "trailing_bytes": None,
+            "trailing_share": None, "trailing_magic": None,
+            "trailing_rank": 0,
+            "metadata_leaks": sorted(set(leaks)),
+            "metadata_census": census,
+            "metadata_leak_rank": leak_rank,
+            "container_truncated": truncated,
+            "share_gate": _gate(leak_rank, 0),
+            "container_basis": "FLAC metadata-block walk; frame "
+            "logical end not determinable without frame decode, "
+            "trailing bytes unmeasured; presence-only census"}
+
+
+def _ogg_pages(f, size_bytes):
+    """(pages, trailing_at); page=dict with header fields + body_at.
+
+    Structural page walk only: capture pattern, segment table
+    lacing sums to body length. A page whose declared body runs
+    past EOF ends the walk (truncated); bytes that do not start
+    a page are trailing.
+    """
+    pages, at = [], 0
+    while at + 27 <= size_bytes and len(pages) < 100000:
+        f.seek(at)
+        hdr = f.read(27)
+        if hdr[:4] != b"OggS":
+            break
+        nseg = hdr[26]
+        if at + 27 + nseg > size_bytes:
+            break
+        segs = f.read(nseg)
+        body_len = sum(segs)
+        end = at + 27 + nseg + body_len
+        if end > size_bytes:
+            pages.append({"at": at, "truncated": True})
+            return pages, size_bytes
+        pages.append({
+            "at": at, "version": hdr[4], "header_type": hdr[5],
+            "granule": struct.unpack("<q", hdr[6:14])[0],
+            "serial": struct.unpack("<I", hdr[14:18])[0],
+            "seq": struct.unpack("<I", hdr[18:22])[0],
+            "crc": struct.unpack("<I", hdr[22:26])[0],
+            "segs": segs, "body_at": at + 27 + nseg,
+            "body_len": body_len, "end": end, "truncated": False})
+        at = end
+    return pages, at
+
+
+def _ogg_streams(path, size_bytes):
+    """Logical streams in first-appearance order, packets assembled.
+
+    Returns (streams, pages, trailing_at); stream = {serial, link,
+    codec, packets:[(bytes, granule_at_completion)], eos}.
+    A BOS for a serial already ended, or after every live stream
+    ended, starts a new chain link.
+    """
+    streams, by_serial, link = [], {}, 0
+    with open(path, "rb") as f:
+        pages, trailing_at = _ogg_pages(f, size_bytes)
+        pending = {}               # serial -> bytearray packet
+        for page in pages:
+            if page["truncated"]:
+                break
+            serial, htype = page["serial"], page["header_type"]
+            if htype & 0x02 or serial not in by_serial \
+                    or by_serial[serial]["eos"]:
+                if streams and all(s["eos"] for s in streams) \
+                        and htype & 0x02:
+                    link += 1
+                stream = {"serial": serial, "link": link,
+                          "codec": None, "packets": [],
+                          "eos": False, "seq_gaps": 0,
+                          "crc_mismatches": 0, "last_seq": None}
+                streams.append(stream)
+                by_serial[serial] = stream
+                pending[serial] = bytearray()
+            stream = by_serial[serial]
+            if stream["last_seq"] is not None \
+                    and page["seq"] != stream["last_seq"] + 1:
+                stream["seq_gaps"] += 1
+            stream["last_seq"] = page["seq"]
+            f.seek(page["at"])
+            raw = bytearray(f.read(page["end"] - page["at"]))
+            stored = struct.unpack("<I", raw[22:26])[0]
+            raw[22:26] = b"\x00" * 4
+            if _ogg_crc(bytes(raw)) != stored:
+                stream["crc_mismatches"] += 1
+            body = bytes(raw[27 + len(page["segs"]):])
+            at = 0
+            for seg in page["segs"]:
+                pending[serial] += body[at:at + seg]
+                at += seg
+                if seg < 255:
+                    stream["packets"].append(
+                        (bytes(pending[serial]), page["granule"]))
+                    pending[serial] = bytearray()
+            if htype & 0x04:
+                stream["eos"] = True
+    for stream in streams:
+        if stream["packets"]:
+            head = stream["packets"][0][0]
+            stream["codec"] = (
+                "vorbis" if head.startswith(b"\x01vorbis") else
+                "opus" if head.startswith(b"OpusHead") else
+                "flac" if head.startswith(b"\x7fFLAC") else
+                "theora" if head.startswith(b"\x80theora") else
+                "speex" if head.startswith(b"Speex   ") else
+                "skeleton" if head.startswith(b"fishead") else
+                "unknown")
+    return streams, pages, trailing_at
+
+
+def _comment_packet(packet):
+    """('vorbis'|'opus'|'flac', keys) or (None, []) for a packet."""
+    if packet.startswith(b"\x03vorbis"):
+        keys, _v = _vorbis_keys(packet[7:])
+        return "vorbis", keys
+    if packet.startswith(b"OpusTags"):
+        keys, _v = _vorbis_keys(packet[8:])
+        return "opus", keys
+    if len(packet) >= 4 and (packet[0] & 0x7F) == 4 \
+            and int.from_bytes(packet[1:4], "big") == len(packet) - 4:
+        keys, _v = _vorbis_keys(packet[4:])
+        return "flac", keys
+    return None, []
+
+
+def _is_metadata_packet(stream, packet):
+    if _comment_packet(packet)[0]:
+        return True
+    return stream.get("codec") == "flac" and len(packet) >= 4 \
+        and (packet[0] & 0x7F) in (1, 4) \
+        and int.from_bytes(packet[1:4], "big") == len(packet) - 4
+
+
+def _ogg_container(path, size_bytes):
+    leaks, census, leak_rank = [], {}, 0
+    streams, pages, trailing_at = _ogg_streams(path, size_bytes)
+    truncated = any(p["truncated"] for p in pages) or not pages
+    census["pages"] = len([p for p in pages if not p["truncated"]])
+    census["streams"] = len(streams)
+    census["codecs"] = [s["codec"] for s in streams]
+    census["chain_links"] = (max((s["link"] for s in streams),
+                                 default=0) + 1) if streams else 0
+    census["seq_gaps"] = sum(s["seq_gaps"] for s in streams)
+    census["crc_mismatches"] = sum(
+        s["crc_mismatches"] for s in streams)
+    if census["chain_links"] > 1:
+        leaks.append("chained_stream_extra_link")
+        leak_rank = max(leak_rank, 3)
+    if census["seq_gaps"]:
+        leaks.append("page_sequence_gap")
+        leak_rank = max(leak_rank, 2)
+    if census["crc_mismatches"]:
+        leaks.append("page_crc_mismatch")
+        leak_rank = max(leak_rank, 2)
+    if streams and not all(s["eos"] for s in streams):
+        census["eos_missing"] = True
+    extra = {}
+    for stream in streams:
+        for packet, _g in stream["packets"][:4]:
+            kind, keys = _comment_packet(packet)
+            if kind:
+                census.setdefault("comment_keys", []).extend(keys)
+                leak_rank = max(leak_rank,
+                                _comment_leaks(keys, leaks))
+        if stream["packets"] and not extra:
+            head = stream["packets"][0][0]
+            if stream["codec"] == "opus" and len(head) >= 10:
+                extra = {"channels": head[9], "sample_rate": 48000}
+            elif stream["codec"] == "vorbis" and len(head) >= 16:
+                extra = {"channels": head[11],
+                         "sample_rate": struct.unpack(
+                             "<I", head[12:16])[0] or None}
+    trailing = size_bytes - trailing_at
+    trailing_rank, trailing_magic = 0, None
+    if trailing > 0 and not truncated:
+        with open(path, "rb") as f:
+            f.seek(trailing_at)
+            trailing_magic, trailing_rank = _magic_rank(f.read(512))
+        if trailing_rank == 2 and trailing >= 1024 \
+                and trailing / size_bytes >= 0.5:
+            trailing_rank = 3
+            trailing_magic += "_majority_of_file"
+    return {**extra, "logical_end": trailing_at,
+            "trailing_bytes": trailing,
+            "trailing_share": round(trailing / size_bytes, 4)
+            if size_bytes else 0,
+            "trailing_magic": trailing_magic,
+            "trailing_rank": trailing_rank,
+            "metadata_leaks": sorted(set(leaks)),
+            "metadata_census": census,
+            "metadata_leak_rank": leak_rank,
+            "container_truncated": truncated,
+            "share_gate": _gate(leak_rank, trailing_rank),
+            "container_basis": "Ogg page walk + packet assembly; "
+            "comment keys presence-only, values/serials never "
+            "echoed; chain links counted"}
+
+
+def _ogg_page(serial, seq, granule, header_type, segs, body):
+    hdr = bytearray(b"OggS\x00") + bytes([header_type]) \
+        + struct.pack("<q", granule) + struct.pack("<I", serial) \
+        + struct.pack("<I", seq) + b"\x00" * 4 \
+        + bytes([len(segs)]) + bytes(segs)
+    page = bytes(hdr) + body
+    crc = _ogg_crc(page)
+    return page[:22] + struct.pack("<I", crc) + page[26:]
+
+
+def _repage_stream(stream):
+    """Rebuild one logical stream's pages from its packets.
+
+    First packet alone on the BOS page (identification header
+    rule), then packets packed by lacing; a packet ending on a
+    page sets that page's granule, pages where nothing ends get
+    granule -1. EOS on the final page.
+    """
+    packets = stream["packets"]
+    pages, seq = [], 0
+    # segment stream: (segment_bytes, ends_packet, granule)
+    seg_stream = []
+    for packet, granule in packets:
+        at = 0
+        while True:
+            take = min(255, len(packet) - at)
+            at += take
+            ends = take < 255
+            seg_stream.append((packet[at - take:at], ends,
+                               granule if ends else None))
+            if ends:
+                break
+    # first packet alone: its segments first
+    first_segs = 0
+    if packets:
+        n = len(packets[0][0])
+        first_segs = n // 255 + 1
+    groups = [seg_stream[:first_segs]] if first_segs else []
+    rest = seg_stream[first_segs:]
+    while rest:
+        groups.append(rest[:255])
+        rest = rest[255:]
+    continued = False
+    for i, group in enumerate(groups):
+        if not group:
+            continue
+        segs = [len(s[0]) for s in group]
+        body = b"".join(s[0] for s in group)
+        ended = [s[2] for s in group if s[1]]
+        granule = ended[-1] if ended else -1
+        htype = (0x01 if continued else 0) \
+            | (0x02 if i == 0 else 0) \
+            | (0x04 if i == len(groups) - 1 else 0)
+        pages.append(_ogg_page(stream["serial"], seq, granule,
+                               htype, segs, body))
+        seq += 1
+        continued = not group[-1][1]
+    return b"".join(pages)

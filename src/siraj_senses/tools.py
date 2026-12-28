@@ -64,14 +64,18 @@ def tool_schemas():
          "walk: WAV chunk census (LIST INFO/bext/iXML/_PMX/id3/"
          "unknown, presence-only) + bytes after the RIFF logical "
          "end ranked magic x size-share, MP3 ID3v2 frame census "
-         "(cover art/GEOB/PRIV) + ID3v1/APE tails, share_gate.",
+         "(cover art/GEOB/PRIV) + ID3v1/APE tails, FLAC block "
+         "census (Vorbis keys, nonzero padding) and Ogg page "
+         "walk (chained links, CRC/sequence defects), share_gate.",
          "inputSchema": {"type": "object", "required": ["audio_path"],
           "properties": {"audio_path": {"type": "string"}}}},
         {"name": "senses_strip_audio", "description":
          "Losslessly strip audio metadata leaks + trailing bytes "
          "before sharing: WAV chunk filter (fmt/fact/data verbatim, "
-         "C2PA provenance kept by default) or MP3 ID3v2/ID3v1/APE "
-         "tag removal, sample/frame payload SHA-256 proven, "
+         "C2PA provenance kept by default), MP3 ID3v2/ID3v1/APE "
+         "tag removal, FLAC block filter, or Ogg comment-packet "
+         "emptying with re-page (CRC recomputed, chain links "
+         "kept), sample/frame/packet payload SHA-256 proven, "
          "audio_facts re-run on output. Sample-hidden data (LSB "
          "stego, watermark) is NOT removed; receipt says so.",
          "inputSchema": {"type": "object",

@@ -65,6 +65,7 @@ missing and what it would unlock instead of faking a result
 - [35_image_container.py](35_image_container.py) — trailing payload after logical end + metadata-leak census, share_gate verdict
 - [36_image_strip.py](36_image_strip.py) — selective lossless strip with payload-hash proof receipt; orientation/ICC/C2PA kept by default
 - [37_audio_container.py](37_audio_container.py) — audio container ladder + lossless strip; WAV/MP3 census presence-only, share_gate, payload-hash proof, C2PA kept by default
+- [38_flac_ogg_container.py](38_flac_ogg_container.py) — FLAC/Ogg mirror: Vorbis-comment keys, nonzero padding, chained Ogg links, re-page strip with payload-hash proof
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **FLAC/Ogg container mirror** (`audio`): run #36 extension.
+  FLAC metadata-block walk (STREAMINFO rate/channels/duration,
+  Vorbis-comment keys presence-only with sensitive
+  LOCATION/CONTACT keys ranked up, picture/application/cuesheet/
+  reserved blocks, nonzero PADDING named as a hiding place);
+  Ogg page walk + packet assembly (codec named, chained links
+  counted, sequence gaps and CRC mismatches named, trailing
+  bytes after the last page ranked). strip_audio_metadata now
+  covers both: FLAC keeps STREAMINFO/SEEKTABLE + frames
+  verbatim; Ogg empties comment packets and re-pages (CRC
+  recomputed, per-packet granules preserved, chain links kept
+  with a warning, corrupt pages refused). Payload SHA-256
+  proven, values/serials never echoed. Example 38.
+  Tests 568 -> 578.
 - **Audio container ladder + selective stripper** (`audio`,
   `senses_strip_audio` tool): ears mirror of the image ladder.
   Players decode fmt/data or MPEG frames and skip the rest, so
