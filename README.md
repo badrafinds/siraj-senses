@@ -262,6 +262,9 @@ decay-weighted ack p90 and censored bound, degradation mirrors
 and gates on every sense, sayability audit and scanned-PDF OCR
 routing, external-relationship fetch-on-open ladder, PDF action
 ladder with hex-name deobfuscation, embedded-file payload
-ladder, OOXML embedded-object ladder — 538 tests.
+ladder, OOXML embedded-object ladder, image container ladder
+(trailing-payload + metadata-leak census, share gate) and the
+selective lossless image stripper (payload-hash proof receipt,
+orientation/ICC/C2PA kept by default) — 557 tests.
 
 If this is useful to your agent, a star helps other builders find it. ⭐
