@@ -410,7 +410,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        reanchor_window_s=0.8,
                        reanchor_max_duration_s=1.0,
                        reanchor_prompt_ratio=0.5,
-                       boundary_fragility_s=0.1):
+                       boundary_fragility_s=0.1,
+                       boundary_solid_s=0.5):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -495,6 +496,23 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     and re-anchor guards cover part of that hole. Items without
     ``boundary_flip_s`` are unaffected.
 
+    Fragility-weighted cap: fragility is a distance, not a
+    switch, so between ``boundary_fragility_s`` and
+    ``boundary_solid_s`` (default 0.5 -- solid words measured
+    0.59 s+) a labelled turn is soft: probably the named
+    speaker, not proof. A soft turn may still be primed and
+    may still seed the next decode, but the prompt cap scales
+    linearly with flip distance from ``reanchor_prompt_ratio``
+    at the fragile edge to full at the solid edge -- priming
+    in proportion to label evidence instead of all-or-nothing.
+    A soft turn never banks and does not evict: banking would
+    let a maybe-other-speaker tail be restored later at full
+    cap, laundering the uncertainty away. Entries report
+    ``boundary_soft`` / ``soft_previous`` / ``fragility_ratio``
+    (the incoming turn's cap ratio, 1.0 when solid or
+    unmeasured). Setting ``boundary_solid_s`` equal to
+    ``boundary_fragility_s`` disables the soft band.
+
     ``history`` is ordered dicts with ``start``/``end`` seconds
     and ``text``, plus optional ``continued``, ``decision`` and
     ``loop`` (auto-detected from the text when absent). Returns
@@ -517,14 +535,38 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError("reanchor_prompt_ratio must be in (0, 1]")
     if boundary_fragility_s < 0:
         raise ValueError("boundary_fragility_s must be >= 0")
+    if boundary_solid_s < boundary_fragility_s:
+        raise ValueError(
+            "boundary_solid_s must be >= boundary_fragility_s")
     plan = []
     prev = None
     reanchoring = False
     fragile = False
+    soft = False
 
     def _fragile(it):
         flip = it.get("boundary_flip_s")
         return flip is not None and float(flip) <= boundary_fragility_s
+
+    def _soft(it):
+        flip = it.get("boundary_flip_s")
+        return (flip is not None
+                and boundary_fragility_s < float(flip)
+                < boundary_solid_s)
+
+    def _ratio(it):
+        # Cap ratio from flip distance: floor at/below the
+        # fragile edge, linear through the soft band, full
+        # at/above solid or when unmeasured.
+        flip = it.get("boundary_flip_s")
+        if flip is None or float(flip) >= boundary_solid_s:
+            return 1.0
+        if float(flip) <= boundary_fragility_s:
+            return reanchor_prompt_ratio
+        frac = ((float(flip) - boundary_fragility_s)
+                / (boundary_solid_s - boundary_fragility_s))
+        return reanchor_prompt_ratio + frac * (
+            1.0 - reanchor_prompt_ratio)
     bank = {}  # speaker -> {text, end, index} last trusted turn
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
@@ -547,6 +589,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "reanchor_previous": False,
                          "boundary_fragile": _fragile(item),
                          "fragile_previous": False,
+                         "boundary_soft": _soft(item),
+                         "soft_previous": False,
+                         "fragility_ratio": round(
+                             _ratio(item)
+                             if item.get("speaker") is not None
+                             else 1.0, 3),
                          "prompt_cap_chars": max_prompt_chars})
         else:
             gap = round(max(0.0, start - prev["end"]), 3)
@@ -570,6 +618,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             reanchor_prev = bool(prev.get("_reanchoring"))
             fragile = _fragile(item)
             fragile_prev = bool(prev.get("_fragile"))
+            soft = _soft(item)
+            soft_prev = bool(prev.get("_soft"))
             if overlap_cur:
                 # Two voices arriving: no prompt may prime a
                 # blended decode, not even the speaker's own
@@ -625,10 +675,19 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             else:
                 carry, reason = True, "short_pause_trusted"
             prompt, truncated = None, False
-            cap = max_prompt_chars
+            ratio = 1.0
             if reanchor_prev or fragile_prev:
-                cap = max(1, int(max_prompt_chars
-                                 * reanchor_prompt_ratio))
+                ratio = min(ratio, reanchor_prompt_ratio)
+            if soft_prev and reason == "short_pause_trusted":
+                # Seed is the soft turn's own tail: scale by
+                # how far its boundary was from flipping it.
+                ratio = min(ratio, _ratio(prev))
+            if (soft and cur_spk is not None
+                    and reason != "continued_utterance"):
+                # Priming a probably-right label: scale by
+                # the incoming turn's own flip distance.
+                ratio = min(ratio, _ratio(item))
+            cap = max(1, int(max_prompt_chars * ratio))
             digits_masked, digit_classes = 0, []
             if carry:
                 prompt = seed
@@ -656,6 +715,11 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "reanchor_previous": reanchor_prev,
                          "boundary_fragile": fragile,
                          "fragile_previous": fragile_prev,
+                         "boundary_soft": soft,
+                         "soft_previous": soft_prev,
+                         "fragility_ratio": round(
+                             _ratio(item)
+                             if cur_spk is not None else 1.0, 3),
                          "prompt_cap_chars": cap})
         # Bank maintenance for THIS item: only a trusted,
         # non-looped, non-empty labelled turn may be restored
@@ -663,7 +727,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         spk = item.get("speaker")
         if prev is None:
             fragile = _fragile(item)
-        if spk is not None and (reanchoring or fragile
+            soft = _soft(item)
+        if spk is not None and (reanchoring or fragile or soft
                                 or _is_overlapped(
                 item, overlap_tolerance)):
             # Blended turn: never banked, but it is not this
@@ -682,7 +747,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             else:
                 bank.pop(spk, None)
         prev = {**item, "start": start, "end": end,
-                "_reanchoring": reanchoring, "_fragile": fragile}
+                "_reanchoring": reanchoring, "_fragile": fragile,
+                "_soft": soft}
     return plan
 
 
@@ -694,6 +760,7 @@ def next_context(history, next_start, max_gap_s=1.5,
                  reanchor_max_duration_s=1.0,
                  reanchor_prompt_ratio=0.5,
                  next_duration_s=0.0, boundary_fragility_s=0.1,
+                 boundary_solid_s=0.5,
                  next_boundary_flip_s=None):
     """Context decision for the upcoming segment at ``next_start``.
 
@@ -720,7 +787,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         reanchor_window_s=reanchor_window_s,
         reanchor_max_duration_s=reanchor_max_duration_s,
         reanchor_prompt_ratio=reanchor_prompt_ratio,
-        boundary_fragility_s=boundary_fragility_s)[-1]
+        boundary_fragility_s=boundary_fragility_s,
+        boundary_solid_s=boundary_solid_s)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

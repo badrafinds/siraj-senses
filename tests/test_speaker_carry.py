@@ -164,5 +164,85 @@ class BoundaryFragility(unittest.TestCase):
             context_carry_plan([], boundary_fragility_s=-1)
 
 
+class FragilityWeightedCap(unittest.TestCase):
+    def hist(self, flip):
+        return [item(0, 2, "Zephyrine owns roadmap",
+                     speaker="A", decision="accept"),
+                item(2.3, 4, "ship Friday?", speaker="B",
+                     decision="accept"),
+                item(4.3, 6, "yes and Zephyrine leads",
+                     speaker="A", decision="accept",
+                     boundary_flip_s=flip)]
+
+    def test_soft_restore_at_scaled_cap(self):
+        plan = context_carry_plan(self.hist(0.3))
+        self.assertEqual(plan[2]["reason"],
+                         "speaker_return_restore")
+        self.assertTrue(plan[2]["boundary_soft"])
+        self.assertEqual(plan[2]["fragility_ratio"], 0.75)
+        self.assertEqual(plan[2]["prompt_cap_chars"], 150)
+
+    def test_ratio_scales_linearly_and_solid_is_full(self):
+        plan = context_carry_plan(self.hist(0.2))
+        self.assertEqual(plan[2]["prompt_cap_chars"], 125)
+        plan = context_carry_plan(self.hist(0.5))
+        self.assertFalse(plan[2]["boundary_soft"])
+        self.assertEqual(plan[2]["prompt_cap_chars"], 200)
+        plan = context_carry_plan(self.hist(0.61))
+        self.assertEqual(plan[2]["fragility_ratio"], 1.0)
+
+    def test_soft_previous_seeds_at_scaled_cap(self):
+        plan = context_carry_plan([
+            item(0, 2, " ".join(f"w{i}" for i in range(80)),
+                 speaker="A",
+                 decision="accept", boundary_flip_s=0.3),
+            item(2.3, 4, "continues", speaker="A",
+                 decision="accept")], max_prompt_chars=200)
+        self.assertTrue(plan[1]["soft_previous"])
+        self.assertEqual(plan[1]["prompt_cap_chars"], 150)
+        self.assertLessEqual(len(plan[1]["prompt"]), 150)
+
+    def test_soft_never_banks_nor_evicts(self):
+        plan = context_carry_plan(self.hist(0.3) + [
+            item(6.3, 8, "B alone", speaker="B",
+                 decision="accept"),
+            item(8.3, 10, "A returns clean", speaker="A",
+                 decision="accept", boundary_flip_s=0.61)])
+        # Original solid A tail restored, not the soft turn.
+        self.assertEqual(plan[4]["prompt"],
+                         "Zephyrine owns roadmap")
+        self.assertEqual(plan[4]["source_index"], 0)
+        self.assertEqual(plan[4]["prompt_cap_chars"], 200)
+
+    def test_soft_band_can_be_disabled(self):
+        plan = context_carry_plan(self.hist(0.3),
+                                  boundary_solid_s=0.1)
+        self.assertFalse(plan[2]["boundary_soft"])
+        self.assertEqual(plan[2]["prompt_cap_chars"], 200)
+
+    def test_unlabelled_soft_unaffected(self):
+        plan = context_carry_plan([
+            item(0, 2, "alpha", decision="accept"),
+            item(2.3, 4, "beta", decision="accept",
+                 boundary_flip_s=0.3)])
+        self.assertTrue(plan[1]["carry"])
+        self.assertEqual(plan[1]["prompt_cap_chars"], 200)
+        self.assertEqual(plan[1]["fragility_ratio"], 1.0)
+
+    def test_next_context_tool_and_validation(self):
+        ctx = next_context(self.hist(0.3)[:2], 4.3,
+                           next_speaker="A",
+                           next_boundary_flip_s=0.3)
+        self.assertTrue(ctx["boundary_soft"])
+        self.assertEqual(ctx["prompt_cap_chars"], 150)
+        out = dispatch("senses_context_carry",
+                       {"history": self.hist(0.3),
+                        "boundary_solid_s": 0.5})
+        self.assertTrue(out["plan"][2]["boundary_soft"])
+        with self.assertRaises(ValueError):
+            context_carry_plan([], boundary_fragility_s=0.2,
+                               boundary_solid_s=0.1)
+
+
 if __name__ == "__main__":
     unittest.main()

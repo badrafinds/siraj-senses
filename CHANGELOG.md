@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Fragility-weighted cap**
+  (`context_carry_plan(boundary_solid_s=0.5)`, example 59):
+  flip distance is a distance, not a switch, so between the
+  fragile edge (0.1 s) and the solid edge (0.5 s; solid
+  words measured 0.59 s+) a labelled turn is soft --
+  probably the named speaker, not proof. A soft turn may be
+  primed and may seed the next decode, but the prompt cap
+  scales linearly with flip distance from
+  `reanchor_prompt_ratio` to full, priming in proportion to
+  label evidence. A soft turn never banks and does not
+  evict, so a maybe-other-speaker tail cannot be restored
+  later at full cap. Entries report `boundary_soft`/
+  `soft_previous`/`fragility_ratio`; `next_context` and
+  `senses_context_carry` gain the dial; setting
+  `boundary_solid_s=boundary_fragility_s` disables the band.
+  Tests 690 -> 697.
 - **Boundary-fragility guard**
   (`context_carry_plan(boundary_fragility_s=0.1)`,
   `next_context(next_boundary_flip_s=)`, example 58):

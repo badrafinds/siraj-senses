@@ -1293,7 +1293,9 @@ def dispatch(name, args=None, senses=None):
                     reanchor_prompt_ratio=float(args.get(
                         "reanchor_prompt_ratio", 0.5)),
                     boundary_fragility_s=float(args.get(
-                        "boundary_fragility_s", 0.1)))}
+                        "boundary_fragility_s", 0.1)),
+                    boundary_solid_s=float(args.get(
+                        "boundary_solid_s", 0.5)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

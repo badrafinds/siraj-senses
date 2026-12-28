@@ -86,6 +86,7 @@ missing and what it would unlock instead of faking a result
 - [56_overlap_guard.py](56_overlap_guard.py) — overlap guard: overlapped turns never seed, never get primed, never bank; backchannel ratio tolerated
 - [57_reanchor_guard.py](57_reanchor_guard.py) — post-overlap re-anchor: short post-overlap turn gets no restore/bank, halved seed cap
 - [58_boundary_fragility.py](58_boundary_fragility.py) — boundary-fragility: flip distance ≤0.1s, label not proof, no restore/bank, halved seed cap
+- [59_fragility_weighted_cap.py](59_fragility_weighted_cap.py) — fragility-weighted cap: soft band 0.1–0.5s scales prompt cap linearly with flip distance, soft turns never bank
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
