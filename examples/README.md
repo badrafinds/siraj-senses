@@ -88,6 +88,7 @@ missing and what it would unlock instead of faking a result
 - [58_boundary_fragility.py](58_boundary_fragility.py) — boundary-fragility: flip distance ≤0.1s, label not proof, no restore/bank, halved seed cap
 - [59_fragility_weighted_cap.py](59_fragility_weighted_cap.py) — fragility-weighted cap: soft band 0.1–0.5s scales prompt cap linearly with flip distance, soft turns never bank
 - [60_soft_bank_ratio_memory.py](60_soft_bank_ratio_memory.py) — soft-bank ratio memory: soft tail banks with its ratio, restored later at scaled cap, never full
+- [61_soft_bank_ageing.py](61_soft_bank_ageing.py) — soft-bank ageing: stored soft ratio decays to the floor across the return window; proof + freshness priced
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

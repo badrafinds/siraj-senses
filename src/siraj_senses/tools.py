@@ -1295,7 +1295,9 @@ def dispatch(name, args=None, senses=None):
                     boundary_fragility_s=float(args.get(
                         "boundary_fragility_s", 0.1)),
                     boundary_solid_s=float(args.get(
-                        "boundary_solid_s", 0.5)))}
+                        "boundary_solid_s", 0.5)),
+                    soft_bank_decay=bool(args.get(
+                        "soft_bank_decay", True)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

@@ -262,8 +262,12 @@ class SoftBankRatioMemory(unittest.TestCase):
         self.assertEqual(plan[2]["prompt"],
                          "Zephyrine owns roadmap")
         self.assertTrue(plan[2]["bank_soft_restore"])
-        self.assertEqual(plan[2]["bank_ratio"], 0.75)
-        self.assertEqual(plan[2]["prompt_cap_chars"], 150)
+        # Stored 0.75, aged 2.3s of the 30s window toward
+        # the 0.5 floor: 0.5 + 0.25 * (1 - 2.3/30) = 0.731.
+        self.assertEqual(plan[2]["bank_stored_ratio"], 0.75)
+        self.assertEqual(plan[2]["bank_age_s"], 2.3)
+        self.assertEqual(plan[2]["bank_ratio"], 0.731)
+        self.assertEqual(plan[2]["prompt_cap_chars"], 146)
 
     def test_solid_bank_outranks_soft_slot(self):
         plan = context_carry_plan([
@@ -291,7 +295,9 @@ class SoftBankRatioMemory(unittest.TestCase):
                  decision="accept", boundary_flip_s=0.61)])
         # 0.4s tail (ratio .875) kept, softer 0.2s ignored.
         self.assertEqual(plan[4]["source_index"], 0)
-        self.assertEqual(plan[4]["bank_ratio"], 0.875)
+        self.assertEqual(plan[4]["bank_stored_ratio"], 0.875)
+        # Aged 6.3s: 0.5 + 0.375 * (1 - 6.3/30) = 0.796.
+        self.assertEqual(plan[4]["bank_ratio"], 0.796)
 
     def test_incoming_soft_weakest_link_not_product(self):
         h = self.hist()
@@ -322,7 +328,77 @@ class SoftBankRatioMemory(unittest.TestCase):
                            next_speaker="A",
                            next_boundary_flip_s=0.61)
         self.assertTrue(ctx["bank_soft_restore"])
+        self.assertEqual(ctx["prompt_cap_chars"], 146)
+
+
+class SoftBankAgeing(unittest.TestCase):
+    def hist(self, return_start):
+        return [item(0, 2, "Zephyrine owns roadmap",
+                     speaker="A", decision="accept",
+                     boundary_flip_s=0.3),
+                item(2.3, 4, "ship Friday?", speaker="B",
+                     decision="accept"),
+                item(return_start, return_start + 2,
+                     "A returns", speaker="A",
+                     decision="accept", boundary_flip_s=0.61)]
+
+    def test_fresh_soft_restore_near_stored_ratio(self):
+        plan = context_carry_plan(self.hist(4.3))
+        self.assertEqual(plan[2]["bank_ratio"], 0.731)
+        self.assertGreater(plan[2]["bank_ratio"], 0.5)
+
+    def test_window_edge_decays_to_floor_not_cliff(self):
+        # Age exactly the 30s window: still restores, at
+        # the re-anchor floor cap, never below it.
+        plan = context_carry_plan(self.hist(32.0))
+        self.assertTrue(plan[2]["carry"])
+        self.assertEqual(plan[2]["bank_age_s"], 30.0)
+        self.assertEqual(plan[2]["bank_ratio"], 0.5)
+        self.assertEqual(plan[2]["prompt_cap_chars"], 100)
+
+    def test_ageing_is_monotone(self):
+        ratios = [context_carry_plan(self.hist(t))[2]
+                  ["bank_ratio"] for t in (4.3, 12.0, 22.0, 32.0)]
+        self.assertEqual(ratios, sorted(ratios, reverse=True))
+        self.assertEqual(len(set(ratios)), 4)
+
+    def test_decay_can_be_disabled(self):
+        plan = context_carry_plan(self.hist(22.0),
+                                  soft_bank_decay=False)
+        self.assertEqual(plan[2]["bank_ratio"], 0.75)
+        self.assertEqual(plan[2]["prompt_cap_chars"], 150)
+
+    def test_solid_bank_does_not_decay(self):
+        plan = context_carry_plan([
+            item(0, 2, "solid A tail", speaker="A",
+                 decision="accept"),
+            item(2.3, 4, "B", speaker="B", decision="accept"),
+            item(31.0, 33, "A returns", speaker="A",
+                 decision="accept", boundary_flip_s=0.61)])
+        self.assertEqual(plan[2]["prompt_cap_chars"], 200)
+        self.assertEqual(plan[2]["bank_age_s"], 29.0)
+        self.assertEqual(plan[2]["bank_stored_ratio"], 1.0)
+        self.assertFalse(plan[2]["bank_soft_restore"])
+
+    def test_aged_bank_can_be_weakest_link(self):
+        h = self.hist(29.0)  # age 27: ratio .525, cap 105
+        h[2]["boundary_flip_s"] = 0.2  # incoming ratio .625
+        plan = context_carry_plan(h)
+        self.assertEqual(plan[2]["bank_ratio"], 0.525)
+        self.assertEqual(plan[2]["prompt_cap_chars"], 105)
+
+    def test_next_context_tool_and_validation(self):
+        ctx = next_context(self.hist(22.0)[:2], 22.0,
+                           next_speaker="A",
+                           next_boundary_flip_s=0.61,
+                           soft_bank_decay=False)
         self.assertEqual(ctx["prompt_cap_chars"], 150)
+        out = dispatch("senses_context_carry",
+                       {"history": self.hist(22.0),
+                        "soft_bank_decay": False})
+        self.assertEqual(out["plan"][2]["bank_ratio"], 0.75)
+        with self.assertRaises(ValueError):
+            context_carry_plan([], soft_bank_decay="yes")
 
 
 if __name__ == "__main__":

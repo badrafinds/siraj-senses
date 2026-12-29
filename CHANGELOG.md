@@ -1,5 +1,17 @@
 # Changelog
 ## Unreleased
+- **Soft-bank ageing** (`soft_bank_decay=True`, example 61):
+  proof and freshness are different doubts, so both are
+  priced. A banked soft tail's stored ratio now decays
+  linearly toward the re-anchor floor as its age approaches
+  the speaker-return window -- fresh restore near the stored
+  ratio, window-edge restore at the floor cap, never below
+  it and never a cliff to a total reset inside the window.
+  A solid bank does not decay (its label was proof; the
+  window already bounds freshness). Entries report effective
+  `bank_ratio` plus `bank_stored_ratio`/`bank_age_s`;
+  `next_context` and `senses_context_carry` gain the dial.
+  Tests 705 -> 712.
 - **Roadmap honesty guard** (maintenance 2026-12-29): ROADMAP
   still listed the PE mirror as the next container after
   examples 51 (PE) and 52 (Mach-O) had shipped; marked both

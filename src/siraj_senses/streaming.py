@@ -411,7 +411,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        reanchor_max_duration_s=1.0,
                        reanchor_prompt_ratio=0.5,
                        boundary_fragility_s=0.1,
-                       boundary_solid_s=0.5):
+                       boundary_solid_s=0.5,
+                       soft_bank_decay=True):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -518,8 +519,21 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     turn clears it, and poison evicts both slots. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
-    doubt should not be charged twice). Entries report
-    ``bank_soft_restore`` / ``bank_ratio`` and
+    doubt should not be charged twice).
+
+    Soft-bank ageing (``soft_bank_decay``, default on): proof
+    and freshness are different doubts, so both are priced.
+    A soft tail restored near the edge of the return window
+    is weaker evidence than the same tail restored at once,
+    so its stored ratio decays linearly toward the re-anchor
+    floor (``reanchor_prompt_ratio``) as its age approaches
+    ``speaker_return_max_gap_s`` -- at age 0 the stored ratio,
+    at the window edge the floor, never below it and never
+    a cliff to a total reset inside the window. A solid bank
+    does not decay: its label was proof, and the return
+    window already bounds its freshness. Entries report
+    ``bank_soft_restore`` / ``bank_ratio`` (effective, after
+    ageing) / ``bank_stored_ratio`` / ``bank_age_s`` and
     ``boundary_soft`` / ``soft_previous`` / ``fragility_ratio``
     (the incoming turn's cap ratio, 1.0 when solid or
     unmeasured). Setting ``boundary_solid_s`` equal to
@@ -547,6 +561,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError("reanchor_prompt_ratio must be in (0, 1]")
     if boundary_fragility_s < 0:
         raise ValueError("boundary_fragility_s must be >= 0")
+    if not isinstance(soft_bank_decay, bool):
+        raise ValueError("soft_bank_decay must be a bool")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -610,6 +626,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              else 1.0, 3),
                          "bank_soft_restore": False,
                          "bank_ratio": 1.0,
+                         "bank_stored_ratio": 1.0,
+                         "bank_age_s": None,
                          "prompt_cap_chars": max_prompt_chars})
         else:
             gap = round(max(0.0, start - prev["end"]), 3)
@@ -625,6 +643,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             source_index = index - 1
             seed = text
             bank_ratio = 1.0
+            bank_stored_ratio = 1.0
+            bank_age_s = None
             overlap_prev = _is_overlapped(prev, overlap_tolerance)
             overlap_cur = _is_overlapped(item, overlap_tolerance)
             reanchoring = (overlap_prev and not overlap_cur
@@ -670,15 +690,29 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     carry, reason = True, "speaker_return_restore"
                     seed = banked["text"]
                     source_index = banked["index"]
+                    bank_age_s = round(start - banked["end"], 3)
                 elif (soft_banked is not None
                         and start - soft_banked["end"]
                         <= speaker_return_max_gap_s):
                     # No fresh solid tail: restore the soft
-                    # tail at its stored ratio, never full.
+                    # tail at its stored ratio aged toward
+                    # the floor, never full, never a cliff.
                     carry, reason = True, "speaker_return_restore"
                     seed = soft_banked["text"]
                     source_index = soft_banked["index"]
-                    bank_ratio = soft_banked["ratio"]
+                    bank_stored_ratio = soft_banked["ratio"]
+                    bank_age_s = round(
+                        start - soft_banked["end"], 3)
+                    bank_ratio = bank_stored_ratio
+                    if soft_bank_decay and \
+                            speaker_return_max_gap_s > 0:
+                        aged = min(1.0, max(0.0, bank_age_s
+                                   / speaker_return_max_gap_s))
+                        bank_ratio = (
+                            reanchor_prompt_ratio
+                            + (bank_stored_ratio
+                               - reanchor_prompt_ratio)
+                            * (1.0 - aged))
                 elif banked is not None or soft_banked is not None:
                     carry, reason = False, "speaker_return_stale"
                 else:
@@ -750,6 +784,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              if cur_spk is not None else 1.0, 3),
                          "bank_soft_restore": bank_ratio < 1.0,
                          "bank_ratio": round(bank_ratio, 3),
+                         "bank_stored_ratio": round(
+                             bank_stored_ratio, 3),
+                         "bank_age_s": bank_age_s,
                          "prompt_cap_chars": cap})
         # Bank maintenance for THIS item: only a trusted,
         # non-looped, non-empty labelled turn may be restored
@@ -810,7 +847,7 @@ def next_context(history, next_start, max_gap_s=1.5,
                  reanchor_max_duration_s=1.0,
                  reanchor_prompt_ratio=0.5,
                  next_duration_s=0.0, boundary_fragility_s=0.1,
-                 boundary_solid_s=0.5,
+                 boundary_solid_s=0.5, soft_bank_decay=True,
                  next_boundary_flip_s=None):
     """Context decision for the upcoming segment at ``next_start``.
 
@@ -838,7 +875,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         reanchor_max_duration_s=reanchor_max_duration_s,
         reanchor_prompt_ratio=reanchor_prompt_ratio,
         boundary_fragility_s=boundary_fragility_s,
-        boundary_solid_s=boundary_solid_s)[-1]
+        boundary_solid_s=boundary_solid_s,
+        soft_bank_decay=soft_bank_decay)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
