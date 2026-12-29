@@ -1,5 +1,7 @@
 # Siraj Senses 💡
 
+![Siraj Senses — eyes, ears, mouth, documents, one honest ledger](assets/senses-card.jpg)
+
 **Give your AI agent eyes, ears, a mouth, and document reading — local-first, audited, with the fusion brain none of the parts have alone.**
 
 [![CI](https://github.com/badrafinds/siraj-senses/actions/workflows/ci.yml/badge.svg)](https://github.com/badrafinds/siraj-senses/actions/workflows/ci.yml)
