@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **One-cut-per-round flap** (`soft_flap_one_cut=False`,
+  example 70): flap-penalty margin charged every soft-slot
+  flip, so a burst of soft turns in one breath stacked the
+  score toward the cap as if the slot had churned across
+  separate returns. TCP/Netflix congestion control cuts at
+  most once per round trip, and RFC 2439 stops a suppressed
+  route accumulating penalty so continued flapping cannot
+  extend suppression. With the dial on the penalty is
+  charged at most once per speaker-return round -- a round
+  ends when another speaker banks or the return window
+  lapses since the charge, and the next flip after that
+  charges again, so churn across separate returns still
+  compounds. An uncharged flip refreshes neither score nor
+  decay timestamp; the probe re-open still sets the cap.
+  It prices the flap penalty and raises if set without
+  `soft_flap_penalty` above 0. Default off stacks exactly
+  as before; wired through `next_context` and
+  `senses_context_carry`. Tests 774 -> 781.
 - **Ticket decay** (`soft_ticket_decay=False`,
   example 69): challenger probation's ticket was binary
   -- a second soft turn clearing the plain bar promoted

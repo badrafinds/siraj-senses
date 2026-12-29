@@ -1136,5 +1136,90 @@ class HalfOpenProbeCredit(unittest.TestCase):
         self.assertTrue(out["plan"][4]["bank_probe_started"])
 
 
+class OneCutPerRoundFlap(unittest.TestCase):
+    # TCP/Netflix one cut per round + RFC 2439 suppression
+    # freeze: burst flips in one breath charge once.
+    def burst(self):
+        hist=[]
+        for i,flip in enumerate((0.12,0.20,0.28,0.36,0.40)):
+            hist.append({"start":i*2.3,"end":i*2.3+2,
+                         "speaker":"A","decision":"accept",
+                         "boundary_flip_s":flip,
+                         "text":f"A soft {i}"})
+        hist.append({"start":11.5,"end":13,"speaker":"B",
+                     "decision":"accept","text":"B"})
+        hist.append({"start":13.3,"end":15,"speaker":"A",
+                     "decision":"accept",
+                     "boundary_flip_s":0.61,
+                     "text":"A returns"})
+        return hist
+
+    def kw(self,**extra):
+        return {"soft_flap_penalty":0.05,**extra}
+
+    def test_burst_flips_charge_once(self):
+        plan=context_carry_plan(
+            self.burst(),**self.kw(soft_flap_one_cut=True))
+        self.assertEqual(plan[-1]["source_index"],4)
+
+    def test_default_off_burst_stacks_and_rejects(self):
+        plan=context_carry_plan(self.burst(),**self.kw())
+        self.assertEqual(plan[-1]["source_index"],3)
+
+    def test_other_speaker_bank_ends_round(self):
+        hist=self.burst()
+        hist.insert(3,{"start":6.9,"end":8,"speaker":"B",
+                       "decision":"accept","text":"B banks"})
+        for it in hist[4:]:
+            it["start"]+=2.3; it["end"]+=2.3
+        plan=context_carry_plan(
+            hist,**self.kw(soft_flap_one_cut=True))
+        # A .36 flip after B banked charges again, so the
+        # .40 challenger (index 5) is held; incumbent 4.
+        self.assertEqual(plan[-1]["source_index"],4)
+
+    def test_return_window_lapse_recharges(self):
+        hist=[]
+        for start,flip in ((0,0.12),(2.3,0.20),(4.6,0.28),
+                           (20,0.36),(22.3,0.38)):
+            hist.append({"start":start,"end":start+2,
+                         "speaker":"A","decision":"accept",
+                         "boundary_flip_s":flip,
+                         "text":f"A soft {start}"})
+        hist.append({"start":24.6,"end":26,"speaker":"B",
+                     "decision":"accept","text":"B"})
+        hist.append({"start":26.3,"end":28,"speaker":"A",
+                     "decision":"accept",
+                     "boundary_flip_s":0.61,
+                     "text":"A returns"})
+        plan=context_carry_plan(
+            hist,speaker_return_max_gap_s=10,
+            soft_bank_decay=False,
+            **self.kw(soft_flap_one_cut=True))
+        self.assertEqual(plan[-1]["source_index"],3)
+
+    def test_alone_raises_not_silent_noop(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan([],soft_flap_one_cut=True)
+
+    def test_invalid_one_cut_raises(self):
+        for bad in (1,"yes",None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [],**self.kw(soft_flap_one_cut=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist=self.burst()
+        entry=next_context(
+            hist[:-1],13.3,next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_flap_one_cut=True))
+        self.assertEqual(entry["source_index"],4)
+        out=dispatch("senses_context_carry",{
+            "history":hist,"soft_flap_penalty":0.05,
+            "soft_flap_one_cut":True})
+        self.assertEqual(out["plan"][-1]["source_index"],4)
+
+
 if __name__ == "__main__":
     unittest.main()

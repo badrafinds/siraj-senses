@@ -419,7 +419,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_reuse_split=False,
                        soft_challenger_probation=False,
                        soft_probe_credit=False,
-                       soft_ticket_decay=False):
+                       soft_ticket_decay=False,
+                       soft_flap_one_cut=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -628,7 +629,26 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     soft turn that fails admission neither earns nor
     re-opens, and poison clears probe and re-open alike.
     It prices the reuse demotion, so it needs
-    ``soft_reuse_split``; alone it raises. When the
+    ``soft_reuse_split``; alone it raises.
+    One-cut-per-round flap (``soft_flap_one_cut``, default
+    off = exactly the rule above): TCP/Netflix congestion
+    control cuts at most once per round trip -- drops from
+    calls admitted before the last cut are one epoch, not
+    many -- and RFC 2439 likewise stops a suppressed route
+    accumulating penalty, so continued flapping cannot
+    extend suppression. Mapped to the slot: the flap
+    penalty is charged at most once per speaker-return
+    round, so a burst of soft flips in one breath is one
+    churn event and cannot stack the score to the cap.
+    A round ends when another speaker banks (solid or
+    soft) or the return window lapses since the charge;
+    the next flip after that charges again, so churn
+    across separate returns still compounds. An uncharged
+    flip keeps the original score and timestamp -- decay
+    is not refreshed either. The probe re-open above is
+    a separate explicit verdict and still sets the cap.
+    It prices the flap penalty, so it needs
+    ``soft_flap_penalty`` above 0; alone it raises. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -726,6 +746,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     if soft_probe_credit and not soft_reuse_split:
         raise ValueError(
             "soft_probe_credit needs soft_reuse_split")
+    if not isinstance(soft_flap_one_cut, bool):
+        raise ValueError("soft_flap_one_cut must be a bool")
+    if soft_flap_one_cut and soft_flap_penalty == 0:
+        raise ValueError(
+            "soft_flap_one_cut needs soft_flap_penalty "
+            "above 0")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -787,6 +813,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     pending = {}  # speaker -> start of ticket-earning turn
     probe = set()  # speakers on a half-open probe
     reopened = set()  # probe failed: next restore demotes
+    flap_charged = {}  # speaker -> charge time, this round
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
         if end < start:
@@ -1093,7 +1120,15 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         else:
                             pending.pop(spk, None)
                 if admit:
-                    if prior is not None and soft_flap_penalty > 0:
+                    charged_at = flap_charged.get(spk)
+                    round_open = (
+                        soft_flap_one_cut
+                        and charged_at is not None
+                        and start - charged_at
+                        <= speaker_return_max_gap_s)
+                    if (prior is not None
+                            and soft_flap_penalty > 0
+                            and not round_open):
                         st = flap.get(spk)
                         score = soft_flap_penalty
                         if st is not None:
@@ -1107,6 +1142,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         decayed
                                         + soft_flap_penalty)
                         flap[spk] = {"score": score, "at": start}
+                        if soft_flap_one_cut:
+                            flap_charged[spk] = start
                     if (soft_probe_credit and prior is not None
                             and spk in probe):
                         # Probe flipped the slot again:
@@ -1119,6 +1156,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     soft_bank[spk] = {"text": own, "end": end,
                                       "index": index,
                                       "ratio": ratio}
+                    for other in list(flap_charged):
+                        if other != spk:
+                            flap_charged.pop(other, None)
         elif spk is not None and (reanchoring or fragile or soft
                                 or _is_overlapped(
                 item, overlap_tolerance)):
@@ -1136,6 +1176,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 bank[spk] = {"text": own, "end": end,
                              "index": index}
                 soft_bank.pop(spk, None)
+                for other in list(flap_charged):
+                    flap_charged.pop(other, None)
                 if soft_probe_credit and spk in probe:
                     # Probe success: recovery earned --
                     # halve the decayed score and keep
@@ -1154,6 +1196,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 bank.pop(spk, None)
                 soft_bank.pop(spk, None)
                 flap.pop(spk, None)
+                flap_charged.pop(spk, None)
                 pending.pop(spk, None)
                 probe.discard(spk)
                 reopened.discard(spk)
@@ -1179,7 +1222,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_reuse_split=False,
                  soft_challenger_probation=False,
                  soft_probe_credit=False,
-                 soft_ticket_decay=False):
+                 soft_ticket_decay=False,
+                 soft_flap_one_cut=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1215,7 +1259,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_challenger_probation=
         soft_challenger_probation,
         soft_probe_credit=soft_probe_credit,
-        soft_ticket_decay=soft_ticket_decay)[-1]
+        soft_ticket_decay=soft_ticket_decay,
+        soft_flap_one_cut=soft_flap_one_cut)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
