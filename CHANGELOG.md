@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Half-open probe credit** (`soft_probe_credit=False`,
+  example 68): reuse split demoted a churned slot's
+  restore, but recovery was still just decay. A circuit
+  breaker admits a bounded probe after cooldown and lets
+  the outcome decide, so with the dial on a demoted
+  restore starts a probe (`bank_probe_started`): a solid
+  turn earns recovery -- flap score halved (decayed to
+  that moment) and kept, gradual rather than amnesty --
+  while a soft turn flipping the slot again re-opens the
+  breaker: score back to the 0.25 cap and the next
+  restore demotes regardless of aged ratio. One probe
+  per speaker; poison clears probe and re-open alike.
+  It prices the reuse demotion and raises if set without
+  `soft_reuse_split`. Default off is reuse split exactly;
+  wired through `next_context` and `senses_context_carry`.
+  Tests 760 -> 767.
 - **Challenger probation** (`soft_challenger_probation=False`,
   example 67): tenure hangover held a newborn incumbent
   against every challenger short of a clear win, even when

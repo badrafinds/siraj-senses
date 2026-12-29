@@ -439,6 +439,8 @@ def tool_schemas():
                          "soft_reuse_split":
                              {"type": "boolean"},
                          "soft_challenger_probation":
+                             {"type": "boolean"},
+                         "soft_probe_credit":
                              {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1319,7 +1321,9 @@ def dispatch(name, args=None, senses=None):
                     soft_challenger_probation=bool(
                         args.get(
                             "soft_challenger_probation",
-                            False)))}
+                            False)),
+                    soft_probe_credit=bool(args.get(
+                        "soft_probe_credit", False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

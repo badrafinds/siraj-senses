@@ -417,7 +417,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_flap_penalty=0.0,
                        soft_tenure_hangover_s=0.0,
                        soft_reuse_split=False,
-                       soft_challenger_probation=False):
+                       soft_challenger_probation=False,
+                       soft_probe_credit=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -594,7 +595,23 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     plain bar, a solid turn, or poison clears the ticket,
     so probation can never be banked across a reset. It
     prices the tenure extra, so it needs
-    ``soft_tenure_hangover_s`` above 0; alone it raises. When the
+    ``soft_tenure_hangover_s`` above 0; alone it raises.
+    Half-open probe credit (``soft_probe_credit``, default
+    off = exactly the rule above): a circuit breaker does
+    not resume full traffic after cooldown, it admits a
+    bounded probe and lets the outcome decide. A reuse-
+    demoted restore is that probe (``bank_probe_started``):
+    if the probed speaker's turn banks solid, recovery is
+    earned -- the flap score is halved (decayed to that
+    moment) and kept, gradual rather than amnesty, so the
+    next soft churn still prices the remainder; if instead
+    a soft turn flips the slot again, the breaker re-opens:
+    score back to the 0.25 cap and the next restore demotes
+    regardless of aged ratio. One probe per speaker; a
+    soft turn that fails admission neither earns nor
+    re-opens, and poison clears probe and re-open alike.
+    It prices the reuse demotion, so it needs
+    ``soft_reuse_split``; alone it raises. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -681,6 +698,11 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_challenger_probation needs "
             "soft_tenure_hangover_s above 0")
+    if not isinstance(soft_probe_credit, bool):
+        raise ValueError("soft_probe_credit must be a bool")
+    if soft_probe_credit and not soft_reuse_split:
+        raise ValueError(
+            "soft_probe_credit needs soft_reuse_split")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -740,6 +762,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     soft_bank = {}  # speaker -> same + ratio, soft turns only
     flap = {}  # speaker -> {score, at} route-flap damping state
     pending = set()  # speakers with a probation ticket
+    probe = set()  # speakers on a half-open probe
+    reopened = set()  # probe failed: next restore demotes
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
         if end < start:
@@ -769,6 +793,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              else 1.0, 3),
                          "bank_soft_restore": False,
                          "bank_reuse_demoted": False,
+                         "bank_probe_started": False,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -790,6 +815,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             bank_stored_ratio = 1.0
             bank_age_s = None
             bank_reuse_demoted = False
+            bank_probe_started = False
             overlap_prev = _is_overlapped(prev, overlap_tolerance)
             overlap_cur = _is_overlapped(item, overlap_tolerance)
             reanchoring = (overlap_prev and not overlap_cur
@@ -855,11 +881,20 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                             reanchor_prompt_ratio
                             + _flap_score(cur_spk, start)
                             / 2.0)
-                        if bank_ratio < reuse_bar:
-                            # Churned slot: restore, but
-                            # prime at the floor cap only.
+                        if (bank_ratio < reuse_bar
+                                or (soft_probe_credit
+                                    and cur_spk in reopened)):
+                            # Churned slot (or a re-opened
+                            # breaker): restore, but prime
+                            # at the floor cap only.
                             bank_ratio = reanchor_prompt_ratio
                             bank_reuse_demoted = True
+                            if soft_probe_credit:
+                                # The demoted restore is a
+                                # half-open probe.
+                                reopened.discard(cur_spk)
+                                probe.add(cur_spk)
+                                bank_probe_started = True
                 elif banked is not None or soft_banked is not None:
                     carry, reason = False, "speaker_return_stale"
                 else:
@@ -932,6 +967,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_soft_restore": bank_ratio < 1.0,
                          "bank_reuse_demoted":
                              bank_reuse_demoted,
+                         "bank_probe_started":
+                             bank_probe_started,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1023,6 +1060,15 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         decayed
                                         + soft_flap_penalty)
                         flap[spk] = {"score": score, "at": start}
+                    if (soft_probe_credit and prior is not None
+                            and spk in probe):
+                        # Probe flipped the slot again:
+                        # re-open -- score to cap, next
+                        # restore demotes regardless.
+                        probe.discard(spk)
+                        reopened.add(spk)
+                        flap[spk] = {"score": 0.25,
+                                     "at": start}
                     soft_bank[spk] = {"text": own, "end": end,
                                       "index": index,
                                       "ratio": ratio}
@@ -1043,13 +1089,27 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 bank[spk] = {"text": own, "end": end,
                              "index": index}
                 soft_bank.pop(spk, None)
-                flap.pop(spk, None)
+                if soft_probe_credit and spk in probe:
+                    # Probe success: recovery earned --
+                    # halve the decayed score and keep
+                    # the remainder, not amnesty.
+                    probe.discard(spk)
+                    halved = _flap_score(spk, start) / 2.0
+                    if halved > 0:
+                        flap[spk] = {"score": halved,
+                                     "at": start}
+                    else:
+                        flap.pop(spk, None)
+                else:
+                    flap.pop(spk, None)
                 pending.discard(spk)
             else:
                 bank.pop(spk, None)
                 soft_bank.pop(spk, None)
                 flap.pop(spk, None)
                 pending.discard(spk)
+                probe.discard(spk)
+                reopened.discard(spk)
         prev = {**item, "start": start, "end": end,
                 "_reanchoring": reanchoring, "_fragile": fragile,
                 "_soft": soft}
@@ -1070,7 +1130,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_flap_penalty=0.0,
                  soft_tenure_hangover_s=0.0,
                  soft_reuse_split=False,
-                 soft_challenger_probation=False):
+                 soft_challenger_probation=False,
+                 soft_probe_credit=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1104,7 +1165,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_tenure_hangover_s=soft_tenure_hangover_s,
         soft_reuse_split=soft_reuse_split,
         soft_challenger_probation=
-        soft_challenger_probation)[-1]
+        soft_challenger_probation,
+        soft_probe_credit=soft_probe_credit)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

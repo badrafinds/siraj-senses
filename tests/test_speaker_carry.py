@@ -909,6 +909,127 @@ class ChallengerProbation(unittest.TestCase):
             "soft_challenger_probation": True})
         self.assertEqual(out["plan"][4]["source_index"], 2)
 
+class HalfOpenProbeCredit(unittest.TestCase):
+    # soft_probe_credit: a reuse-demoted restore is a
+    # circuit-breaker half-open probe. Solid turn earns
+    # recovery (flap score halved and kept); a soft flip
+    # re-opens (score to cap, next restore demotes
+    # regardless of aged ratio).
+    def hist(self, return_flip=0.61):
+        return [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.4,
+             "text": "old stronger tail"},
+            {"start": 2.3, "end": 4, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 28, "end": 30, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.14,
+             "text": "weak challenger tail"},
+            {"start": 30.3, "end": 32, "speaker": "B",
+             "decision": "accept", "text": "B again"},
+            {"start": 32.3, "end": 34, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": return_flip,
+             "text": "A returns"},
+        ]
+
+    def kw(self, **extra):
+        return {"soft_flap_penalty": 0.25,
+                "soft_reuse_split": True, **extra}
+
+    def test_demoted_restore_starts_probe(self):
+        plan = context_carry_plan(
+            self.hist(), **self.kw(soft_probe_credit=True))
+        self.assertTrue(plan[4]["bank_reuse_demoted"])
+        self.assertTrue(plan[4]["bank_probe_started"])
+
+    def test_default_off_no_probe(self):
+        plan = context_carry_plan(self.hist(), **self.kw())
+        self.assertTrue(plan[4]["bank_reuse_demoted"])
+        self.assertFalse(plan[4]["bank_probe_started"])
+
+    def test_probe_flip_reopens_next_restore(self):
+        # A returns soft (.775) and flips the slot during
+        # the probe; next return's strong tail (.775 aged
+        # ~.77) clears the plain reuse bar but the
+        # re-opened breaker demotes it anyway.
+        hist = self.hist(return_flip=0.32) + [
+            {"start": 34.3, "end": 36, "speaker": "B",
+             "decision": "accept", "text": "B third"},
+            {"start": 36.3, "end": 38, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns again"},
+        ]
+        plan = context_carry_plan(
+            hist, **self.kw(soft_probe_credit=True))
+        self.assertTrue(plan[4]["bank_probe_started"])
+        self.assertTrue(plan[6]["bank_reuse_demoted"])
+        self.assertEqual(plan[6]["bank_ratio"], 0.5)
+        off = context_carry_plan(hist, **self.kw())
+        self.assertFalse(off[6]["bank_reuse_demoted"])
+
+    def test_probe_credit_admission_bar(self):
+        # Direct bar check: after solid probe credit the
+        # kept half-score holds a near-tie soft challenger
+        # that would admit if the score had been cleared.
+        hist = self.hist() + [
+            {"start": 34.3, "end": 36, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.3,
+             "text": "soft incumbent"},
+            {"start": 36.3, "end": 38, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.32,
+             "text": "near tie challenger"},
+            {"start": 38.3, "end": 40, "speaker": "B",
+             "decision": "accept", "text": "B third"},
+            {"start": 40.3, "end": 42, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"},
+        ]
+        # A 10s return window makes the solid bank
+        # (end 34) stale at 45.3 while the soft slot
+        # (end 36/38) still restores, exposing which
+        # soft tail won admission.
+        hist[-2] = {"start": 44.3, "end": 45,
+                    "speaker": "B", "decision": "accept",
+                    "text": "B third"}
+        hist[-1] = {"start": 45.3, "end": 47,
+                    "speaker": "A", "decision": "accept",
+                    "boundary_flip_s": 0.61,
+                    "text": "A returns"}
+        kw = self.kw(speaker_return_max_gap_s=10)
+        on = context_carry_plan(
+            hist, soft_probe_credit=True, **kw)
+        off = context_carry_plan(hist, **kw)
+        self.assertEqual(on[-1]["source_index"], 5)
+        self.assertEqual(off[-1]["source_index"], 6)
+
+    def test_probe_alone_raises_not_silent_noop(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan([], soft_probe_credit=True)
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_flap_penalty=0.25,
+                soft_probe_credit=True)
+
+    def test_invalid_probe_raises(self):
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(soft_probe_credit=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist()
+        entry = next_context(
+            hist[:4], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_probe_credit=True))
+        self.assertTrue(entry["bank_probe_started"])
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True})
+        self.assertTrue(out["plan"][4]["bank_probe_started"])
+
 
 if __name__ == "__main__":
     unittest.main()
