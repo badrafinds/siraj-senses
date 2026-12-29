@@ -15,6 +15,23 @@ speech segment is real voice?), safety gates the upstreams lack, a
 localhost-only API, an MCP server any agent client can call, and an
 audit trail for every upstream before it is trusted.
 
+## Check it in a minute
+
+| Claim | Where to check |
+|---|---|
+| 859 tests, 47 MCP tools, 81 examples. | `python3 -m unittest discover -s tests`, the `tools` command below, [examples/](examples/) |
+| The core runs with zero dependencies and no models. | The quickstart below, on a fresh clone |
+| A missing model returns an install hint. It never invents a result. | `doctor`, then any sense command without its extra installed |
+| Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
+| Every upstream was source-scanned before listing. | [docs/AUDIT.md](docs/AUDIT.md) |
+
+What it cannot do yet: there is no PyPI package, so you clone from
+source for now. The heavy models stay out of the repo; you install
+the extra for the sense you want. Semantic turn-taking cues are
+English only, and other text returns `uncertain`. YOLO is AGPL-3.0
+and Piper is GPL-3.0, so check those obligations before commercial
+redistribution.
+
 ## 30-second quickstart (no models, no dependencies)
 
 ```bash
@@ -97,7 +114,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/10_numeric_agreement.py](examples/10_numeric_agreement.py) — numeric agreement: shared ambiguity is not agreement, correlated witnesses earn nothing
 - [examples/11_readback.py](examples/11_readback.py) — read-back confirmation: verify digit-by-digit in a different encoding, yes/roger confirm nothing
 - [examples/12_checkdigit_readback.py](examples/12_checkdigit_readback.py) — checksum tie-break eliminates, never confirms; read-back verdicts journal per source so credibility learns
-- [examples/13_identifier_repair.py](examples/13_identifier_repair.py) — identifier repair suspects (erasure fill reconstructed-not-read, transposition/glyph suspects, ambiguity counted), Verhoeff/Damm catch the 09↔90 swap Luhn misses
+- [examples/13_identifier_repair.py](examples/13_identifier_repair.py) — identifier repair suspects (erasure fill reconstructed-not-read, transposition/glyph suspects, ambiguity counted), Verhoeff/Damm catch the 09/90 swap Luhn misses
 - [examples/14_identifier_fusion.py](examples/14_identifier_fusion.py) — identifier slots in fusion: checksum as a third sense (agree-valid accepts, agree-impossible conflicts, tie-break eliminates never confirms)
 - [examples/15_identifier_readback.py](examples/15_identifier_readback.py) — identifier outcome loop: NATO-word read-back, eliminated readings never offered, verdicts journal per source
 - [examples/16_chunked_identifier_readback.py](examples/16_chunked_identifier_readback.py) — chunked IBAN read-back: printed groups of four, boundary echo, slip localised to one group, splice re-production checksum-gated
@@ -141,8 +158,8 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/54_speaker_carry.py](examples/54_speaker_carry.py) — speaker-scoped carry bank: diarization speaker change resets (another person's words never prime this speaker), A-B-A return restores the speaker's own last trusted banked tail within 30s, stale/unknown resets, looped/untrusted turn evicts the bank
 - [examples/55_prompt_digit_masking.py](examples/55_prompt_digit_masking.py) — prompt digit-masking: carried ASR prompts keep names/style, not values (standalone numbers/amounts/identifiers and spelled digit-word readback runs masked out, Q3-style vocabulary stays, continued utterances exempt) so a wrong digit never primes the next decode
 - [examples/56_overlap_guard.py](examples/56_overlap_guard.py) — overlap guard: an overlapped turn (two voices blended into one transcript) never seeds the next decode, is never primed itself, and never enters the speaker carry bank; backchannel overlap_ratio tolerated, clean bank restore not blocked by another speaker's overlap
-- [examples/57_reanchor_guard.py](examples/57_reanchor_guard.py) — post-overlap re-anchor guard: a short clean turn right after overlap has a fragile speaker label, so no bank restore, no banking, halved seed cap; a long turn re-anchors itself
-- [examples/58_boundary_fragility.py](examples/58_boundary_fragility.py) — boundary-fragility guard: caller-measured flip distance |boundary − midpoint| ≤0.1s means the speaker label flips on a tiny shift, so no restore/priming, no banking, halved seed cap; solid labels restore normally
+- [examples/57_reanchor_guard.py](examples/57_reanchor_guard.py) — post-overlap re-anchor guard: a short clean turn right after overlap has a fragile speaker label, so bank restore and banking stay off, with a halved seed cap; a long turn re-anchors itself
+- [examples/58_boundary_fragility.py](examples/58_boundary_fragility.py) — boundary-fragility guard: caller-measured flip distance |boundary − midpoint| ≤0.1s means the speaker label flips on a tiny shift, so restore, priming and banking stay off, with a halved seed cap; solid labels restore normally
 - [examples/59_fragility_weighted_cap.py](examples/59_fragility_weighted_cap.py) — fragility-weighted cap: flip distance is a distance, not a switch, so the soft band 0.1–0.5s primes/seeds at a prompt cap scaled linearly with flip distance and never banks; fragile stays blocked, solid stays full
 - [examples/60_soft_bank_ratio_memory.py](examples/60_soft_bank_ratio_memory.py) — soft-bank ratio memory: a soft turn banks in a separate slot with its fragility ratio, so a later return restores it at the scaled cap — uncertainty survives the bank, never laundered to full; solid bank outranks, soft slot proof-monotone
 - [examples/61_soft_bank_ageing.py](examples/61_soft_bank_ageing.py) — soft-bank ageing: a banked soft ratio decays linearly toward the re-anchor floor across the return window, so proof and freshness are both priced; solid bank does not decay, no cliff inside the window
@@ -162,7 +179,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/75_keep_priced_for.py](examples/75_keep_priced_for.py) — keep-priced-for: a charged flap score is held at full price for a quarter of the return window before the half-life decay clock starts (Prometheus keep_firing_for + BGP hold-down), so a brief quiet spell cannot launder churn; after the dwell decay proceeds exactly as before, never a permanent floor; keep-priced off decays from the charge moment exactly
 - [examples/76_per_claim_vacuity.py](examples/76_per_claim_vacuity.py) — per-claim vacuity attribution: ignorance priced per claim kind (MCCF vacuity vector) — a missing speech sense caps seen-and-heard harder than text-on-object, which never needed ears; each claim carries its vacuity vector and cap_lift_sense, the one sense whose return lifts its cap most; off is session-global ignorance exactly
 - [examples/77_two_half_life_decay.py](examples/77_two_half_life_decay.py) — two-half-life decay: BGP reachable/unreachable half-lives mapped to the slot — the quarter-window after a soft restore that seeds a return decays at half-life window/2, idle stretches at half-life window, so forgiveness is earned by use, not by absence; overlapping active stretches merge, never double-count; off decays uniformly exactly
-- [examples/78_shapley_sense_credit.py](examples/78_shapley_sense_credit.py) — Shapley sense credit: exact Shapley values over a claim's modality coalitions (SHAPE) sum to the uncapped score, so a sense riding along at near-zero marginal credit is named instead of looking like corroboration; credit shares, dominant sense and pairwise cooperation (redundancy priced, synergy never invented); off is the plain score exactly
+- [examples/78_shapley_sense_credit.py](examples/78_shapley_sense_credit.py) — Shapley sense credit: exact Shapley values over a claim's modality coalitions (SHAPE) sum to the uncapped score, so a sense riding along at near-zero marginal credit is named instead of looking like corroboration; credit shares, dominant sense and pairwise cooperation (redundancy priced, cooperation gain never invented); off is the plain score exactly
 - [examples/79_cause_tagged_flap.py](examples/79_cause_tagged_flap.py) — cause-tagged flap components: ordinary flips decay at half-life window/2, the probe-reopen component (a verified offence, not label noise) at half-life window; probe-success halving cuts ordinary first, sum capped at 0.25 with the cause mix preserved; off is the old score exactly
 - [examples/80_unique_credit_ledger.py](examples/80_unique_credit_ledger.py) — unique-credit / shared-pool ledger: Shapley splits the score fairly but hides unique proof, so sense_credit also carries leave-one-sense-out unique_credit per sense and the shared_pool of redundant overlap no single sense owns (pool-dominant flagged: robustness if senses are independent, echo if not); score and routing unchanged
 - [examples/81_probe_workload_credit.py](examples/81_probe_workload_credit.py) — workload-validated probe credit: probe-success halving scales with exercised probe-turn duration (request-volume floor), a trivial turn below quarter workload earns no credit and stays on probe, full workload is the old halving exactly; partial credit cuts the ordinary cause-tagged component only
@@ -189,7 +206,7 @@ Piper GPL obligations before commercial redistribution).
 
 ## Why this is more than the sum
 
-- **Streaming ears:** feed PCM chunks (mic, socket, file replay) and
+- Streaming ears feed PCM chunks (mic, socket, file replay) and
   each utterance surfaces the moment the speaker pauses — adaptive
   noise floor, pre-roll so Whisper hears the first syllable, hangover
   so a breath does not split a sentence, monologue cut at a cap.
@@ -210,7 +227,7 @@ Piper GPL obligations before commercial redistribution).
   Deterministic stdlib cues with named reasons, no model; English
   cues only, and non-Latin text returns `uncertain` instead of
   guessing — the language-bias failure of semantic VAD, refused.
-- **Cross-modal grounding + corroboration:** OCR text linked to the
+- Cross-modal grounding and corroboration link OCR text linked to the
   detected object it sits on; speech confirmed against voice-activity
   windows; text seen/heard matched against read documents. Where
   independent senses agree, fusion emits a corroboration claim scored
@@ -252,7 +269,7 @@ Piper GPL obligations before commercial redistribution).
   (`journal.credibility()` -> `fuse(credibility=...)`, tools
   `senses_credibility` / `senses_record_outcome`, CLI
   `journal credibility|outcome`).
-- **The document checks itself** (`reconcile_invoice()`, tool
+- The document checks itself (`reconcile_invoice()`, tool
   `senses_reconcile`, CLI `reconcile`): an invoice carries its own
   checksum — lines sum to subtotal, subtotal − discount + tax +
   shipping = total, tax vs stated rate, total − payments = amount
@@ -261,19 +278,19 @@ Piper GPL obligations before commercial redistribution).
   taken as total, discount not applied, tax-inclusive lines) and
   every touched field must verify; passing is printed redundancy,
   explicitly not independent corroboration.
-- **Safety the upstreams lack:** voice-cloning consent gate (CosyVoice
+- Safety the upstreams lack: a voice-cloning consent gate (CosyVoice
   has none), localhost-only serving (Piper upstream binds 0.0.0.0
   unauthenticated), per-voice MODEL_CARD license enforcement before
   speaking, document reading that refuses URLs and never enables
   cloud/LLM conversion, tar path-traversal guard, ONNX-only VAD.
-- **Audit-first:** every upstream source-scanned for malicious links,
+- Audit-first: every upstream source-scanned for malicious links,
   telemetry, exfiltration, miners and install hooks before listing —
   see [docs/AUDIT.md](docs/AUDIT.md).
-- **Local-first, zero core dependencies:** the fusion core is pure
+- Local-first, zero core dependencies: the fusion core is pure
   stdlib; heavy models are lazy optional adapters.
-- **Agent-native:** MCP tool schema + dispatcher + stdio server
+- Agent-native: MCP tool schema + dispatcher + stdio server
   (`senses_look/listen/stream_listen/turn_check/speak/voices/read_document/vad/fuse/doctor/credibility/record_outcome/reconcile/replay`).
-- **Evolves daily:** a scheduled task noticeably develops, enhances and
+- It evolves daily: a scheduled task noticeably develops, enhances and
   upgrades this repo every day, with maintenance every 6 hours — see
   [docs/DAILY-EVOLUTION.md](docs/DAILY-EVOLUTION.md),
   [CHANGELOG.md](CHANGELOG.md) and [ROADMAP.md](ROADMAP.md).
@@ -341,4 +358,4 @@ the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
 859 tests, 47 MCP tools, 81 examples.
 
-If this is useful to your agent, a star helps other builders find it. ⭐
+If this is useful to your agent, a star helps other builders find it.

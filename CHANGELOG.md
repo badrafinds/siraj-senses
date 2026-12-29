@@ -1,5 +1,13 @@
 # Changelog
 ## Unreleased
+- **README proof table + honest limits** (writing gate,
+  run #82): a "Check it in a minute" table now sits above
+  the quickstart, each claim paired with the command or
+  file that checks it, followed by what the repo cannot
+  do yet (no PyPI package, models not bundled, English
+  turn cues, YOLO/Piper licence obligations). The whole
+  README passes the not-just-x slop check in code mode
+  with 0 findings, down from 12. No code changed.
 - **Workload-validated probe credit**
   (`soft_probe_workload=False`, example 81): a half-open
   probe that exercised nothing proves nothing -- circuit
