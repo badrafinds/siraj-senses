@@ -418,7 +418,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_tenure_hangover_s=0.0,
                        soft_reuse_split=False,
                        soft_challenger_probation=False,
-                       soft_probe_credit=False):
+                       soft_probe_credit=False,
+                       soft_ticket_decay=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -596,6 +597,22 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     so probation can never be banked across a reset. It
     prices the tenure extra, so it needs
     ``soft_tenure_hangover_s`` above 0; alone it raises.
+    Ticket decay (``soft_ticket_decay``, default off =
+    exactly the rule above): a doorkeeper that never
+    clears admits everything, and forgetting-factor
+    estimators weight old evidence by 0.5**(age/half-life)
+    -- so the ticket is not binary. Its waiver strength
+    decays with half-life ``soft_tenure_hangover_s/2``
+    from the turn that earned it, and the promotion bar
+    is plain bar + tenure_extra*(1-strength): a prompt
+    second turn waives nearly all the extra, a late one
+    waives little and must win almost outright. A turn
+    that clears the plain bar but not the decayed bar
+    keeps the original ticket (its timestamp does not
+    refresh -- refreshing would defeat the decay).
+    Probation remembers, but it also forgets. It prices
+    the ticket, so it needs ``soft_challenger_probation``;
+    alone it raises.
     Half-open probe credit (``soft_probe_credit``, default
     off = exactly the rule above): a circuit breaker does
     not resume full traffic after cooldown, it admits a
@@ -698,6 +715,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_challenger_probation needs "
             "soft_tenure_hangover_s above 0")
+    if not isinstance(soft_ticket_decay, bool):
+        raise ValueError("soft_ticket_decay must be a bool")
+    if soft_ticket_decay and not soft_challenger_probation:
+        raise ValueError(
+            "soft_ticket_decay needs "
+            "soft_challenger_probation")
     if not isinstance(soft_probe_credit, bool):
         raise ValueError("soft_probe_credit must be a bool")
     if soft_probe_credit and not soft_reuse_split:
@@ -761,7 +784,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     bank = {}  # speaker -> {text, end, index} last trusted turn
     soft_bank = {}  # speaker -> same + ratio, soft turns only
     flap = {}  # speaker -> {score, at} route-flap damping state
-    pending = set()  # speakers with a probation ticket
+    pending = {}  # speaker -> start of ticket-earning turn
     probe = set()  # speakers on a half-open probe
     reopened = set()  # probe failed: next restore demotes
     for index, item in enumerate(history):
@@ -1022,29 +1045,53 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                 margin_eff += st["score"]
                     plain_bar = _aged_ratio(
                         prior["ratio"], age) + margin_eff
+                    tenure_extra = 0.0
                     if (soft_tenure_hangover_s > 0
                             and age < soft_tenure_hangover_s):
                         # Tenure hangover: a newborn incumbent
                         # demands a clear win; the extra bar
                         # fades to zero as tenure is served.
-                        margin_eff += margin_eff * max(
+                        tenure_extra = margin_eff * max(
                             0.0, 1.0 - age
                             / soft_tenure_hangover_s)
+                        margin_eff += tenure_extra
                     admit = ratio >= _aged_ratio(
                         prior["ratio"], age) + margin_eff
                     if soft_challenger_probation:
                         if admit:
-                            pending.discard(spk)
+                            pending.pop(spk, None)
                         elif ratio >= plain_bar:
                             if spk in pending:
-                                # Second reference: promote
-                                # past the tenure extra.
-                                admit = True
-                                pending.discard(spk)
+                                if soft_ticket_decay:
+                                    # Waiver strength decays
+                                    # half-life hangover/2
+                                    # from the earning turn;
+                                    # a late second reference
+                                    # must win almost
+                                    # outright. Ticket keeps
+                                    # its original timestamp.
+                                    half = (
+                                        soft_tenure_hangover_s
+                                        / 2.0)
+                                    strength = 0.5 ** (
+                                        max(0.0, start
+                                            - pending[spk])
+                                        / half)
+                                    if ratio >= plain_bar + \
+                                            tenure_extra * (
+                                                1.0 - strength):
+                                        admit = True
+                                        pending.pop(spk, None)
+                                else:
+                                    # Second reference:
+                                    # promote past the
+                                    # tenure extra.
+                                    admit = True
+                                    pending.pop(spk, None)
                             else:
-                                pending.add(spk)
+                                pending[spk] = start
                         else:
-                            pending.discard(spk)
+                            pending.pop(spk, None)
                 if admit:
                     if prior is not None and soft_flap_penalty > 0:
                         st = flap.get(spk)
@@ -1102,12 +1149,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         flap.pop(spk, None)
                 else:
                     flap.pop(spk, None)
-                pending.discard(spk)
+                pending.pop(spk, None)
             else:
                 bank.pop(spk, None)
                 soft_bank.pop(spk, None)
                 flap.pop(spk, None)
-                pending.discard(spk)
+                pending.pop(spk, None)
                 probe.discard(spk)
                 reopened.discard(spk)
         prev = {**item, "start": start, "end": end,
@@ -1131,7 +1178,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_tenure_hangover_s=0.0,
                  soft_reuse_split=False,
                  soft_challenger_probation=False,
-                 soft_probe_credit=False):
+                 soft_probe_credit=False,
+                 soft_ticket_decay=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1166,7 +1214,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_reuse_split=soft_reuse_split,
         soft_challenger_probation=
         soft_challenger_probation,
-        soft_probe_credit=soft_probe_credit)[-1]
+        soft_probe_credit=soft_probe_credit,
+        soft_ticket_decay=soft_ticket_decay)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

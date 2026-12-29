@@ -96,6 +96,7 @@ missing and what it would unlock instead of faking a result
 - [66_reuse_threshold_split.py](66_reuse_threshold_split.py) — reuse-threshold split: churned slot primes at floor cap unless aged ratio clears floor + flap score/2
 - [67_challenger_probation.py](67_challenger_probation.py) — challenger probation: second soft turn clearing the plain bar promotes past the tenure hangover
 - [68_half_open_probe_credit.py](68_half_open_probe_credit.py) — half-open probe credit: demoted restore is a probe; solid halves the score, a flip re-opens
+- [69_ticket_decay.py](69_ticket_decay.py) — ticket decay: probation waiver strength decays half-life hangover/2; a late second turn waives little
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

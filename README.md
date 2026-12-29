@@ -150,6 +150,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/66_reuse_threshold_split.py](examples/66_reuse_threshold_split.py) — reuse-threshold split: BGP suppress/reuse differ, so a churned soft slot must clear aged ≥ floor + flap score/2 to seed a return above the floor cap; split off is tenure hangover exactly
 - [examples/67_challenger_probation.py](examples/67_challenger_probation.py) — challenger probation: cache-on-second-hit for the tenure bar — a challenger turned away only by the tenure extra earns a ticket, and the same speaker's next soft turn clearing the plain bar promotes past the hangover; probation off is reuse split exactly
 - [examples/68_half_open_probe_credit.py](examples/68_half_open_probe_credit.py) — half-open probe credit: a reuse-demoted restore is a circuit-breaker probe — a solid turn halves the flap score (kept, not amnesty), a soft flip re-opens to the cap and the next restore demotes regardless; probe off is reuse split exactly
+- [examples/69_ticket_decay.py](examples/69_ticket_decay.py) — ticket decay: the probation waiver is not binary, its strength decays half-life hangover/2 from the earning turn so a late second turn must win almost outright; decay off is probation exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -323,6 +324,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-767 tests, 45 MCP tools, 68 examples.
+774 tests, 45 MCP tools, 69 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

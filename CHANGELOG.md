@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Ticket decay** (`soft_ticket_decay=False`,
+  example 69): challenger probation's ticket was binary
+  -- a second soft turn clearing the plain bar promoted
+  however late it came. A doorkeeper that never clears
+  admits everything, and forgetting-factor estimators
+  weight old evidence by 0.5**(age/half-life), so the
+  waiver strength now decays with half-life
+  `soft_tenure_hangover_s/2` from the earning turn and
+  the promotion bar is plain + tenure_extra*(1-strength):
+  a prompt second turn waives nearly all the extra, a
+  late one waives little and must win almost outright.
+  The ticket timestamp never refreshes. It prices the
+  ticket and raises if set without
+  `soft_challenger_probation`. Default off is probation
+  exactly; wired through `next_context` and
+  `senses_context_carry`. Tests 767 -> 774.
 - **Half-open probe credit** (`soft_probe_credit=False`,
   example 68): reuse split demoted a churned slot's
   restore, but recovery was still just decay. A circuit

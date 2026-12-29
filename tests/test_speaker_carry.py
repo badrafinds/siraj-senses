@@ -909,6 +909,111 @@ class ChallengerProbation(unittest.TestCase):
             "soft_challenger_probation": True})
         self.assertEqual(out["plan"][4]["source_index"], 2)
 
+class TicketDecay(unittest.TestCase):
+    # soft_ticket_decay: the probation ticket is not
+    # binary -- waiver strength decays half-life
+    # hangover/2 from the earning turn, promotion bar =
+    # plain + tenure_extra*(1-strength).
+    def hist(self, second_start=4.6, flip=0.28):
+        return [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.2,
+             "text": "newborn tail"},
+            {"start": 2.3, "end": 4.3, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": flip,
+             "text": "first challenger"},
+            {"start": second_start,
+             "end": second_start + 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": flip,
+             "text": "second challenger"},
+            {"start": second_start + 2.3,
+             "end": second_start + 4.3, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": second_start + 4.6,
+             "end": second_start + 6.4, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"},
+        ]
+
+    def kw(self, **extra):
+        return {"soft_admission_margin": 0.1,
+                "soft_tenure_hangover_s": 5,
+                "soft_challenger_probation": True, **extra}
+
+    def test_late_second_turn_waives_too_little(self):
+        # Same history promotes with a binary ticket;
+        # decayed (dt 2.3s, half-life 2.5s) it must not.
+        plan = context_carry_plan(
+            self.hist(), **self.kw(soft_ticket_decay=True))
+        self.assertEqual(plan[4]["source_index"], 0)
+        plan = context_carry_plan(self.hist(), **self.kw())
+        self.assertEqual(plan[4]["source_index"], 2)
+
+    def test_prompt_strong_second_turn_promotes(self):
+        plan = context_carry_plan(
+            self.hist(second_start=2.6, flip=0.30),
+            **self.kw(soft_ticket_decay=True))
+        self.assertEqual(plan[4]["source_index"], 2)
+        self.assertEqual(plan[4]["prompt"],
+                         "second challenger")
+
+    def test_default_off_is_probation_exactly(self):
+        plan = context_carry_plan(
+            self.hist(), **self.kw(soft_ticket_decay=False))
+        self.assertEqual(plan[4]["source_index"], 2)
+
+    def test_ticket_timestamp_does_not_refresh(self):
+        # A third turn clearing plain but not the decayed
+        # bar keeps the ORIGINAL timestamp, so decay only
+        # deepens -- it cannot re-earn a fresh waiver.
+        # Second/third turns at flip 0.264 (ratio 0.715):
+        # both clear the plain bar, neither clears the
+        # decayed bar from the ORIGINAL 2.3s timestamp --
+        # but the third would clear it if the second had
+        # refreshed the ticket to 4.6s.
+        hist = self.hist()
+        hist[2]["boundary_flip_s"] = 0.264
+        hist.insert(3, {"start": 5.0, "end": 7.0,
+                        "speaker": "A", "decision": "accept",
+                        "boundary_flip_s": 0.264,
+                        "text": "third challenger"})
+        hist[4] = {**hist[4], "start": 7.3, "end": 9.3}
+        hist[5] = {**hist[5], "start": 9.6, "end": 11.4}
+        plan = context_carry_plan(
+            hist, **self.kw(soft_ticket_decay=True))
+        self.assertEqual(plan[5]["source_index"], 0)
+
+    def test_decay_alone_raises_not_silent_noop(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan([], soft_ticket_decay=True)
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_admission_margin=0.1,
+                soft_tenure_hangover_s=5,
+                soft_ticket_decay=True)
+
+    def test_invalid_decay_raises(self):
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(soft_ticket_decay=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist(second_start=2.6, flip=0.30)
+        entry = next_context(
+            hist[:4], hist[4]["start"], next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_ticket_decay=True))
+        self.assertEqual(entry["source_index"], 2)
+        out = dispatch("senses_context_carry", {
+            "history": self.hist(),
+            "soft_admission_margin": 0.1,
+            "soft_tenure_hangover_s": 5,
+            "soft_challenger_probation": True,
+            "soft_ticket_decay": True})
+        self.assertEqual(out["plan"][4]["source_index"], 0)
+
+
 class HalfOpenProbeCredit(unittest.TestCase):
     # soft_probe_credit: a reuse-demoted restore is a
     # circuit-breaker half-open probe. Solid turn earns

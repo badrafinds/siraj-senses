@@ -441,6 +441,8 @@ def tool_schemas():
                          "soft_challenger_probation":
                              {"type": "boolean"},
                          "soft_probe_credit":
+                             {"type": "boolean"},
+                         "soft_ticket_decay":
                              {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1323,7 +1325,9 @@ def dispatch(name, args=None, senses=None):
                             "soft_challenger_probation",
                             False)),
                     soft_probe_credit=bool(args.get(
-                        "soft_probe_credit", False)))}
+                        "soft_probe_credit", False)),
+                    soft_ticket_decay=bool(args.get(
+                        "soft_ticket_decay", False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":
