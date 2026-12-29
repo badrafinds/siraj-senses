@@ -424,7 +424,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_single_clock_waiver=False,
                        soft_flap_two_arming=False,
                        soft_flap_keep_priced=False,
-                       soft_flap_two_half_life=False):
+                       soft_flap_two_half_life=False,
+                       soft_flap_cause_tagged=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -731,6 +732,27 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
 
+    Cause-tagged flap components
+    (``soft_flap_cause_tagged``, default off = exactly the
+    rule above): scoped failure attribution -- one score
+    decaying at one rate forgets a verified offence as
+    fast as diarization noise. A probe re-open is proof
+    the slot flipped under a half-open probe; an ordinary
+    flip may be label noise. With the dial on the score
+    splits into components by charging cause: the
+    ordinary component decays at half-life window/2, the
+    probe-reopen component at half-life window, twice as
+    slow -- rehabilitation without amnesia for the proved
+    offence. The sum stays capped at 0.25 (components
+    scale proportionally at the cap, preserving the cause
+    mix); a probe re-open fills the remainder to the cap
+    into the probe component; probe-success halving cuts
+    the ordinary component first, so earned recovery
+    forgives noise before proof. Composes with keep-priced
+    dwell and two-half-life decay (the probe component's
+    exponent is half the ordinary one in both). It prices
+    the flap penalty, so it needs ``soft_flap_penalty``
+    above 0; alone it raises.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -857,6 +879,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_flap_two_half_life needs "
             "soft_flap_penalty above 0")
+    if not isinstance(soft_flap_cause_tagged, bool):
+        raise ValueError(
+            "soft_flap_cause_tagged must be a bool")
+    if soft_flap_cause_tagged and soft_flap_penalty == 0:
+        raise ValueError(
+            "soft_flap_cause_tagged needs "
+            "soft_flap_penalty above 0")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -902,24 +931,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 + (stored - reanchor_prompt_ratio)
                 * (1.0 - frac))
 
-    def _flap_score(spk, at):
-        st = flap.get(spk)
-        if st is None:
-            return 0.0
+    def _flap_exponent(spk, st, since, at):
+        # Ordinary-component decay exponent: elapsed over
+        # half-life window/2, or active/idle split under
+        # two-half-life. Probe component uses half of it.
         half = speaker_return_max_gap_s / 2.0
-        if half <= 0:
-            return st["score"]
-        # Keep-priced dwell: decay clock starts at
-        # hold_until, not at the charge moment.
-        since = max(st["at"], st.get("hold_until",
-                                     st["at"]))
         if not soft_flap_two_half_life or at <= since:
-            return st["score"] * (0.5 ** (
-                max(0.0, at - since) / half))
-        # Two half-lives: window/4 after each seeding
-        # restore is active (half-life window/2); the
-        # rest is idle (half-life window). Merge active
-        # stretches so overlap never double-counts.
+            return max(0.0, at - since) / half
         window = speaker_return_max_gap_s
         active = 0.0
         cur_lo = cur_hi = None
@@ -938,8 +956,54 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         if cur_lo is not None:
             active += cur_hi - cur_lo
         idle = (at - since) - active
-        return st["score"] * (0.5 ** (
-            active / half + idle / window))
+        return active / half + idle / window
+
+    def _flap_components(spk, at):
+        # (ordinary, probe) decayed components. Untagged
+        # state is all ordinary, exactly the old score.
+        st = flap.get(spk)
+        if st is None:
+            return 0.0, 0.0
+        ordinary = st.get("ordinary", st["score"])
+        probe_c = st.get("probe", 0.0)
+        half = speaker_return_max_gap_s / 2.0
+        if half <= 0:
+            return ordinary, probe_c
+        since = max(st["at"], st.get("hold_until",
+                                     st["at"]))
+        exp = _flap_exponent(spk, st, since, at)
+        return (ordinary * (0.5 ** exp),
+                probe_c * (0.5 ** (exp / 2.0)))
+
+    def _flap_score(spk, at):
+        if soft_flap_cause_tagged:
+            ordinary, probe_c = _flap_components(spk, at)
+            return ordinary + probe_c
+        st = flap.get(spk)
+        if st is None:
+            return 0.0
+        half = speaker_return_max_gap_s / 2.0
+        if half <= 0:
+            return st["score"]
+        since = max(st["at"], st.get("hold_until",
+                                     st["at"]))
+        return st["score"] * (0.5 ** _flap_exponent(
+            spk, st, since, at))
+
+    def _flap_store(spk, ordinary, probe_c, at):
+        # Cap the sum at 0.25, scaling components
+        # proportionally so the cause mix survives.
+        total = ordinary + probe_c
+        if total > 0.25:
+            ordinary *= 0.25 / total
+            probe_c *= 0.25 / total
+            total = 0.25
+        flap[spk] = {
+            "score": total, "at": at,
+            "ordinary": ordinary, "probe": probe_c,
+            "hold_until": at + (
+                speaker_return_max_gap_s / 4.0
+                if soft_flap_keep_priced else 0.0)}
 
     bank = {}  # speaker -> {text, end, index} last trusted turn
     soft_bank = {}  # speaker -> same + ratio, soft turns only
@@ -1288,16 +1352,28 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                             and soft_flap_penalty > 0
                             and not round_open
                             and not arming_free):
-                        score = min(
-                            0.25,
-                            _flap_score(spk, start)
-                            + soft_flap_penalty)
-                        flap[spk] = {
-                            "score": score, "at": start,
-                            "hold_until": start + (
-                                speaker_return_max_gap_s / 4.0
-                                if soft_flap_keep_priced
-                                else 0.0)}
+                        if soft_flap_cause_tagged:
+                            ordinary, probe_c = \
+                                _flap_components(
+                                    spk, start)
+                            _flap_store(
+                                spk,
+                                ordinary
+                                + soft_flap_penalty,
+                                probe_c, start)
+                        else:
+                            score = min(
+                                0.25,
+                                _flap_score(spk, start)
+                                + soft_flap_penalty)
+                            flap[spk] = {
+                                "score": score,
+                                "at": start,
+                                "hold_until": start + (
+                                    speaker_return_max_gap_s
+                                    / 4.0
+                                    if soft_flap_keep_priced
+                                    else 0.0)}
                         flap_pending.pop(spk, None)
                         if soft_flap_one_cut:
                             flap_charged[spk] = start
@@ -1309,12 +1385,28 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         probe.discard(spk)
                         reopened.add(spk)
                         flap_pending.pop(spk, None)
-                        flap[spk] = {
-                            "score": 0.25, "at": start,
-                            "hold_until": start + (
-                                speaker_return_max_gap_s / 4.0
-                                if soft_flap_keep_priced
-                                else 0.0)}
+                        if soft_flap_cause_tagged:
+                            # Fill to the cap into the
+                            # probe component: the proved
+                            # offence is what remains.
+                            ordinary, probe_c = \
+                                _flap_components(
+                                    spk, start)
+                            _flap_store(
+                                spk, ordinary,
+                                probe_c + max(
+                                    0.0, 0.25 - ordinary
+                                    - probe_c),
+                                start)
+                        else:
+                            flap[spk] = {
+                                "score": 0.25,
+                                "at": start,
+                                "hold_until": start + (
+                                    speaker_return_max_gap_s
+                                    / 4.0
+                                    if soft_flap_keep_priced
+                                    else 0.0)}
                     soft_bank[spk] = {"text": own, "end": end,
                                       "index": index,
                                       "ratio": ratio}
@@ -1350,12 +1442,34 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     # halve the decayed score and keep
                     # the remainder, not amnesty.
                     probe.discard(spk)
-                    halved = _flap_score(spk, start) / 2.0
-                    if halved > 0:
-                        flap[spk] = {"score": halved,
-                                     "at": start}
+                    if soft_flap_cause_tagged:
+                        # Halving cuts ordinary first:
+                        # earned recovery forgives noise
+                        # before the proved offence.
+                        ordinary, probe_c = \
+                            _flap_components(spk, start)
+                        cut = (ordinary + probe_c) / 2.0
+                        from_ordinary = min(ordinary, cut)
+                        ordinary -= from_ordinary
+                        probe_c -= cut - from_ordinary
+                        if ordinary + probe_c > 0:
+                            flap[spk] = {
+                                "score": ordinary
+                                + probe_c,
+                                "at": start,
+                                "ordinary": ordinary,
+                                "probe": probe_c}
+                        else:
+                            flap.pop(spk, None)
                     else:
-                        flap.pop(spk, None)
+                        halved = _flap_score(
+                            spk, start) / 2.0
+                        if halved > 0:
+                            flap[spk] = {
+                                "score": halved,
+                                "at": start}
+                        else:
+                            flap.pop(spk, None)
                 else:
                     flap.pop(spk, None)
                 pending.pop(spk, None)
@@ -1395,7 +1509,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_single_clock_waiver=False,
                  soft_flap_two_arming=False,
                  soft_flap_keep_priced=False,
-                 soft_flap_two_half_life=False):
+                 soft_flap_two_half_life=False,
+                 soft_flap_cause_tagged=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1440,7 +1555,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_flap_keep_priced=
         soft_flap_keep_priced,
         soft_flap_two_half_life=
-        soft_flap_two_half_life)[-1]
+        soft_flap_two_half_life,
+        soft_flap_cause_tagged=
+        soft_flap_cause_tagged)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

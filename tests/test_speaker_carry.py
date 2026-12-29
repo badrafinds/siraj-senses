@@ -1629,6 +1629,144 @@ class TwoHalfLifeDecay(unittest.TestCase):
             "soft_flap_two_half_life": True})
         self.assertEqual(out["plan"][-1]["source_index"], 1)
 
+class CauseTaggedFlap(unittest.TestCase):
+    # soft_flap_cause_tagged: ordinary flips decay at
+    # half-life window/2, the probe-reopen component at
+    # window; probe-success halving cuts ordinary first.
+    def hist(self):
+        return [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.4,
+             "text": "old stronger tail"},
+            {"start": 2.3, "end": 4, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 28, "end": 30, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.14,
+             "text": "weak challenger tail"},
+            {"start": 30.3, "end": 32, "speaker": "B",
+             "decision": "accept", "text": "B again"},
+            {"start": 32.3, "end": 34, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.32,
+             "text": "A returns"}]
+
+    def kw(self, **extra):
+        return {"soft_flap_penalty": 0.12,
+                "soft_reuse_split": True,
+                "soft_probe_credit": True, **extra}
+
+    def test_probe_component_decays_slower(self):
+        # Probe flip at 32.3 re-opens to cap: ordinary
+        # .218 + probe .032. Challenger ratio .781 at
+        # 47.3 clears the untagged bar (.653 aged + .125)
+        # but not the tagged bar (.653 + .132): the
+        # proved offence is still priced.
+        hist = self.hist() + [
+            {"start": 47.3, "end": 49.3, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": 0.3248,
+             "text": "challenger"},
+            {"start": 49.6, "end": 51.1, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 51.4, "end": 53.4, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": 0.61, "text": "return"}]
+        plan = context_carry_plan(hist, **self.kw())
+        self.assertTrue(plan[4]["bank_probe_started"])
+        self.assertEqual(plan[-1]["source_index"], 5)
+        plan = context_carry_plan(
+            hist, **self.kw(soft_flap_cause_tagged=True))
+        self.assertEqual(plan[-1]["source_index"], 4)
+
+    def test_halving_cuts_ordinary_first(self):
+        # Re-open, demoted restore, solid probe success
+        # at 36.3 halves the score cutting ordinary
+        # first, leaving the probe component intact.
+        # Challenger ratio .563 at 66.3 clears the
+        # untagged bar (.533 aged + .026) but not the
+        # tagged bar (.533 + .034).
+        hist = self.hist() + [
+            {"start": 34.3, "end": 36, "speaker": "B",
+             "decision": "accept", "text": "B third"},
+            {"start": 36.3, "end": 38, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": 0.61, "text": "A solid"},
+            {"start": 38.3, "end": 40.3, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": 0.30,
+             "text": "soft incumbent"},
+            {"start": 66.3, "end": 68.3, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": 0.1504,
+             "text": "challenger"},
+            {"start": 68.6, "end": 69.6, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 69.9, "end": 71.9, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": 0.61, "text": "return"}]
+        plan = context_carry_plan(hist, **self.kw())
+        self.assertEqual(plan[-1]["source_index"], 8)
+        plan = context_carry_plan(
+            hist, **self.kw(soft_flap_cause_tagged=True))
+        self.assertEqual(plan[-1]["source_index"], 7)
+
+    def test_ordinary_only_matches_default(self):
+        # No probe ever re-opens: tagged ordinary decay
+        # is the old decay exactly.
+        def a(start, flip):
+            return {"start": start, "end": start + 2,
+                    "speaker": "A", "decision": "accept",
+                    "boundary_flip_s": flip,
+                    "text": f"A soft {start}"}
+        hist = [a(0, 0.12), a(2.3, 0.20), a(17.3, 0.225),
+                {"start": 19.6, "end": 21.1,
+                 "speaker": "B", "decision": "accept",
+                 "text": "B"},
+                {"start": 21.4, "end": 23.4,
+                 "speaker": "A", "decision": "accept",
+                 "boundary_flip_s": 0.61,
+                 "text": "A returns"}]
+        kw = {"soft_flap_penalty": 0.05,
+              "soft_bank_decay": False}
+        off = context_carry_plan(hist, **kw)
+        on = context_carry_plan(
+            hist, soft_flap_cause_tagged=True, **kw)
+        self.assertEqual(
+            [e["source_index"] for e in off],
+            [e["source_index"] for e in on])
+
+    def test_alone_and_invalid_raise(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_flap_cause_tagged=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_flap_cause_tagged=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist() + [
+            {"start": 47.3, "end": 49.3, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": 0.3248,
+             "text": "challenger"},
+            {"start": 49.6, "end": 51.1, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 51.4, "end": 53.4, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": 0.61, "text": "return"}]
+        entry = next_context(
+            hist[:-1], hist[-1]["start"],
+            next_speaker="A", next_boundary_flip_s=0.61,
+            **self.kw(soft_flap_cause_tagged=True))
+        self.assertEqual(entry["source_index"], 4)
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.12,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_flap_cause_tagged": True})
+        self.assertEqual(out["plan"][-1]["source_index"], 4)
+
 
 if __name__ == "__main__":
     unittest.main()

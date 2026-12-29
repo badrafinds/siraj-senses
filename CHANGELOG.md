@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Cause-tagged flap components**
+  (`soft_flap_cause_tagged=False`, example 79): one flap
+  score decaying at one rate forgot a verified offence
+  as fast as diarization noise. Scoped failure
+  attribution says penalty must follow the cause: a
+  probe re-open is proof the slot flipped under a
+  half-open probe, an ordinary flip may be label noise.
+  With the dial on the score splits by charging cause --
+  ordinary component half-life return-window/2,
+  probe-reopen component half-life window, twice as
+  slow; the sum stays capped at 0.25 with components
+  scaled proportionally so the cause mix survives, a
+  re-open fills the remainder to the cap into the probe
+  component, and probe-success halving cuts the ordinary
+  component first (earned recovery forgives noise before
+  proof). Composes with keep-priced dwell and
+  two-half-life decay. It prices the flap penalty and
+  raises if set without `soft_flap_penalty` above 0.
+  Default off is the old score exactly; wired through
+  `next_context` and `senses_context_carry`.
+  Tests 839 -> 844.
 - **Shapley sense credit** (`sense_credit=False`, example 78):
   a corroboration score never said which sense made the claim,
   so a sense riding along at near-zero marginal contribution

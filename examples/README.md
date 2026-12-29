@@ -106,6 +106,7 @@ missing and what it would unlock instead of faking a result
 - [76_per_claim_vacuity.py](76_per_claim_vacuity.py) — per-claim vacuity: a missing sense caps only claims it could have contradicted, vacuity vector + cap_lift_sense named
 - [77_two_half_life_decay.py](77_two_half_life_decay.py) — two-half-life decay: seeding returns decay the flap score at window/2 half-life, idle time at window; forgiveness earned by use
 - [78_shapley_sense_credit.py](78_shapley_sense_credit.py) — Shapley sense credit: exact modality-coalition credit summing to the score; riding-along senses named, cooperation priced
+- [79_cause_tagged_flap.py](79_cause_tagged_flap.py) — cause-tagged flap: probe-reopen component decays twice as slowly as ordinary flips; halving cuts ordinary first
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
