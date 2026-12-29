@@ -429,6 +429,8 @@ def tool_schemas():
                          "mask_prompt_digits":
                              {"type": "boolean"},
                          "overlap_tolerance":
+                             {"type": "number"},
+                         "soft_admission_margin":
                              {"type": "number"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1297,7 +1299,9 @@ def dispatch(name, args=None, senses=None):
                     boundary_solid_s=float(args.get(
                         "boundary_solid_s", 0.5)),
                     soft_bank_decay=bool(args.get(
-                        "soft_bank_decay", True)))}
+                        "soft_bank_decay", True)),
+                    soft_admission_margin=float(args.get(
+                        "soft_admission_margin", 0.0)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

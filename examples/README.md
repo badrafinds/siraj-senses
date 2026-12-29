@@ -90,6 +90,7 @@ missing and what it would unlock instead of faking a result
 - [60_soft_bank_ratio_memory.py](60_soft_bank_ratio_memory.py) — soft-bank ratio memory: soft tail banks with its ratio, restored later at scaled cap, never full
 - [61_soft_bank_ageing.py](61_soft_bank_ageing.py) — soft-bank ageing: stored soft ratio decays to the floor across the return window; proof + freshness priced
 - [62_aged_soft_slot_admission.py](62_aged_soft_slot_admission.py) — aged admission: fresher softer tail beats older stronger one once ageing prices the incumbent below it
+- [63_fading_schmitt_admission.py](63_fading_schmitt_admission.py) — fading Schmitt admission: hysteresis margin stops crossover thrash and fades with incumbent age
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

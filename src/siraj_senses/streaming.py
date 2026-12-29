@@ -412,7 +412,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        reanchor_prompt_ratio=0.5,
                        boundary_fragility_s=0.1,
                        boundary_solid_s=0.5,
-                       soft_bank_decay=True):
+                       soft_bank_decay=True,
+                       soft_admission_margin=0.0):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -525,7 +526,20 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     cache-admission rule (TinyLFU) that old popularity must
     fade or it blocks every new entry forever. Ties admit:
     at equal effective proof the fresher tail is the better
-    seed. When the
+    seed. Fading Schmitt admission
+    (``soft_admission_margin``, default 0 = exactly the rule
+    above): near the crossover, alternating soft turns could
+    thrash the slot and churn the seed text on noise, the
+    same chatter a Schmitt trigger's two thresholds exist
+    to stop (Silero VAD: speech starts at probability 0.5,
+    ends only below 0.35). With a margin, a newcomer must
+    beat the incumbent's aged ratio by ``margin_eff`` --
+    but the hysteresis window itself fades with the
+    incumbent: ``margin_eff = margin * (1 - age/window)``,
+    full for a fresh incumbent, zero at the window edge, so
+    a stale incumbent can never block freshness forever (the
+    delay cost of hysteresis decays with the thing it
+    protects). When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -575,6 +589,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError("boundary_fragility_s must be >= 0")
     if not isinstance(soft_bank_decay, bool):
         raise ValueError("soft_bank_decay must be a bool")
+    if (isinstance(soft_admission_margin, bool)
+            or not isinstance(soft_admission_margin,
+                              (int, float))
+            or not 0 <= soft_admission_margin <= 0.5):
+        raise ValueError(
+            "soft_admission_margin must be within [0, 0.5]")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -829,8 +849,19 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     and item.get("decision") in (None, "accept")):
                 ratio = _ratio(item)
                 prior = soft_bank.get(spk)
-                if prior is None or ratio >= _aged_ratio(
-                        prior["ratio"], start - prior["end"]):
+                if prior is None:
+                    admit = True
+                else:
+                    age = start - prior["end"]
+                    if speaker_return_max_gap_s > 0:
+                        margin_eff = soft_admission_margin * max(
+                            0.0, 1.0 - age
+                            / speaker_return_max_gap_s)
+                    else:
+                        margin_eff = 0.0
+                    admit = ratio >= _aged_ratio(
+                        prior["ratio"], age) + margin_eff
+                if admit:
                     soft_bank[spk] = {"text": own, "end": end,
                                       "index": index,
                                       "ratio": ratio}
@@ -869,7 +900,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  reanchor_prompt_ratio=0.5,
                  next_duration_s=0.0, boundary_fragility_s=0.1,
                  boundary_solid_s=0.5, soft_bank_decay=True,
-                 next_boundary_flip_s=None):
+                 next_boundary_flip_s=None,
+                 soft_admission_margin=0.0):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -897,7 +929,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         reanchor_prompt_ratio=reanchor_prompt_ratio,
         boundary_fragility_s=boundary_fragility_s,
         boundary_solid_s=boundary_solid_s,
-        soft_bank_decay=soft_bank_decay)[-1]
+        soft_bank_decay=soft_bank_decay,
+        soft_admission_margin=soft_admission_margin)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

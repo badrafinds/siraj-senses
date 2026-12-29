@@ -144,6 +144,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/60_soft_bank_ratio_memory.py](examples/60_soft_bank_ratio_memory.py) — soft-bank ratio memory: a soft turn banks in a separate slot with its fragility ratio, so a later return restores it at the scaled cap — uncertainty survives the bank, never laundered to full; solid bank outranks, soft slot proof-monotone
 - [examples/61_soft_bank_ageing.py](examples/61_soft_bank_ageing.py) — soft-bank ageing: a banked soft ratio decays linearly toward the re-anchor floor across the return window, so proof and freshness are both priced; solid bank does not decay, no cliff inside the window
 - [examples/62_aged_soft_slot_admission.py](examples/62_aged_soft_slot_admission.py) — aged soft-slot admission: a newcomer must beat the incumbent's aged ratio, not its stored one, so a fresher softer tail displaces an older stronger one past the crossover (TinyLFU-style admission); ties admit the fresher tail
+- [examples/63_fading_schmitt_admission.py](examples/63_fading_schmitt_admission.py) — fading Schmitt admission: an optional hysteresis margin stops soft-slot thrash near the crossover, and the margin itself fades with incumbent age so a stale tail never blocks freshness forever; margin 0 is aged admission exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -317,6 +318,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-719 tests, 45 MCP tools, 62 examples.
+726 tests, 45 MCP tools, 63 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

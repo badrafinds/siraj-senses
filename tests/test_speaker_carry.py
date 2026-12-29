@@ -474,5 +474,64 @@ class AgedSoftSlotAdmission(unittest.TestCase):
         self.assertTrue(plan[4]["bank_soft_restore"])
 
 
+class FadingSchmittAdmission(unittest.TestCase):
+    # soft_admission_margin: a newcomer must beat the aged
+    # incumbent by a hysteresis margin that itself fades with
+    # incumbent age -- no thrash near the crossover, no stale
+    # incumbent blocking freshness forever.
+    def hist(self, new_start, new_flip=0.2, old_flip=0.4):
+        return AgedSoftSlotAdmission().hist(
+            new_start, new_flip=new_flip, old_flip=old_flip)
+
+    def test_margin_blocks_near_tie_win(self):
+        # Aged incumbent .6 at 24s; margin_eff .1*(8/30)=.027,
+        # bar .627 > newcomer .625 -- old tail holds.
+        plan = context_carry_plan(
+            self.hist(24.0), soft_admission_margin=0.1)
+        self.assertEqual(plan[4]["source_index"], 0)
+
+    def test_clear_win_admits_despite_margin(self):
+        plan = context_carry_plan(
+            self.hist(24.0, new_flip=0.3),
+            soft_admission_margin=0.1)
+        self.assertEqual(plan[4]["source_index"], 2)
+
+    def test_margin_fades_with_incumbent_age(self):
+        # Same pair at 28s: aged .55, margin_eff .013,
+        # bar .563 < .625 -- fresher tail admitted.
+        plan = context_carry_plan(
+            self.hist(28.0), soft_admission_margin=0.1)
+        self.assertEqual(plan[4]["source_index"], 2)
+
+    def test_margin_zero_is_aged_admission_exactly(self):
+        plan = context_carry_plan(
+            self.hist(22.0), soft_admission_margin=0.0)
+        self.assertEqual(plan[4]["source_index"], 2)
+        plan = context_carry_plan(self.hist(24.0))
+        self.assertEqual(plan[4]["source_index"], 2)
+
+    def test_stale_incumbent_admits_despite_max_margin(self):
+        plan = context_carry_plan(
+            self.hist(40.0, new_flip=0.11),
+            soft_admission_margin=0.5)
+        self.assertEqual(plan[4]["source_index"], 2)
+
+    def test_invalid_margin_raises(self):
+        for bad in (-0.1, 0.6, True, "0.1"):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], soft_admission_margin=bad)
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist(24.0)
+        entry = next_context(
+            hist[:4], 28.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            soft_admission_margin=0.1)
+        self.assertEqual(entry["source_index"], 0)
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_admission_margin": 0.1})
+        self.assertEqual(out["plan"][4]["source_index"], 0)
+
 if __name__ == "__main__":
     unittest.main()

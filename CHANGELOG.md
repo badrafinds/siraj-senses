@@ -1,5 +1,17 @@
 # Changelog
 ## Unreleased
+- **Fading Schmitt admission** (`soft_admission_margin=0.0`,
+  example 63): aged admission could thrash the soft slot
+  near the crossover, alternating soft turns churning the
+  seed text on noise -- the chatter a Schmitt trigger's two
+  thresholds exist to stop (Silero VAD: onset 0.5, offset
+  0.35). With a margin in (0, 0.5], a newcomer must beat
+  the incumbent's aged ratio by `margin * (1 - age/window)`:
+  full hysteresis for a fresh incumbent, fading to zero at
+  the return-window edge so a stale tail never blocks
+  freshness forever. Default 0 is aged admission exactly;
+  wired through `next_context` and `senses_context_carry`.
+  Tests 719 -> 726.
 - **Aged soft-slot admission** (example 62): slot admission
   compared stored ratios, so an old strong soft tail blocked
   every fresher softer one forever -- the cache pathology
