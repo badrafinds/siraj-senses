@@ -315,6 +315,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-704 tests, 45 MCP tools, 60 examples.
+705 tests, 45 MCP tools, 60 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

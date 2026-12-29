@@ -31,6 +31,10 @@
       wrapper/SQLite/font/7z/RAR/ISO share-gate census + strip
       (2026-12-27/28); ELF builder-identity mirror (2026-12-28,
       v0.10.0: DWARF home paths, .comment, build-id/debuglink
-      join key, RPATH, Go buildinfo, overlay, ET_CORE refused)
-- [ ] PE/Windows executable mirror (PDB path, Rich header,
-      certificate table, overlay) -- next container
+      join key, RPATH, Go buildinfo, overlay, ET_CORE refused);
+      PE/Windows executable mirror (2026-12-28, example 51:
+      PDB path class/GUID, Rich header, certificate table,
+      overlay, signed refused) and Mach-O mirror (2026-12-28,
+      example 52: LC_UUID dSYM join, rpath classes, signature
+      team/entitlements, fat-slice divergence, signed/core
+      refused) -- executable trio complete

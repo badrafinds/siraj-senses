@@ -1,5 +1,11 @@
 # Changelog
 ## Unreleased
+- **Roadmap honesty guard** (maintenance 2026-12-29): ROADMAP
+  still listed the PE mirror as the next container after
+  examples 51 (PE) and 52 (Mach-O) had shipped; marked both
+  done and added a docs-consistency test so an unchecked
+  roadmap entry naming a shipped `*_mirror` example fails CI
+  instead of waiting for a human audit. Tests 704 -> 705.
 - **Soft-bank ratio memory** (example 60): a soft turn now
   banks in a separate soft slot WITH its fragility ratio
   instead of not banking at all, so a speaker whose only

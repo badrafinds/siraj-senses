@@ -107,6 +107,29 @@ class DocsConsistency(unittest.TestCase):
             len(list((ROOT / "examples").glob("*.py"))),
             "README example count is stale")
 
+    def test_roadmap_does_not_list_shipped_mirrors_as_todo(self):
+        # Maintenance 2026-12-29: ROADMAP still called the PE
+        # mirror the "next container" after examples 51 (PE) and
+        # 52 (Mach-O) had shipped. An unchecked roadmap entry
+        # naming a format that already has a *_mirror example is
+        # stale by construction; fail CI instead of drifting.
+        roadmap = (ROOT / "ROADMAP.md").read_text(encoding="utf-8")
+        unchecked = re.findall(r"(?ms)^- \[ \] .*?(?=^- \[|\Z)",
+                               roadmap)
+        labels = {"macho": "Mach-O", "sevenzip": "7z",
+                  "sqlite": "SQLite"}
+        stale = []
+        for path in sorted((ROOT / "examples").glob("*_mirror.py")):
+            slug = re.sub(r"^\d+_|_mirror$", "", path.stem)
+            label = labels.get(slug, slug.upper())
+            for entry in unchecked:
+                if re.search(rf"(?<![\w-]){re.escape(label)}"
+                             rf"(?![\w-])", entry):
+                    stale.append(f"{path.name}: {entry.splitlines()[0]}")
+        self.assertEqual([], stale,
+                         f"roadmap lists shipped mirrors as todo: "
+                         f"{stale}")
+
     def test_tool_names_are_unique(self):
         # A duplicated tool name would silently shadow the
         # earlier schema for MCP clients; fail CI instead.
