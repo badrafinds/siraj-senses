@@ -29,6 +29,16 @@ other reading, so each supporter's link weight is discounted by
 instead of an exact one). Two senses both unsure between 1234 and
 1.234 therefore verify; they never accept a value neither pinned.
 
+Missing-sense ignorance mass: renormalising surviving fusion
+weights when an expected sense is absent sharpens the posterior
+precisely because contradicting evidence was removed, with no
+signal of what was not seen (Dempster-Shafer: ignorance is mass
+on the universal hypothesis, not redistributed). So fuse() can
+declare expected_modalities with weights; an absent sense's share
+becomes explicit ignorance_mass, corroboration is capped at
+1 - ignorance_mass, and the output names the missing senses.
+Default (nothing expected) caps nothing, exactly as before.
+
 Identifier slots complete the mirror: identifiers were skipped as
 arithmetic, so a misread ISBN flowed through unchecked. Now a
 label-anchored reading (ISBN/IBAN/barcode, written or spoken
@@ -87,6 +97,42 @@ def corroboration_score(support, credibility=None):
     for effective in best.values():
         remaining *= 1.0 - effective
     return round(1.0 - remaining, 4), sorted(best)
+
+
+def _expected_weights(expected):
+    """Validate expected_modalities -> {modality_value: weight}.
+
+    A dict maps modality -> share weight in (0, 1]; a list/tuple/set
+    of modalities means equal shares. Unknown modality, bool/str
+    weight, out-of-range weight, or an empty declaration raises --
+    silently ignoring a declared sense would recreate the exact
+    renormalisation flaw this exists to stop.
+    """
+    if expected is None:
+        return {}
+    if isinstance(expected, dict):
+        items = list(expected.items())
+    elif isinstance(expected, (list, tuple, set)):
+        items = [(m, 1.0) for m in expected]
+    else:
+        raise ValueError("expected_modalities must be a dict of "
+                         "modality weights or a list of modalities")
+    if not items:
+        raise ValueError("expected_modalities must not be empty")
+    weights = {}
+    for modality, weight in items:
+        name = modality.value if isinstance(modality, Modality) \
+            else modality
+        if name not in {m.value for m in Modality}:
+            raise ValueError(f"unknown expected modality: {name!r}")
+        if isinstance(weight, bool) or not isinstance(
+                weight, (int, float)) or not 0.0 < float(weight) <= 1.0:
+            raise ValueError("expected modality weights must be "
+                             "numbers in (0, 1]")
+        if name in weights:
+            raise ValueError(f"duplicate expected modality: {name!r}")
+        weights[name] = float(weight)
+    return weights
 
 
 def _claim(kind, text, support, credibility=None):
@@ -418,12 +464,21 @@ def _identifier_claims(ev, discounts):
 
 
 def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
-         stakes="normal", credibility=None) -> dict:
+         stakes="normal", credibility=None,
+         expected_modalities=None) -> dict:
     """Fuse events; ``credibility`` optionally discounts sources by
     learned history ({source: discount in (0, 1]} or a
     credibility_from_sessions() report) so a repeat offender's
-    claims score lower and routing verifies instead of accepting."""
+    claims score lower and routing verifies instead of accepting.
+    ``expected_modalities`` (dict modality->weight in (0,1], or a
+    list for equal shares) declares senses that should have run:
+    an absent one's share becomes ignorance mass capping every
+    corroboration score at 1 - ignorance_mass, instead of the
+    survivors silently renormalising to full confidence. A sense
+    whose events all fall below min_confidence counts as missing:
+    it contributed no usable evidence."""
     discounts = validate_discounts(credibility)
+    expected_weights = _expected_weights(expected_modalities)
     ev = [e for e in events if e.confidence >= min_confidence]
     _norm = lambda e: e.bbox and all(0.0 <= v <= 1.0 for v in e.bbox)
     objects = [e for e in ev if e.modality == Modality.VISION and _norm(e)]
@@ -506,6 +561,19 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
         key = (c["kind"], c["claim"])
         if key not in merged or c["score"] > merged[key]["score"]:
             merged[key] = c
+    # Missing-sense ignorance mass: cap, never renormalise.
+    present = sorted({e.modality.value for e in ev})
+    missing = sorted(set(expected_weights) - set(present))
+    total_weight = sum(expected_weights.values())
+    ignorance = (round(sum(expected_weights[m] for m in missing)
+                       / total_weight, 4) if total_weight else 0.0)
+    score_cap = round(1.0 - ignorance, 4)
+    if expected_weights:
+        for c in merged.values():
+            c["uncapped_score"] = c["score"]
+            c["score"] = round(min(c["score"], score_cap), 4)
+            c["ignorance_mass"] = ignorance
+            c["missing_modalities"] = missing
     corroboration = sorted(merged.values(),
                            key=lambda c: c["score"], reverse=True)
     conflicts = sorted(find_conflicts(ev, min_confidence)
@@ -519,6 +587,13 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
             "corroboration": corroboration,
             "conflicts": conflicts,
             "routing": routing,
+            "missing_senses": {
+                "expected": sorted(expected_weights),
+                "present": [m for m in sorted(expected_weights)
+                            if m in present],
+                "missing": missing,
+                "ignorance_mass": ignorance,
+                "score_cap": score_cap},
             "credibility_applied": {src: d for src, d in
                                     sorted(discounts.items())
                                     if d < 1.0},
@@ -528,6 +603,8 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
                         "corroborated_claims": len(corroboration),
                         "strongest_claim": (corroboration[0]["score"]
                                             if corroboration else None),
+                        "ignorance_mass": ignorance,
+                        "missing_modalities": missing,
                         "conflicts": len(conflicts),
                         "worst_conflict": (conflicts[0]["severity"]
                                            if conflicts else None),

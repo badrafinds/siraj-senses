@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Missing-sense ignorance mass** (`expected_modalities`,
+  example 74): renormalising surviving fusion weights when an
+  expected sense is absent sharpens the posterior precisely
+  because contradicting evidence was removed, with no signal of
+  what was not seen. Dempster-Shafer keeps ignorance as explicit
+  mass on the universal hypothesis instead of redistributing it.
+  Declare expected senses with weights (dict, or list for equal
+  shares) on `fuse()` / `senses_fuse`: an absent sense's share
+  becomes `ignorance_mass`, every corroboration score is capped
+  at 1 - ignorance (uncapped score kept on the claim), routing
+  sees the capped score, and `missing_senses` names what did not
+  run. A sense below `min_confidence` counts as missing -- no
+  usable evidence. Invalid declarations raise instead of being
+  silently ignored. Nothing declared caps nothing, exactly as
+  before. Tests 804 -> 812.
 - **Two-flap arming** (`soft_flap_two_arming=False`,
   example 73): flap-penalty margin charged every soft-slot
   flip, so one legitimate change priced the slot like

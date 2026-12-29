@@ -587,12 +587,16 @@ def tool_schemas():
          "plus conflicts where "
          "they disagree and trust routing per claim (accept/verify/"
          "abstain, bar scaled by stakes: low/normal/high/critical). "
-         "No models needed.",
+         "Declare expected_modalities (modality->weight) and an "
+         "absent sense becomes ignorance mass capping scores at "
+         "1-ignorance instead of survivors renormalising to full "
+         "confidence. No models needed.",
          "inputSchema": {"type": "object", "required": ["events"],
           "properties": {"events": {"type": "array", "items": {"type": "object"}},
                          "min_confidence": {"type": "number"},
                          "stakes": {"type": "string"},
-                         "credibility": {"type": "object"}}}},
+                         "credibility": {"type": "object"},
+                         "expected_modalities": {"type": "object"}}}},
         {"name": "senses_turn_check", "description":
          "Semantic turn-taking: given a partial transcript and how "
          "long the speaker has been silent (ms), decide commit vs "
@@ -1112,10 +1116,13 @@ def dispatch(name, args=None, senses=None):
             try:
                 return fuse(events, float(args.get("min_confidence", 0.25)),
                             args.get("stakes", "normal"),
-                            credibility=args.get("credibility"))
+                            credibility=args.get("credibility"),
+                            expected_modalities=args.get(
+                                "expected_modalities"))
             except ValueError as e:
                 kind = ("bad_credibility" if "credibility" in str(e)
-                        else "bad_stakes")
+                        else "bad_expected_modalities"
+                        if "expected" in str(e) else "bad_stakes")
                 return {"error": kind, "hint": str(e)}
         if name == "senses_look":
             from .pipeline import Senses
