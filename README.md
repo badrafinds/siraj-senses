@@ -155,6 +155,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/70_one_cut_per_round_flap.py](examples/70_one_cut_per_round_flap.py) — one-cut-per-round flap: the flap penalty charges at most once per speaker-return round, so a burst of soft flips in one breath cannot stack the score to the cap; churn across separate returns still compounds; one-cut off stacks exactly as before
 - [examples/71_single_clock_waiver.py](examples/71_single_clock_waiver.py) — single-clock waiver budget: tenure fade and ticket decay no longer both buy relief for the same elapsed second; the promotion bar is plain + min(extra now, extra at issue × (1−strength)), so one age is charged once; budget off is ticket decay exactly
 - [examples/72_deb_mirror.py](examples/72_deb_mirror.py) — Debian package mirror: three nested witnesses (ar member build stamps/uid/gid, control Maintainer/Uploaders identity, maintainer-script home paths and network fetches, data-tar owner names, home-pointing symlinks, changelog author emails, debsigs signer members, sensitive payload names) plus the three-inventory divergence census — md5sums vs conffiles vs data tar, a mismatch means the package was edited after building; rebuild strip zeroes stamps/owners, placeholders identity, blanks script strings, recomputes md5sums so inventories agree again, payload SHA-256 proof, signed/zstd/unknown members refused
+- [examples/73_two_flap_arming.py](examples/73_two_flap_arming.py) — two-flap arming: the first soft-slot flip in a round is free and only arms a pending mark (RFC 7196 suppress-threshold raise + Prometheus pending state), the flap penalty charges on the second flip inside the return window, so a lone flip followed by quiet never prices the slot; combined with one-cut the charged round caps further stacking; arming off charges every flip exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -328,6 +329,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-796 tests, 47 MCP tools, 72 examples.
+804 tests, 47 MCP tools, 73 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

@@ -421,7 +421,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_credit=False,
                        soft_ticket_decay=False,
                        soft_flap_one_cut=False,
-                       soft_single_clock_waiver=False):
+                       soft_single_clock_waiver=False,
+                       soft_flap_two_arming=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -671,7 +672,25 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     clock), a late one gets only the fade it waited for
     (tenure clock) -- one age, one charge. It prices the
     decaying ticket, so it needs ``soft_ticket_decay``;
-    alone it raises. When the
+    alone it raises.
+    Two-flap arming (``soft_flap_two_arming``, default
+    off = exactly the rule above): RFC 7196 raised the
+    BGP suppress threshold because legacy damping punished
+    legitimate change, and Prometheus alerts sit pending
+    until the condition holds -- one breach is a blip, not
+    a verdict. Mapped to the slot: the first soft-slot
+    flip in a round is free and only arms a pending mark;
+    the penalty charges on the second flip inside the
+    same return window, so a lone flip followed by quiet
+    never prices the slot while repeated churn does. The
+    pending mark clears when another speaker banks, when
+    the return window lapses (that flip becomes the new
+    free first flip), on a solid/poison turn, and when it
+    charges. Combined with one-cut, the charged round
+    then caps further stacking. Without one-cut, every
+    second flip charges. The probe re-open still sets
+    the cap. It prices the flap penalty, so it needs
+    ``soft_flap_penalty`` above 0; alone it raises. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -782,6 +801,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_single_clock_waiver needs "
             "soft_ticket_decay")
+    if not isinstance(soft_flap_two_arming, bool):
+        raise ValueError("soft_flap_two_arming must be a bool")
+    if soft_flap_two_arming and soft_flap_penalty == 0:
+        raise ValueError(
+            "soft_flap_two_arming needs soft_flap_penalty "
+            "above 0")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -844,6 +869,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     probe = set()  # speakers on a half-open probe
     reopened = set()  # probe failed: next restore demotes
     flap_charged = {}  # speaker -> charge time, this round
+    flap_pending = {}  # speaker -> first (free) flip time
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
         if end < start:
@@ -1170,9 +1196,23 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         and charged_at is not None
                         and start - charged_at
                         <= speaker_return_max_gap_s)
+                    pending_at = flap_pending.get(spk)
+                    arming_free = (
+                        soft_flap_two_arming
+                        and not (pending_at is not None
+                                 and start - pending_at
+                                 <= speaker_return_max_gap_s))
                     if (prior is not None
                             and soft_flap_penalty > 0
-                            and not round_open):
+                            and not round_open
+                            and arming_free):
+                        # First flip in the round: free,
+                        # only arms the pending mark.
+                        flap_pending[spk] = start
+                    if (prior is not None
+                            and soft_flap_penalty > 0
+                            and not round_open
+                            and not arming_free):
                         st = flap.get(spk)
                         score = soft_flap_penalty
                         if st is not None:
@@ -1186,6 +1226,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         decayed
                                         + soft_flap_penalty)
                         flap[spk] = {"score": score, "at": start}
+                        flap_pending.pop(spk, None)
                         if soft_flap_one_cut:
                             flap_charged[spk] = start
                     if (soft_probe_credit and prior is not None
@@ -1195,6 +1236,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         # restore demotes regardless.
                         probe.discard(spk)
                         reopened.add(spk)
+                        flap_pending.pop(spk, None)
                         flap[spk] = {"score": 0.25,
                                      "at": start}
                     soft_bank[spk] = {"text": own, "end": end,
@@ -1203,6 +1245,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     for other in list(flap_charged):
                         if other != spk:
                             flap_charged.pop(other, None)
+                    for other in list(flap_pending):
+                        if other != spk:
+                            flap_pending.pop(other, None)
         elif spk is not None and (reanchoring or fragile or soft
                                 or _is_overlapped(
                 item, overlap_tolerance)):
@@ -1222,6 +1267,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 soft_bank.pop(spk, None)
                 for other in list(flap_charged):
                     flap_charged.pop(other, None)
+                for other in list(flap_pending):
+                    flap_pending.pop(other, None)
                 if soft_probe_credit and spk in probe:
                     # Probe success: recovery earned --
                     # halve the decayed score and keep
@@ -1241,6 +1288,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 soft_bank.pop(spk, None)
                 flap.pop(spk, None)
                 flap_charged.pop(spk, None)
+                flap_pending.pop(spk, None)
                 pending.pop(spk, None)
                 probe.discard(spk)
                 reopened.discard(spk)
@@ -1268,7 +1316,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_probe_credit=False,
                  soft_ticket_decay=False,
                  soft_flap_one_cut=False,
-                 soft_single_clock_waiver=False):
+                 soft_single_clock_waiver=False,
+                 soft_flap_two_arming=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1307,7 +1356,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_ticket_decay=soft_ticket_decay,
         soft_flap_one_cut=soft_flap_one_cut,
         soft_single_clock_waiver=
-        soft_single_clock_waiver)[-1]
+        soft_single_clock_waiver,
+        soft_flap_two_arming=
+        soft_flap_two_arming)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

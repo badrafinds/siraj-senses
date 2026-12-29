@@ -478,6 +478,8 @@ def tool_schemas():
                          "soft_flap_one_cut":
                              {"type": "boolean"},
                          "soft_single_clock_waiver":
+                             {"type": "boolean"},
+                         "soft_flap_two_arming":
                              {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1383,7 +1385,9 @@ def dispatch(name, args=None, senses=None):
                     soft_single_clock_waiver=bool(
                         args.get(
                             "soft_single_clock_waiver",
-                            False)))}
+                            False)),
+                    soft_flap_two_arming=bool(args.get(
+                        "soft_flap_two_arming", False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

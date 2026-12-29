@@ -1328,5 +1328,125 @@ class OneCutPerRoundFlap(unittest.TestCase):
         self.assertEqual(out["plan"][-1]["source_index"],4)
 
 
+class TwoFlapArming(unittest.TestCase):
+    # soft_flap_two_arming: first flip in a round is free
+    # (pending), second inside the window charges.
+    def hist(self, flips):
+        hist = []
+        for i, flip in enumerate(flips):
+            hist.append({"start": i * 2.3, "end": i * 2.3 + 2,
+                         "speaker": "A",
+                         "decision": "accept",
+                         "boundary_flip_s": flip,
+                         "text": f"A soft {i}"})
+        t = len(flips) * 2.3
+        hist.append({"start": t, "end": t + 1.5,
+                     "speaker": "B", "decision": "accept",
+                     "text": "B"})
+        hist.append({"start": t + 1.8, "end": t + 3.5,
+                     "speaker": "A", "decision": "accept",
+                     "boundary_flip_s": 0.61,
+                     "text": "A returns"})
+        return hist
+
+    def kw(self, **extra):
+        return {"soft_flap_penalty": 0.05, **extra}
+
+    def test_lone_flip_is_free(self):
+        # .22 challenger (ratio .65) beats aged .625 only
+        # if the lone .20 flip charged nothing.
+        plan = context_carry_plan(
+            self.hist((0.12, 0.20, 0.22)),
+            **self.kw(soft_flap_two_arming=True))
+        self.assertEqual(plan[-1]["source_index"], 2)
+
+    def test_default_off_lone_flip_charges(self):
+        plan = context_carry_plan(
+            self.hist((0.12, 0.20, 0.22)), **self.kw())
+        self.assertEqual(plan[-1]["source_index"], 1)
+
+    def test_second_flip_arms_and_charges(self):
+        # .28 is the second flip: it charges, so the .30
+        # challenger (.75) cannot clear aged .725 + .05.
+        plan = context_carry_plan(
+            self.hist((0.12, 0.20, 0.28, 0.30)),
+            **self.kw(soft_flap_two_arming=True))
+        self.assertEqual(plan[-1]["source_index"], 2)
+
+    def test_pending_expires_after_return_window(self):
+        hist = []
+        for start, flip in ((0, 0.12), (2.3, 0.20),
+                            (20, 0.28), (22.3, 0.30)):
+            hist.append({"start": start, "end": start + 2,
+                         "speaker": "A",
+                         "decision": "accept",
+                         "boundary_flip_s": flip,
+                         "text": f"A soft {start}"})
+        hist.append({"start": 24.6, "end": 26,
+                     "speaker": "B", "decision": "accept",
+                     "text": "B"})
+        hist.append({"start": 26.3, "end": 28,
+                     "speaker": "A", "decision": "accept",
+                     "boundary_flip_s": 0.61,
+                     "text": "A returns"})
+        # Window 10s: the 20s flip is a new free first
+        # flip, so .30 (.75) clears stored .725 unpriced.
+        plan = context_carry_plan(
+            hist, speaker_return_max_gap_s=10,
+            soft_bank_decay=False,
+            **self.kw(soft_flap_two_arming=True))
+        self.assertEqual(plan[-1]["source_index"], 3)
+
+    def test_other_speaker_bank_clears_pending(self):
+        hist = self.hist((0.12, 0.20, 0.28, 0.30))
+        hist.insert(2, {"start": 4.6, "end": 6,
+                        "speaker": "B",
+                        "decision": "accept",
+                        "text": "B banks"})
+        for it in hist[3:]:
+            it["start"] += 2.3
+            it["end"] += 2.3
+        # B banking cleared the pending mark, so .28 is a
+        # free first flip and .30 is admitted.
+        plan = context_carry_plan(
+            hist, **self.kw(soft_flap_two_arming=True))
+        self.assertEqual(plan[-1]["source_index"], 4)
+
+    def test_arming_plus_one_cut_caps_burst(self):
+        burst = (0.12, 0.20, 0.24, 0.28, 0.32, 0.36)
+        # Arming alone (penalty .04): charges on flips 2
+        # and 4 stack, so the .36 challenger is held.
+        plan = context_carry_plan(
+            self.hist(burst), soft_flap_penalty=0.04,
+            soft_flap_two_arming=True)
+        self.assertEqual(plan[-1]["source_index"], 4)
+        # + one-cut: charged round caps the rest, .36 in.
+        plan = context_carry_plan(
+            self.hist(burst), soft_flap_penalty=0.04,
+            soft_flap_two_arming=True,
+            soft_flap_one_cut=True)
+        self.assertEqual(plan[-1]["source_index"], 5)
+
+    def test_alone_and_invalid_raise(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan([], soft_flap_two_arming=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(soft_flap_two_arming=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist((0.12, 0.20, 0.22))
+        entry = next_context(
+            hist[:-1], hist[-1]["start"], next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_flap_two_arming=True))
+        self.assertEqual(entry["source_index"], 2)
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.05,
+            "soft_flap_two_arming": True})
+        self.assertEqual(out["plan"][-1]["source_index"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

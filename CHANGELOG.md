@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Two-flap arming** (`soft_flap_two_arming=False`,
+  example 73): flap-penalty margin charged every soft-slot
+  flip, so one legitimate change priced the slot like
+  repeated churn. RFC 7196 raised the BGP suppress
+  threshold because legacy damping punished legitimate
+  change, and Prometheus alerts sit pending until the
+  condition holds -- one breach is a blip, not a verdict.
+  With the dial on the first flip in a round is free and
+  only arms a pending mark; the penalty charges on the
+  second flip inside the same return window, so a lone
+  flip followed by quiet never prices the slot while
+  repeated churn does. The pending mark clears when
+  another speaker banks, when the window lapses (that
+  flip becomes the new free first flip), on solid/poison,
+  and when it charges. Combined with one-cut, the charged
+  round caps further stacking; without it, every second
+  flip charges. The probe re-open still sets the cap. It
+  prices the flap penalty and raises if set without
+  `soft_flap_penalty` above 0. Default off charges every
+  flip exactly; wired through `next_context` and
+  `senses_context_carry`. Tests 796 -> 804.
 - **Debian package mirror** (`deb_facts` /
   `strip_deb_metadata`, example 72, tools
   `senses_deb_facts` / `senses_strip_deb`, CLI `deb`): a

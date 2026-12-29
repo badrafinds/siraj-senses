@@ -100,6 +100,7 @@ missing and what it would unlock instead of faking a result
 - [70_one_cut_per_round_flap.py](70_one_cut_per_round_flap.py) — one-cut-per-round flap: penalty charged once per return round; a burst cannot stack to the cap
 - [71_single_clock_waiver.py](71_single_clock_waiver.py) — single-clock waiver budget: one elapsed second buys relief from one clock, never both
 - [72_deb_mirror.py](72_deb_mirror.py) — Debian package mirror: three nested witnesses + three-inventory divergence census; rebuild strip realigns md5sums, signed refused
+- [73_two_flap_arming.py](73_two_flap_arming.py) — two-flap arming: first flip free/pending, second inside the window charges; lone flip never prices the slot
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
