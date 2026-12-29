@@ -39,6 +39,21 @@ becomes explicit ignorance_mass, corroboration is capped at
 1 - ignorance_mass, and the output names the missing senses.
 Default (nothing expected) caps nothing, exactly as before.
 
+Per-claim vacuity attribution (opt-in): session-global ignorance
+prices every claim alike, but modality importance is claim-
+dependent -- a missing speech sense should cap a seen-and-heard
+claim harder than text-on-object, which never needed ears (the
+MCCF vacuity vector, localised to the absent stream; recent
+missing-modality work likewise finds no global modality-weight
+table fits every sample). With per_claim_vacuity, each claim's
+ignorance is the missing share among only the modalities that
+could support or contradict its kind, the claim carries its
+vacuity vector {modality: share}, and cap_lift_sense names the
+one sense whose return would lift its cap most -- routing can
+ask for that sense instead of a generic re-check. An irrelevant
+absent sense caps nothing; an unknown claim kind treats every
+expected sense as relevant (conservative, never a free pass).
+
 Identifier slots complete the mirror: identifiers were skipped as
 arithmetic, so a misread ISBN flowed through unchecked. Now a
 label-anchored reading (ISBN/IBAN/barcode, written or spoken
@@ -133,6 +148,43 @@ def _expected_weights(expected):
             raise ValueError(f"duplicate expected modality: {name!r}")
         weights[name] = float(weight)
     return weights
+
+
+# Which senses could support OR contradict each claim kind. A
+# missing sense outside this set is vacuous for the claim: it
+# could not have changed the verdict, so it must not cap it.
+_CLAIM_RELEVANCE = {
+    "text_on_object": ("vision", "ocr"),
+    "speech_is_voice": ("speech", "voice_activity"),
+    "text_in_document": ("ocr", "speech", "text"),
+    "seen_and_heard": ("ocr", "speech"),
+    "numeric_slot_agreement": ("ocr", "text", "speech"),
+    "identifier_slot_agreement": ("ocr", "text", "speech"),
+    "identifier_checksum_tiebreak": ("ocr", "text", "speech"),
+}
+
+
+def _claim_vacuity(kind, expected_weights, missing):
+    """Per-claim ignorance: missing share among relevant senses.
+
+    Returns (ignorance, relevant, relevant_missing, vacuity,
+    cap_lift_sense). Unknown kinds: every expected sense counts
+    as relevant, so an unmapped claim never gets a free pass.
+    No relevant sense declared -> ignorance 0 (nothing relevant
+    was promised, so nothing relevant is missing)."""
+    relevant = [m for m in _CLAIM_RELEVANCE.get(
+        kind, tuple(expected_weights)) if m in expected_weights]
+    relevant_total = sum(expected_weights[m] for m in relevant)
+    relevant_missing = [m for m in relevant if m in missing]
+    if not relevant_total:
+        return 0.0, relevant, [], {}, None
+    vacuity = {m: round(expected_weights[m] / relevant_total, 4)
+               for m in relevant_missing}
+    ignorance = round(sum(vacuity.values()), 4)
+    cap_lift = (max(relevant_missing,
+                    key=lambda m: expected_weights[m])
+                if relevant_missing else None)
+    return ignorance, relevant, relevant_missing, vacuity, cap_lift
 
 
 def _claim(kind, text, support, credibility=None):
@@ -465,7 +517,8 @@ def _identifier_claims(ev, discounts):
 
 def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
          stakes="normal", credibility=None,
-         expected_modalities=None) -> dict:
+         expected_modalities=None,
+         per_claim_vacuity: bool = False) -> dict:
     """Fuse events; ``credibility`` optionally discounts sources by
     learned history ({source: discount in (0, 1]} or a
     credibility_from_sessions() report) so a repeat offender's
@@ -476,9 +529,17 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
     corroboration score at 1 - ignorance_mass, instead of the
     survivors silently renormalising to full confidence. A sense
     whose events all fall below min_confidence counts as missing:
-    it contributed no usable evidence."""
+    it contributed no usable evidence. ``per_claim_vacuity=True``
+    attributes that ignorance per claim kind instead of session-
+    globally (see module docstring); it needs expected_modalities
+    to attribute against and raises without it."""
+    if not isinstance(per_claim_vacuity, bool):
+        raise ValueError("per_claim_vacuity must be a bool")
     discounts = validate_discounts(credibility)
     expected_weights = _expected_weights(expected_modalities)
+    if per_claim_vacuity and not expected_weights:
+        raise ValueError("per_claim_vacuity needs "
+                         "expected_modalities to attribute against")
     ev = [e for e in events if e.confidence >= min_confidence]
     _norm = lambda e: e.bbox and all(0.0 <= v <= 1.0 for v in e.bbox)
     objects = [e for e in ev if e.modality == Modality.VISION and _norm(e)]
@@ -571,9 +632,23 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
     if expected_weights:
         for c in merged.values():
             c["uncapped_score"] = c["score"]
-            c["score"] = round(min(c["score"], score_cap), 4)
-            c["ignorance_mass"] = ignorance
-            c["missing_modalities"] = missing
+            if per_claim_vacuity:
+                (claim_ignorance, relevant, relevant_missing,
+                 vacuity, cap_lift) = _claim_vacuity(
+                     c["kind"], expected_weights, set(missing))
+                claim_cap = round(1.0 - claim_ignorance, 4)
+                c["score"] = round(min(c["score"], claim_cap), 4)
+                c["ignorance_mass"] = claim_ignorance
+                c["session_ignorance_mass"] = ignorance
+                c["score_cap"] = claim_cap
+                c["relevant_modalities"] = relevant
+                c["missing_modalities"] = relevant_missing
+                c["vacuity"] = vacuity
+                c["cap_lift_sense"] = cap_lift
+            else:
+                c["score"] = round(min(c["score"], score_cap), 4)
+                c["ignorance_mass"] = ignorance
+                c["missing_modalities"] = missing
     corroboration = sorted(merged.values(),
                            key=lambda c: c["score"], reverse=True)
     conflicts = sorted(find_conflicts(ev, min_confidence)
@@ -593,6 +668,7 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
                             if m in present],
                 "missing": missing,
                 "ignorance_mass": ignorance,
+                "per_claim_vacuity": per_claim_vacuity,
                 "score_cap": score_cap},
             "credibility_applied": {src: d for src, d in
                                     sorted(discounts.items())

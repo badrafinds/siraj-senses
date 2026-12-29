@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Per-claim vacuity attribution** (`per_claim_vacuity=False`,
+  example 76): session-global ignorance priced every claim
+  alike, but modality importance is claim-dependent -- a missing
+  speech sense cannot contradict text-on-object, which never
+  needed ears, while seen-and-heard is exactly the claim ears
+  would have checked. Following the MCCF vacuity vector
+  (uncertainty localised to the absent stream), each claim's
+  ignorance is now, opt-in, the missing share among only the
+  senses that could support or contradict its kind; the claim
+  carries its vacuity vector, relevant/missing senses, its own
+  score cap, and `cap_lift_sense` -- the one sense whose return
+  lifts the cap most, so routing asks for that sense instead of
+  a generic re-check. An irrelevant absent sense caps nothing,
+  a relevant one can cap harder than the session share, and an
+  unknown claim kind treats every expected sense as relevant
+  (never a free pass). Raises without `expected_modalities`;
+  default off is session-global ignorance exactly. Wired
+  through `fuse()` and `senses_fuse`. Tests 817 -> 826.
 - **Keep-priced-for** (`soft_flap_keep_priced=False`,
   example 75): flap-penalty decay started the instant a
   penalty charged, so half the price was gone after one

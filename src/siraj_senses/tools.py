@@ -592,13 +592,17 @@ def tool_schemas():
          "Declare expected_modalities (modality->weight) and an "
          "absent sense becomes ignorance mass capping scores at "
          "1-ignorance instead of survivors renormalising to full "
-         "confidence. No models needed.",
+         "confidence; per_claim_vacuity attributes that ignorance "
+         "per claim kind (a missing sense caps only claims it "
+         "could have contradicted, vacuity vector + cap_lift_sense "
+         "named). No models needed.",
          "inputSchema": {"type": "object", "required": ["events"],
           "properties": {"events": {"type": "array", "items": {"type": "object"}},
                          "min_confidence": {"type": "number"},
                          "stakes": {"type": "string"},
                          "credibility": {"type": "object"},
-                         "expected_modalities": {"type": "object"}}}},
+                         "expected_modalities": {"type": "object"},
+                         "per_claim_vacuity": {"type": "boolean"}}}},
         {"name": "senses_turn_check", "description":
          "Semantic turn-taking: given a partial transcript and how "
          "long the speaker has been silent (ms), decide commit vs "
@@ -1120,11 +1124,15 @@ def dispatch(name, args=None, senses=None):
                             args.get("stakes", "normal"),
                             credibility=args.get("credibility"),
                             expected_modalities=args.get(
-                                "expected_modalities"))
+                                "expected_modalities"),
+                            per_claim_vacuity=args.get(
+                                "per_claim_vacuity", False))
             except ValueError as e:
                 kind = ("bad_credibility" if "credibility" in str(e)
                         else "bad_expected_modalities"
-                        if "expected" in str(e) else "bad_stakes")
+                        if "expected" in str(e)
+                        or "per_claim_vacuity" in str(e)
+                        else "bad_stakes")
                 return {"error": kind, "hint": str(e)}
         if name == "senses_look":
             from .pipeline import Senses

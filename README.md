@@ -158,6 +158,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/73_two_flap_arming.py](examples/73_two_flap_arming.py) — two-flap arming: the first soft-slot flip in a round is free and only arms a pending mark (RFC 7196 suppress-threshold raise + Prometheus pending state), the flap penalty charges on the second flip inside the return window, so a lone flip followed by quiet never prices the slot; combined with one-cut the charged round caps further stacking; arming off charges every flip exactly
 - [examples/74_missing_sense_ignorance.py](examples/74_missing_sense_ignorance.py) — missing-sense ignorance mass: declare expected senses with weights and an absent one's share becomes explicit ignorance (Dempster-Shafer) capping corroboration at 1-ignorance, instead of survivors renormalising to full confidence precisely because contradicting evidence was removed; output names what it did not see
 - [examples/75_keep_priced_for.py](examples/75_keep_priced_for.py) — keep-priced-for: a charged flap score is held at full price for a quarter of the return window before the half-life decay clock starts (Prometheus keep_firing_for + BGP hold-down), so a brief quiet spell cannot launder churn; after the dwell decay proceeds exactly as before, never a permanent floor; keep-priced off decays from the charge moment exactly
+- [examples/76_per_claim_vacuity.py](examples/76_per_claim_vacuity.py) — per-claim vacuity attribution: ignorance priced per claim kind (MCCF vacuity vector) — a missing speech sense caps seen-and-heard harder than text-on-object, which never needed ears; each claim carries its vacuity vector and cap_lift_sense, the one sense whose return lifts its cap most; off is session-global ignorance exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -331,6 +332,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-817 tests, 47 MCP tools, 75 examples.
+826 tests, 47 MCP tools, 76 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

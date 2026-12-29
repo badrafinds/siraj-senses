@@ -103,6 +103,7 @@ missing and what it would unlock instead of faking a result
 - [73_two_flap_arming.py](73_two_flap_arming.py) — two-flap arming: first flip free/pending, second inside the window charges; lone flip never prices the slot
 - [74_missing_sense_ignorance.py](74_missing_sense_ignorance.py) — missing-sense ignorance mass: an absent expected sense caps corroboration at 1-ignorance instead of survivors renormalising to full confidence
 - [75_keep_priced_for.py](75_keep_priced_for.py) — keep-priced-for: charged flap score held at full price for return-window/4 before decay starts; brief quiet cannot launder churn
+- [76_per_claim_vacuity.py](76_per_claim_vacuity.py) — per-claim vacuity: a missing sense caps only claims it could have contradicted, vacuity vector + cap_lift_sense named
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
