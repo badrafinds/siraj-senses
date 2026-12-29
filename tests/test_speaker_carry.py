@@ -1768,5 +1768,205 @@ class CauseTaggedFlap(unittest.TestCase):
         self.assertEqual(out["plan"][-1]["source_index"], 4)
 
 
+class WorkloadValidatedProbeCredit(unittest.TestCase):
+    # soft_probe_workload: halving credit scales with
+    # exercised probe-turn duration; below quarter
+    # workload no credit and the probe stays open.
+    def hist(self, dur, chal_flip):
+        return [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.4,
+             "text": "old stronger tail"},
+            {"start": 2.3, "end": 4, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 28, "end": 30, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.14,
+             "text": "weak challenger tail"},
+            {"start": 30.3, "end": 32, "speaker": "B",
+             "decision": "accept", "text": "B again"},
+            {"start": 32.3, "end": 32.3 + dur,
+             "speaker": "A", "decision": "accept",
+             "boundary_flip_s": 0.61, "text": "A returns"},
+            {"start": 34.3, "end": 36, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.3,
+             "text": "soft incumbent"},
+            {"start": 36.3, "end": 38, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": chal_flip,
+             "text": "challenger"},
+            {"start": 62.3, "end": 64, "speaker": "B",
+             "decision": "accept", "text": "B third"},
+            {"start": 64.3, "end": 66, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"}]
+
+    def kw(self, **extra):
+        return {"soft_flap_penalty": 0.25,
+                "soft_reuse_split": True,
+                "soft_probe_credit": True, **extra}
+
+    def test_full_workload_is_old_halving(self):
+        # Duration 1.7 >= reanchor_max_duration_s (1.0):
+        # full credit, challenger .85 clears the halved
+        # bar with the dial on exactly as with it off.
+        for dial in (False, True):
+            plan = context_carry_plan(
+                self.hist(1.7, 0.38),
+                **self.kw(soft_probe_workload=dial))
+            self.assertEqual(plan[-1]["source_index"], 6)
+        plan = context_carry_plan(
+            self.hist(1.7, 0.38),
+            **self.kw(soft_probe_workload=True))
+        self.assertEqual(plan[4]["bank_probe_workload"],
+                         1.0)
+        self.assertEqual(plan[4]["bank_probe_credit"], 1.0)
+
+    def test_partial_workload_scales_credit(self):
+        # Half-workload probe turn (0.5 s) earns half
+        # the halving: challenger .85 clears the old
+        # full-halving bar but not the scaled bar.
+        off = context_carry_plan(self.hist(0.5, 0.38),
+                                 **self.kw())
+        self.assertEqual(off[-1]["source_index"], 6)
+        on = context_carry_plan(
+            self.hist(0.5, 0.38),
+            **self.kw(soft_probe_workload=True))
+        self.assertEqual(on[-1]["source_index"], 5)
+        self.assertEqual(on[4]["bank_probe_credit"], 0.5)
+
+    def test_partial_earns_trivial_does_not(self):
+        # Stronger challenger .90: half credit admits
+        # it, a trivial 0.1 s probe turn (below the
+        # quarter floor, credit 0) does not. Exactly
+        # quarter workload earns its quarter.
+        on = context_carry_plan(
+            self.hist(0.5, 0.42),
+            **self.kw(soft_probe_workload=True))
+        self.assertEqual(on[-1]["source_index"], 6)
+        trivial = context_carry_plan(
+            self.hist(0.1, 0.42),
+            **self.kw(soft_probe_workload=True))
+        self.assertEqual(trivial[-1]["source_index"], 5)
+        self.assertEqual(
+            trivial[4]["bank_probe_workload"], 0.1)
+        self.assertEqual(
+            trivial[4]["bank_probe_credit"], 0.0)
+        quarter = context_carry_plan(
+            self.hist(0.25, 0.42),
+            **self.kw(soft_probe_workload=True))
+        self.assertEqual(
+            quarter[4]["bank_probe_credit"], 0.25)
+
+    def test_below_floor_stays_on_probe(self):
+        # Trivial probe turn earns nothing and does not
+        # clear the probe: the next full solid return
+        # still earns the halving (credit 1.0 there),
+        # and the kept half-score blocks challenger
+        # .775 that a cleared score would admit.
+        hist = self.hist(0.1, 0.32)[:5] + [
+            {"start": 32.7, "end": 34, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 34.3, "end": 36, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A full return"},
+            {"start": 36.3, "end": 38, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.3,
+             "text": "soft incumbent"},
+            {"start": 38.3, "end": 40, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.32,
+             "text": "challenger"},
+            {"start": 64.3, "end": 66, "speaker": "B",
+             "decision": "accept", "text": "B third"},
+            {"start": 66.3, "end": 68, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"}]
+        plan = context_carry_plan(
+            hist, **self.kw(soft_probe_workload=True))
+        self.assertEqual(plan[4]["bank_probe_credit"], 0.0)
+        self.assertEqual(plan[6]["bank_probe_credit"], 1.0)
+        self.assertEqual(plan[-1]["source_index"], 7)
+
+    def test_partial_cuts_ordinary_only_tagged(self):
+        # Re-open fills mostly probe component; after a
+        # long decay ordinary is the smaller part, so a
+        # half-workload cut capped at ordinary leaves
+        # the proved offence priced: challenger .815
+        # admits untagged, blocks cause-tagged.
+        hist = [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.2,
+             "text": "soft incumbent old"},
+            {"start": 2.3, "end": 4, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 29, "end": 31, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.11,
+             "text": "weak challenger"},
+            {"start": 31.3, "end": 33, "speaker": "B",
+             "decision": "accept", "text": "B again"},
+            {"start": 33.3, "end": 35, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.3,
+             "text": "A flips on probe"},
+            {"start": 61.3, "end": 63, "speaker": "B",
+             "decision": "accept", "text": "B later"},
+            {"start": 63.3, "end": 63.8, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A half workload"},
+            {"start": 65.3, "end": 67, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.3,
+             "text": "soft incumbent"},
+            {"start": 67.3, "end": 69, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": 0.352,
+             "text": "challenger"},
+            {"start": 93.3, "end": 95, "speaker": "B",
+             "decision": "accept", "text": "B third"},
+            {"start": 95.3, "end": 97, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"}]
+        kw = {"soft_flap_penalty": 0.05,
+              "soft_reuse_split": True,
+              "soft_probe_credit": True,
+              "soft_probe_workload": True}
+        untagged = context_carry_plan(hist, **kw)
+        self.assertEqual(untagged[-1]["source_index"], 8)
+        tagged = context_carry_plan(
+            hist, soft_flap_cause_tagged=True, **kw)
+        self.assertEqual(tagged[6]["bank_probe_credit"],
+                         0.5)
+        self.assertEqual(tagged[-1]["source_index"], 7)
+
+    def test_alone_and_invalid_raise(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_workload=True)
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_flap_penalty=0.25,
+                soft_reuse_split=True,
+                soft_probe_workload=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_workload=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist(0.5, 0.38)
+        entry = next_context(
+            hist[:4], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_probe_workload=True))
+        self.assertTrue(entry["bank_probe_started"])
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True})
+        self.assertEqual(
+            out["plan"][4]["bank_probe_credit"], 0.5)
+        self.assertEqual(out["plan"][-1]["source_index"],
+                         5)
+
+
 if __name__ == "__main__":
     unittest.main()

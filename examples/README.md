@@ -108,6 +108,7 @@ missing and what it would unlock instead of faking a result
 - [78_shapley_sense_credit.py](78_shapley_sense_credit.py) — Shapley sense credit: exact modality-coalition credit summing to the score; riding-along senses named, cooperation priced
 - [79_cause_tagged_flap.py](79_cause_tagged_flap.py) — cause-tagged flap: probe-reopen component decays twice as slowly as ordinary flips; halving cuts ordinary first
 - [80_unique_credit_ledger.py](80_unique_credit_ledger.py) — unique-credit ledger: leave-one-sense-out unique proof vs shared pool no single sense owns; pool-dominant flagged
+- [81_probe_workload_credit.py](81_probe_workload_credit.py) — workload-validated probe credit: halving scales with probe-turn duration; trivial turns earn nothing and stay on probe
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

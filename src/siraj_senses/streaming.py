@@ -425,7 +425,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_flap_two_arming=False,
                        soft_flap_keep_priced=False,
                        soft_flap_two_half_life=False,
-                       soft_flap_cause_tagged=False):
+                       soft_flap_cause_tagged=False,
+                       soft_probe_workload=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -753,6 +754,30 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     exponent is half the ordinary one in both). It prices
     the flap penalty, so it needs ``soft_flap_penalty``
     above 0; alone it raises.
+    Workload-validated probe credit
+    (``soft_probe_workload``, default off = exactly the
+    rule above): a half-open probe that exercised nothing
+    proves nothing -- circuit breakers need a request-
+    volume floor before a success rate means anything,
+    and one trivial call must not reopen the floodgates.
+    Today any solid probe turn halves the flap score,
+    even a 0.1 s "ok" that never exercised the slot, so
+    trivial turns launder a proved offence. With the dial
+    on, the halving credit scales with exercised
+    workload: fraction = min(1, probe-turn duration /
+    ``reanchor_max_duration_s``), credit = fraction of
+    the halving. Below a quarter-workload floor the turn
+    earns no credit at all and the speaker stays on
+    probe for a later workload-bearing solid turn
+    instead of clearing. A full-workload turn earns the
+    exact old halving. With cause-tagging, a partial
+    credit cuts the ordinary component only -- the
+    probe-reopen component is forgiven only on a
+    full-workload receipt. Entries report
+    ``bank_probe_workload`` / ``bank_probe_credit`` on
+    the evaluated probe turn. It prices the probe
+    halving, so it needs ``soft_probe_credit``; alone it
+    raises.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -886,6 +911,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_flap_cause_tagged needs "
             "soft_flap_penalty above 0")
+    if not isinstance(soft_probe_workload, bool):
+        raise ValueError(
+            "soft_probe_workload must be a bool")
+    if soft_probe_workload and not soft_probe_credit:
+        raise ValueError(
+            "soft_probe_workload needs "
+            "soft_probe_credit")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1044,6 +1076,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_soft_restore": False,
                          "bank_reuse_demoted": False,
                          "bank_probe_started": False,
+                         "bank_probe_workload": None,
+                         "bank_probe_credit": None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1224,6 +1258,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              bank_reuse_demoted,
                          "bank_probe_started":
                              bank_probe_started,
+                         "bank_probe_workload": None,
+                         "bank_probe_credit": None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1441,35 +1477,69 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     # Probe success: recovery earned --
                     # halve the decayed score and keep
                     # the remainder, not amnesty.
-                    probe.discard(spk)
-                    if soft_flap_cause_tagged:
-                        # Halving cuts ordinary first:
-                        # earned recovery forgives noise
-                        # before the proved offence.
-                        ordinary, probe_c = \
-                            _flap_components(spk, start)
-                        cut = (ordinary + probe_c) / 2.0
-                        from_ordinary = min(ordinary, cut)
-                        ordinary -= from_ordinary
-                        probe_c -= cut - from_ordinary
-                        if ordinary + probe_c > 0:
-                            flap[spk] = {
-                                "score": ordinary
-                                + probe_c,
-                                "at": start,
-                                "ordinary": ordinary,
-                                "probe": probe_c}
+                    credit = 1.0
+                    if soft_probe_workload:
+                        # Workload-validated: credit
+                        # scales with exercised duration;
+                        # below quarter workload, no
+                        # credit and the probe stays open
+                        # for a workload-bearing turn.
+                        if reanchor_max_duration_s > 0:
+                            workload = min(
+                                1.0, (end - start)
+                                / reanchor_max_duration_s)
                         else:
-                            flap.pop(spk, None)
-                    else:
-                        halved = _flap_score(
-                            spk, start) / 2.0
-                        if halved > 0:
-                            flap[spk] = {
-                                "score": halved,
-                                "at": start}
+                            workload = 1.0
+                        credit = (workload
+                                  if workload >= 0.25
+                                  else 0.0)
+                        plan[index][
+                            "bank_probe_workload"] = \
+                            round(workload, 3)
+                        plan[index][
+                            "bank_probe_credit"] = \
+                            round(credit, 3)
+                    if credit > 0:
+                        probe.discard(spk)
+                        if soft_flap_cause_tagged:
+                            # Halving cuts ordinary
+                            # first: earned recovery
+                            # forgives noise before the
+                            # proved offence. Partial
+                            # workload cuts ordinary
+                            # only; the probe component
+                            # needs a full receipt.
+                            ordinary, probe_c = \
+                                _flap_components(
+                                    spk, start)
+                            cut = ((ordinary + probe_c)
+                                   / 2.0 * credit)
+                            if credit < 1.0:
+                                cut = min(cut, ordinary)
+                            from_ordinary = min(
+                                ordinary, cut)
+                            ordinary -= from_ordinary
+                            probe_c -= (cut
+                                        - from_ordinary)
+                            if ordinary + probe_c > 0:
+                                flap[spk] = {
+                                    "score": ordinary
+                                    + probe_c,
+                                    "at": start,
+                                    "ordinary": ordinary,
+                                    "probe": probe_c}
+                            else:
+                                flap.pop(spk, None)
                         else:
-                            flap.pop(spk, None)
+                            kept = _flap_score(
+                                spk, start) * (
+                                    1.0 - credit / 2.0)
+                            if kept > 0:
+                                flap[spk] = {
+                                    "score": kept,
+                                    "at": start}
+                            else:
+                                flap.pop(spk, None)
                 else:
                     flap.pop(spk, None)
                 pending.pop(spk, None)
@@ -1510,7 +1580,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_flap_two_arming=False,
                  soft_flap_keep_priced=False,
                  soft_flap_two_half_life=False,
-                 soft_flap_cause_tagged=False):
+                 soft_flap_cause_tagged=False,
+                 soft_probe_workload=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1557,7 +1628,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_flap_two_half_life=
         soft_flap_two_half_life,
         soft_flap_cause_tagged=
-        soft_flap_cause_tagged)[-1]
+        soft_flap_cause_tagged,
+        soft_probe_workload=
+        soft_probe_workload)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

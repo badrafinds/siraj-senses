@@ -163,6 +163,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/78_shapley_sense_credit.py](examples/78_shapley_sense_credit.py) — Shapley sense credit: exact Shapley values over a claim's modality coalitions (SHAPE) sum to the uncapped score, so a sense riding along at near-zero marginal credit is named instead of looking like corroboration; credit shares, dominant sense and pairwise cooperation (redundancy priced, synergy never invented); off is the plain score exactly
 - [examples/79_cause_tagged_flap.py](examples/79_cause_tagged_flap.py) — cause-tagged flap components: ordinary flips decay at half-life window/2, the probe-reopen component (a verified offence, not label noise) at half-life window; probe-success halving cuts ordinary first, sum capped at 0.25 with the cause mix preserved; off is the old score exactly
 - [examples/80_unique_credit_ledger.py](examples/80_unique_credit_ledger.py) — unique-credit / shared-pool ledger: Shapley splits the score fairly but hides unique proof, so sense_credit also carries leave-one-sense-out unique_credit per sense and the shared_pool of redundant overlap no single sense owns (pool-dominant flagged: robustness if senses are independent, echo if not); score and routing unchanged
+- [examples/81_probe_workload_credit.py](examples/81_probe_workload_credit.py) — workload-validated probe credit: probe-success halving scales with exercised probe-turn duration (request-volume floor), a trivial turn below quarter workload earns no credit and stays on probe, full workload is the old halving exactly; partial credit cuts the ordinary cause-tagged component only
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -336,6 +337,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-852 tests, 47 MCP tools, 80 examples.
+859 tests, 47 MCP tools, 81 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

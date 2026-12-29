@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Workload-validated probe credit**
+  (`soft_probe_workload=False`, example 81): a half-open
+  probe that exercised nothing proves nothing -- circuit
+  breakers need a request-volume floor before a success
+  rate means anything. Any solid probe turn used to halve
+  the flap score, even a 0.1 s "ok", laundering a proved
+  offence. With the dial on, credit = min(1, probe-turn
+  duration / `reanchor_max_duration_s`) of the halving;
+  below quarter workload no credit and the speaker stays
+  on probe for a workload-bearing turn; full workload is
+  the old halving exactly. Partial credit cuts the
+  cause-tagged ordinary component only -- the probe
+  component needs a full receipt. Entries report
+  `bank_probe_workload` / `bank_probe_credit`. It prices
+  the probe halving and raises without
+  `soft_probe_credit`.
+  Tests 852 -> 859.
 - **Unique-credit / shared-pool ledger** (inside
   `sense_credit=True`, example 80): Shapley credit split the
   score fairly but hid how much any one sense uniquely proves
