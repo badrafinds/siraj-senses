@@ -160,6 +160,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/75_keep_priced_for.py](examples/75_keep_priced_for.py) — keep-priced-for: a charged flap score is held at full price for a quarter of the return window before the half-life decay clock starts (Prometheus keep_firing_for + BGP hold-down), so a brief quiet spell cannot launder churn; after the dwell decay proceeds exactly as before, never a permanent floor; keep-priced off decays from the charge moment exactly
 - [examples/76_per_claim_vacuity.py](examples/76_per_claim_vacuity.py) — per-claim vacuity attribution: ignorance priced per claim kind (MCCF vacuity vector) — a missing speech sense caps seen-and-heard harder than text-on-object, which never needed ears; each claim carries its vacuity vector and cap_lift_sense, the one sense whose return lifts its cap most; off is session-global ignorance exactly
 - [examples/77_two_half_life_decay.py](examples/77_two_half_life_decay.py) — two-half-life decay: BGP reachable/unreachable half-lives mapped to the slot — the quarter-window after a soft restore that seeds a return decays at half-life window/2, idle stretches at half-life window, so forgiveness is earned by use, not by absence; overlapping active stretches merge, never double-count; off decays uniformly exactly
+- [examples/78_shapley_sense_credit.py](examples/78_shapley_sense_credit.py) — Shapley sense credit: exact Shapley values over a claim's modality coalitions (SHAPE) sum to the uncapped score, so a sense riding along at near-zero marginal credit is named instead of looking like corroboration; credit shares, dominant sense and pairwise cooperation (redundancy priced, synergy never invented); off is the plain score exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -333,6 +334,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-831 tests, 47 MCP tools, 77 examples.
+839 tests, 47 MCP tools, 78 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

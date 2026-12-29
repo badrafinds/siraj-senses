@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Shapley sense credit** (`sense_credit=False`, example 78):
+  a corroboration score never said which sense made the claim,
+  so a sense riding along at near-zero marginal contribution
+  looked like corroboration while the claim was silently
+  unimodal. Following SHAPE (Shapley modality contribution +
+  cooperation C = V(AB)-V(A)-V(B)), each claim now carries,
+  opt-in, exact Shapley values over its modality coalitions
+  under the noisy-OR value function: credits sum to the
+  uncapped score (conservation), equal senses get equal credit,
+  a dummy sense gets zero, `riding_along_senses` names present
+  senses under 5% of the credit, and pairwise cooperation
+  prices redundancy (always <= 0 under noisy-OR -- synergy is
+  never invented). Credit for present senses pairs with
+  per-claim vacuity for absent ones: one conservation ledger
+  per claim. Score and routing unchanged; default off is the
+  plain score exactly. Wired through `fuse()` (also exported
+  as `shapley_sense_credit`) and `senses_fuse`.
+  Tests 831 -> 839.
 - **Two-half-life decay** (`soft_flap_two_half_life=False`,
   example 77): the flap score decayed at half-life
   return-window/2 whether the slot seeded clean returns or

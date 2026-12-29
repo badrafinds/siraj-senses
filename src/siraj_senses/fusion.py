@@ -54,6 +54,22 @@ ask for that sense instead of a generic re-check. An irrelevant
 absent sense caps nothing; an unknown claim kind treats every
 expected sense as relevant (conservative, never a free pass).
 
+Shapley sense credit (opt-in): a corroboration score says how
+strong a claim is, never which sense made it -- a sense riding
+along at near-zero marginal contribution looks like corroboration
+while the claim is silently unimodal (SHAPE: Shapley modality
+contribution, with cooperation C = V(AB)-V(A)-V(B) separating
+synergy from redundancy; PID work likewise separates unique from
+redundant/synergistic information). With sense_credit, each claim
+carries exact Shapley values over its modality coalitions (noisy-OR
+value function; <=7 modalities, enumerated exactly): credits sum
+to the uncapped score (conservation), equal senses get equal
+credit, a dummy sense gets zero, and riding_along_senses names
+present senses under 5% of the credit. Pairwise cooperation is
+reported too; under noisy-OR it is always <=0 (redundancy, never
+invented synergy). Credit for present senses pairs with vacuity
+for absent ones: one conservation ledger per claim.
+
 Identifier slots complete the mirror: identifiers were skipped as
 arithmetic, so a misread ISBN flowed through unchecked. Now a
 label-anchored reading (ISBN/IBAN/barcode, written or spoken
@@ -64,6 +80,9 @@ checksum eliminate (never confirm: the touching conflict keeps
 routing at verify), and two well-formed rivals conflict because
 the checksum cannot decide between them.
 """
+import itertools
+import math
+
 from .checkdigit import extract_identifier_slots, identifier_repair
 from .conflicts import extract_numeric_slots, find_conflicts
 from .credibility import validate_discounts
@@ -98,20 +117,95 @@ def corroboration_score(support, credibility=None):
     ``(score, modalities)``; a single modality scores exactly its own
     discounted confidence — corroboration never invents strength.
     """
-    discounts = validate_discounts(credibility)
+    best = _effective_by_modality(
+        support, validate_discounts(credibility))
+    return round(_noisy_or(best.values()), 4), sorted(best)
+
+
+def _effective_by_modality(support, discounts):
+    """Strongest discounted effective confidence per modality --
+    the exact inputs corroboration_score combines, kept so credit
+    attribution decomposes the same numbers that made the score."""
     best = {}
     for event, weight in support:
-        # Learned credibility (credibility.py) discounts a repeat
-        # offender's effective confidence; it never boosts (<= 1).
+        # Learned credibility discounts a repeat offender's
+        # effective confidence; it never boosts (<= 1).
         effective = (event.confidence * max(0.0, min(1.0, weight))
                      * discounts.get(event.source, 1.0))
         modality = event.modality.value
-        if effective > best.get(modality, 0.0):
+        if modality not in best or effective > best[modality]:
             best[modality] = effective
+    return best
+
+
+def _noisy_or(effectives):
     remaining = 1.0
-    for effective in best.values():
+    for effective in effectives:
         remaining *= 1.0 - effective
-    return round(1.0 - remaining, 4), sorted(best)
+    return 1.0 - remaining
+
+
+def shapley_sense_credit(effective):
+    """Exact Shapley credit per modality for a noisy-OR claim.
+
+    ``effective`` maps modality -> effective confidence in [0, 1]
+    (the strongest discounted support per modality). Value of a
+    coalition is its noisy-OR score, empty coalition 0, so credits
+    sum exactly to the full score: conservation, no invented or
+    lost strength. Enumerated over all coalitions (modalities are
+    few); invalid inputs raise rather than attribute nonsense."""
+    if not isinstance(effective, dict) or not effective:
+        raise ValueError("effective must be a non-empty dict of "
+                         "modality -> effective confidence")
+    for modality, value in effective.items():
+        if isinstance(value, bool) or not isinstance(
+                value, (int, float)) or not 0.0 <= float(value) <= 1.0:
+            raise ValueError("effective confidences must be "
+                             "numbers in [0, 1]")
+    names = sorted(effective)
+    n = len(names)
+    credit = {}
+    for name in names:
+        others = [m for m in names if m != name]
+        total = 0.0
+        for size in range(n):
+            weight = (math.factorial(size)
+                      * math.factorial(n - size - 1)
+                      / math.factorial(n))
+            for coalition in itertools.combinations(others, size):
+                base = _noisy_or(effective[m] for m in coalition)
+                with_name = _noisy_or(
+                    [effective[m] for m in coalition]
+                    + [effective[name]])
+                total += weight * (with_name - base)
+        credit[name] = round(total, 4)
+    return credit
+
+
+def _sense_credit_fields(effective):
+    """Claim fields for sense_credit: Shapley credit, shares,
+    dominant/riding-along senses, pairwise cooperation."""
+    credit = shapley_sense_credit(effective)
+    total = _noisy_or(effective.values())
+    share = {m: (round(credit[m] / total, 4) if total > 0 else 0.0)
+             for m in credit}
+    cooperation = {}
+    for a, b in itertools.combinations(sorted(effective), 2):
+        # SHAPE cooperation: V(AB)-V(A)-V(B)+V(empty). Noisy-OR
+        # makes this -ea*eb: redundancy priced, synergy never
+        # claimed where the value function cannot produce it.
+        cooperation[f"{a}+{b}"] = round(
+            _noisy_or([effective[a], effective[b]])
+            - effective[a] - effective[b], 4)
+    return {
+        "sense_credit": credit,
+        "credit_share": share,
+        "dominant_sense": (max(credit, key=lambda m: credit[m])
+                           if total > 0 else None),
+        "riding_along_senses": sorted(
+            m for m in credit
+            if len(credit) > 1 and share[m] < 0.05),
+        "cooperation": cooperation}
 
 
 def _expected_weights(expected):
@@ -192,7 +286,9 @@ def _claim(kind, text, support, credibility=None):
     return {"kind": kind, "claim": text, "score": score,
             "modalities": modalities,
             "events": [e.id for e, _ in support],
-            "independent_senses": len(modalities)}
+            "independent_senses": len(modalities),
+            "_effective": _effective_by_modality(
+                support, validate_discounts(credibility))}
 
 
 def _close(a, b):
@@ -340,6 +436,8 @@ def _numeric_claims(ev, discounts):
                 "readings": readings,
                 "unit": unit,
                 "values": [s["raw"] for _, _, s, _ in supporters],
+                "_effective": _effective_by_modality(
+                    [(e, w) for e, w, _, _ in supporters], discounts),
                 "exact": exact,
                 "ambiguous": bool(alternatives),
                 "alternatives": [_fmt_value(a)
@@ -425,6 +523,8 @@ def _identifier_claims(ev, discounts):
                 "slot": slot, "value": value,
                 "scheme": obs["scheme"],
                 "values": [o["raw"] for _, o in rows],
+                "_effective": _effective_by_modality(
+                    [(e, 1.0) for e, _ in rows], discounts),
                 "checksum_valid": True, "well_formed_only": True,
                 "confirmed": False,
                 "false_pass": obs["false_pass"],
@@ -448,6 +548,8 @@ def _identifier_claims(ev, discounts):
                 "slot": slot, "value": value,
                 "scheme": obs["scheme"],
                 "values": [o["raw"] for _, o in rows],
+                "_effective": _effective_by_modality(
+                    [(e, 1.0) for e, _ in rows], discounts),
                 "checksum_valid": True, "well_formed_only": True,
                 "confirmed": False,
                 "false_pass": obs["false_pass"],
@@ -518,7 +620,8 @@ def _identifier_claims(ev, discounts):
 def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
          stakes="normal", credibility=None,
          expected_modalities=None,
-         per_claim_vacuity: bool = False) -> dict:
+         per_claim_vacuity: bool = False,
+         sense_credit: bool = False) -> dict:
     """Fuse events; ``credibility`` optionally discounts sources by
     learned history ({source: discount in (0, 1]} or a
     credibility_from_sessions() report) so a repeat offender's
@@ -532,9 +635,15 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
     it contributed no usable evidence. ``per_claim_vacuity=True``
     attributes that ignorance per claim kind instead of session-
     globally (see module docstring); it needs expected_modalities
-    to attribute against and raises without it."""
+    to attribute against and raises without it.
+    ``sense_credit=True`` adds exact Shapley credit per present
+    modality (summing to the uncapped score), credit shares,
+    dominant/riding-along senses and pairwise cooperation; the
+    score and routing are unchanged either way."""
     if not isinstance(per_claim_vacuity, bool):
         raise ValueError("per_claim_vacuity must be a bool")
+    if not isinstance(sense_credit, bool):
+        raise ValueError("sense_credit must be a bool")
     discounts = validate_discounts(credibility)
     expected_weights = _expected_weights(expected_modalities)
     if per_claim_vacuity and not expected_weights:
@@ -649,6 +758,10 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
                 c["score"] = round(min(c["score"], score_cap), 4)
                 c["ignorance_mass"] = ignorance
                 c["missing_modalities"] = missing
+    for c in merged.values():
+        effective = c.pop("_effective", {})
+        if sense_credit and effective:
+            c.update(_sense_credit_fields(effective))
     corroboration = sorted(merged.values(),
                            key=lambda c: c["score"], reverse=True)
     conflicts = sorted(find_conflicts(ev, min_confidence)
@@ -669,6 +782,7 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
                 "missing": missing,
                 "ignorance_mass": ignorance,
                 "per_claim_vacuity": per_claim_vacuity,
+                "sense_credit": sense_credit,
                 "score_cap": score_cap},
             "credibility_applied": {src: d for src, d in
                                     sorted(discounts.items())

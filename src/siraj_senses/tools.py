@@ -597,14 +597,19 @@ def tool_schemas():
          "confidence; per_claim_vacuity attributes that ignorance "
          "per claim kind (a missing sense caps only claims it "
          "could have contradicted, vacuity vector + cap_lift_sense "
-         "named). No models needed.",
+         "named). sense_credit adds exact Shapley credit per "
+         "present modality (sums to the uncapped score), shares, "
+         "dominant/riding-along senses and pairwise cooperation "
+         "(redundancy priced, synergy never invented). No models "
+         "needed.",
          "inputSchema": {"type": "object", "required": ["events"],
           "properties": {"events": {"type": "array", "items": {"type": "object"}},
                          "min_confidence": {"type": "number"},
                          "stakes": {"type": "string"},
                          "credibility": {"type": "object"},
                          "expected_modalities": {"type": "object"},
-                         "per_claim_vacuity": {"type": "boolean"}}}},
+                         "per_claim_vacuity": {"type": "boolean"},
+                         "sense_credit": {"type": "boolean"}}}},
         {"name": "senses_turn_check", "description":
          "Semantic turn-taking: given a partial transcript and how "
          "long the speaker has been silent (ms), decide commit vs "
@@ -1128,12 +1133,15 @@ def dispatch(name, args=None, senses=None):
                             expected_modalities=args.get(
                                 "expected_modalities"),
                             per_claim_vacuity=args.get(
-                                "per_claim_vacuity", False))
+                                "per_claim_vacuity", False),
+                            sense_credit=args.get(
+                                "sense_credit", False))
             except ValueError as e:
                 kind = ("bad_credibility" if "credibility" in str(e)
                         else "bad_expected_modalities"
                         if "expected" in str(e)
                         or "per_claim_vacuity" in str(e)
+                        or "sense_credit" in str(e)
                         else "bad_stakes")
                 return {"error": kind, "hint": str(e)}
         if name == "senses_look":
