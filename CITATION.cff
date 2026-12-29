@@ -5,8 +5,8 @@ type: software
 authors:
   - name: "Badra Siraj"
     alias: badrafinds
-version: "0.9.0"
-date-released: "2026-12-27"
+version: "0.10.0"
+date-released: "2026-12-28"
 url: "https://github.com/badrafinds/siraj-senses"
 repository-code: "https://github.com/badrafinds/siraj-senses"
 license: MIT
