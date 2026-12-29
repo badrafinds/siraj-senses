@@ -1,5 +1,13 @@
 # Changelog
 ## Unreleased
+- **Packaging honesty** (maintenance 2026-12-29): CI already
+  proved Python 3.13 while the pyproject classifiers stopped
+  at 3.12, so the future PyPI page would undersell a covered
+  version; added the 3.13 classifier. Added the `py.typed`
+  marker (declared as package data, `Typing :: Typed`
+  classifier) so typed consumers honour the inline
+  annotations. Two guard tests pin CI matrix == classifiers
+  and the shipped marker. Tests 781 -> 783.
 - **One-cut-per-round flap** (`soft_flap_one_cut=False`,
   example 70): flap-penalty margin charged every soft-slot
   flip, so a burst of soft turns in one breath stacked the

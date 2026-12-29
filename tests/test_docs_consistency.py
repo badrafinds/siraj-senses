@@ -130,6 +130,43 @@ class DocsConsistency(unittest.TestCase):
                          f"roadmap lists shipped mirrors as todo: "
                          f"{stale}")
 
+    def test_ci_python_matrix_has_matching_classifiers(self):
+        # Maintenance 2026-12-29: CI proved Python 3.13 while
+        # pyproject classifiers stopped at 3.12, so the PyPI
+        # page would undersell a version CI actually covers.
+        # Every matrix version needs its classifier, and every
+        # classifier version needs a matrix leg proving it.
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8")
+        matrix = re.search(r"python-version:\s*\[([^\]]+)\]", ci)
+        self.assertIsNotNone(matrix, "CI python matrix not found")
+        ci_versions = set(re.findall(r'"(\d+\.\d+)"', matrix.group(1)))
+        self.assertTrue(ci_versions, "CI python matrix is empty")
+        pyproject = (ROOT / "pyproject.toml").read_text(
+            encoding="utf-8")
+        classifier_versions = set(re.findall(
+            r'"Programming Language :: Python :: (\d+\.\d+)"',
+            pyproject))
+        self.assertEqual(ci_versions, classifier_versions,
+                         "CI matrix and pyproject Python "
+                         "classifiers disagree")
+
+    def test_py_typed_marker_is_shipped(self):
+        # Maintenance 2026-12-29: typed consumers only honour
+        # inline annotations when py.typed is inside the
+        # installed package; the marker must exist and be
+        # declared as package data or the wheel drops it.
+        self.assertTrue(
+            (ROOT / "src" / "siraj_senses" / "py.typed").exists(),
+            "src/siraj_senses/py.typed missing")
+        pyproject = (ROOT / "pyproject.toml").read_text(
+            encoding="utf-8")
+        self.assertIn("[tool.setuptools.package-data]", pyproject)
+        self.assertRegex(
+            pyproject,
+            r'(?m)^siraj_senses\s*=\s*\[\s*"py\.typed"\s*\]')
+        self.assertIn('"Typing :: Typed"', pyproject)
+
     def test_tool_names_are_unique(self):
         # A duplicated tool name would silently shadow the
         # earlier schema for MCP clients; fail CI instead.
