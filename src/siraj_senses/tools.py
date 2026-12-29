@@ -437,6 +437,8 @@ def tool_schemas():
                          "soft_tenure_hangover_s":
                              {"type": "number"},
                          "soft_reuse_split":
+                             {"type": "boolean"},
+                         "soft_challenger_probation":
                              {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1313,7 +1315,11 @@ def dispatch(name, args=None, senses=None):
                     soft_tenure_hangover_s=float(args.get(
                         "soft_tenure_hangover_s", 0.0)),
                     soft_reuse_split=bool(args.get(
-                        "soft_reuse_split", False)))}
+                        "soft_reuse_split", False)),
+                    soft_challenger_probation=bool(
+                        args.get(
+                            "soft_challenger_probation",
+                            False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

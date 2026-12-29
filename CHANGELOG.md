@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **Challenger probation** (`soft_challenger_probation=False`,
+  example 67): tenure hangover held a newborn incumbent
+  against every challenger short of a clear win, even when
+  the same speaker kept talking soft. Cache-on-second-hit
+  (doorkeeper / SLRU probation) mapped to the tenure bar:
+  a challenger turned away ONLY by the tenure extra earns
+  a ticket, and the same speaker's next soft turn clearing
+  the plain margin/flap bar promotes past the hangover --
+  two consecutive soft turns are evidence, one is noise.
+  A turn failing the plain bar, a solid turn, or poison
+  clears the ticket. It prices the tenure extra and raises
+  if set without `soft_tenure_hangover_s`. Default off is
+  reuse split exactly; wired through `next_context` and
+  `senses_context_carry`. Tests 753 -> 760.
 - **Reuse-threshold split** (`soft_reuse_split=False`,
   example 66): flap damping raised the admission bar, but
   a slot that already churned could still seed a return at

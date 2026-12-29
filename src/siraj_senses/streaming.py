@@ -416,7 +416,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_admission_margin=0.0,
                        soft_flap_penalty=0.0,
                        soft_tenure_hangover_s=0.0,
-                       soft_reuse_split=False):
+                       soft_reuse_split=False,
+                       soft_challenger_probation=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -579,7 +580,21 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     still restores but primes at the floor cap only
     (``bank_reuse_demoted``) -- old churn does not seed at
     full soft proof. It prices the flap score, so it needs
-    ``soft_flap_penalty`` above 0; alone it raises. When the
+    ``soft_flap_penalty`` above 0; alone it raises.
+    Challenger probation (``soft_challenger_probation``,
+    default off = exactly the rule above): cache-on-second-
+    hit (Maggs & Sitaraman's doorkeeper; SLRU probation)
+    mapped to the tenure bar. A challenger turned away
+    ONLY by the tenure extra -- it cleared the plain
+    margin/flap bar -- is remembered as pending for that
+    speaker; if the same speaker's next soft turn also
+    clears the plain bar, that second reference promotes
+    it past the hangover (two consecutive soft turns are
+    evidence, one is noise). A soft turn that fails the
+    plain bar, a solid turn, or poison clears the ticket,
+    so probation can never be banked across a reset. It
+    prices the tenure extra, so it needs
+    ``soft_tenure_hangover_s`` above 0; alone it raises. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -658,6 +673,14 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_reuse_split needs soft_flap_penalty "
             "above 0")
+    if not isinstance(soft_challenger_probation, bool):
+        raise ValueError(
+            "soft_challenger_probation must be a bool")
+    if (soft_challenger_probation
+            and soft_tenure_hangover_s == 0):
+        raise ValueError(
+            "soft_challenger_probation needs "
+            "soft_tenure_hangover_s above 0")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -716,6 +739,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     bank = {}  # speaker -> {text, end, index} last trusted turn
     soft_bank = {}  # speaker -> same + ratio, soft turns only
     flap = {}  # speaker -> {score, at} route-flap damping state
+    pending = set()  # speakers with a probation ticket
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
         if end < start:
@@ -959,6 +983,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                             / half))
                             else:
                                 margin_eff += st["score"]
+                    plain_bar = _aged_ratio(
+                        prior["ratio"], age) + margin_eff
                     if (soft_tenure_hangover_s > 0
                             and age < soft_tenure_hangover_s):
                         # Tenure hangover: a newborn incumbent
@@ -969,6 +995,19 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                             / soft_tenure_hangover_s)
                     admit = ratio >= _aged_ratio(
                         prior["ratio"], age) + margin_eff
+                    if soft_challenger_probation:
+                        if admit:
+                            pending.discard(spk)
+                        elif ratio >= plain_bar:
+                            if spk in pending:
+                                # Second reference: promote
+                                # past the tenure extra.
+                                admit = True
+                                pending.discard(spk)
+                            else:
+                                pending.add(spk)
+                        else:
+                            pending.discard(spk)
                 if admit:
                     if prior is not None and soft_flap_penalty > 0:
                         st = flap.get(spk)
@@ -1005,10 +1044,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              "index": index}
                 soft_bank.pop(spk, None)
                 flap.pop(spk, None)
+                pending.discard(spk)
             else:
                 bank.pop(spk, None)
                 soft_bank.pop(spk, None)
                 flap.pop(spk, None)
+                pending.discard(spk)
         prev = {**item, "start": start, "end": end,
                 "_reanchoring": reanchoring, "_fragile": fragile,
                 "_soft": soft}
@@ -1028,7 +1069,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_admission_margin=0.0,
                  soft_flap_penalty=0.0,
                  soft_tenure_hangover_s=0.0,
-                 soft_reuse_split=False):
+                 soft_reuse_split=False,
+                 soft_challenger_probation=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1060,7 +1102,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_admission_margin=soft_admission_margin,
         soft_flap_penalty=soft_flap_penalty,
         soft_tenure_hangover_s=soft_tenure_hangover_s,
-        soft_reuse_split=soft_reuse_split)[-1]
+        soft_reuse_split=soft_reuse_split,
+        soft_challenger_probation=
+        soft_challenger_probation)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

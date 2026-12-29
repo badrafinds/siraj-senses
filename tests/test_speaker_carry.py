@@ -810,5 +810,105 @@ class ReuseThresholdSplit(unittest.TestCase):
         self.assertTrue(out["plan"][4]["bank_reuse_demoted"])
 
 
+class ChallengerProbation(unittest.TestCase):
+    # soft_challenger_probation: cache-on-second-hit for the
+    # tenure bar -- a challenger turned away ONLY by the
+    # tenure extra earns a ticket; the same speaker's next
+    # soft turn clearing the plain bar promotes past it.
+    def hist(self):
+        return [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.2,
+             "text": "newborn tail"},
+            {"start": 2.3, "end": 4.3, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.28,
+             "text": "first challenger"},
+            {"start": 4.6, "end": 6.6, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.28,
+             "text": "second challenger"},
+            {"start": 6.9, "end": 8.9, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 9.2, "end": 11, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"},
+        ]
+
+    def kw(self, **extra):
+        return {"soft_admission_margin": 0.1,
+                "soft_tenure_hangover_s": 5, **extra}
+
+    def test_second_reference_promotes(self):
+        plan = context_carry_plan(
+            self.hist(),
+            **self.kw(soft_challenger_probation=True))
+        self.assertEqual(plan[4]["source_index"], 2)
+        self.assertEqual(plan[4]["prompt"],
+                         "second challenger")
+
+    def test_default_off_is_tenure_exactly(self):
+        plan = context_carry_plan(self.hist(), **self.kw())
+        self.assertEqual(plan[4]["source_index"], 0)
+
+    def test_one_hit_only_still_holds(self):
+        hist = self.hist()
+        del hist[2]
+        plan = context_carry_plan(
+            hist, **self.kw(soft_challenger_probation=True))
+        self.assertEqual(plan[3]["source_index"], 0)
+
+    def test_failing_plain_bar_clears_ticket(self):
+        hist = [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.2,
+             "text": "newborn tail"},
+            {"start": 2.3, "end": 3.3, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.28,
+             "text": "first challenger"},
+            {"start": 3.6, "end": 4.6, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.14,
+             "text": "weak turn"},
+            {"start": 4.9, "end": 5.9, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.28,
+             "text": "third challenger"},
+            {"start": 6.2, "end": 8, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 8.3, "end": 10, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"},
+        ]
+        plan = context_carry_plan(
+            hist, **self.kw(soft_challenger_probation=True))
+        self.assertEqual(plan[5]["source_index"], 0)
+
+    def test_probation_alone_raises_not_silent_noop(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_challenger_probation=True)
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_admission_margin=0.1,
+                soft_challenger_probation=True)
+
+    def test_invalid_probation_raises(self):
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_challenger_probation=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist()
+        entry = next_context(
+            hist[:4], 9.2, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_challenger_probation=True))
+        self.assertEqual(entry["source_index"], 2)
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_admission_margin": 0.1,
+            "soft_tenure_hangover_s": 5,
+            "soft_challenger_probation": True})
+        self.assertEqual(out["plan"][4]["source_index"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()
