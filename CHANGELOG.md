@@ -1,5 +1,15 @@
 # Changelog
 ## Unreleased
+- **Aged soft-slot admission** (example 62): slot admission
+  compared stored ratios, so an old strong soft tail blocked
+  every fresher softer one forever -- the cache pathology
+  TinyLFU admission plus aging exists to fix. A newcomer now
+  must beat the incumbent's AGED effective ratio at its own
+  start: fresh, the stronger tail holds; past the crossover
+  the fresher softer tail takes the slot and restores at its
+  own ratio, never laundered. Ties admit the fresher tail;
+  `soft_bank_decay=False` restores stored comparison exactly.
+  Tests 712 -> 719.
 - **Soft-bank ageing** (`soft_bank_decay=True`, example 61):
   proof and freshness are different doubts, so both are
   priced. A banked soft tail's stored ratio now decays

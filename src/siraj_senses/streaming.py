@@ -516,7 +516,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     the bank instead of being forgotten or forcing a total
     reset. The soft slot is proof-monotone -- a softer turn
     never downgrades a better-proved soft tail -- a solid
-    turn clears it, and poison evicts both slots. When the
+    turn clears it, and poison evicts both slots. Admission
+    is aged, not stored (see soft-bank ageing below): a
+    newcomer must beat the incumbent's effective ratio at
+    its own start, so a fresher softer tail displaces an
+    older stronger one once ageing has priced the incumbent
+    below it, while a fresh incumbent still wins -- the
+    cache-admission rule (TinyLFU) that old popularity must
+    fade or it blocks every new entry forever. Ties admit:
+    at equal effective proof the fresher tail is the better
+    seed. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -529,7 +538,10 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     floor (``reanchor_prompt_ratio``) as its age approaches
     ``speaker_return_max_gap_s`` -- at age 0 the stored ratio,
     at the window edge the floor, never below it and never
-    a cliff to a total reset inside the window. A solid bank
+    a cliff to a total reset inside the window. The same
+    decay prices soft-slot admission above, so one dial
+    governs both; with decay off, admission compares stored
+    ratios exactly as before ageing existed. A solid bank
     does not decay: its label was proof, and the return
     window already bounds its freshness. Entries report
     ``bank_soft_restore`` / ``bank_ratio`` (effective, after
@@ -595,6 +607,19 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 / (boundary_solid_s - boundary_fragility_s))
         return reanchor_prompt_ratio + frac * (
             1.0 - reanchor_prompt_ratio)
+    def _aged_ratio(stored, age_s):
+        # Effective soft ratio after ageing: stored at age 0,
+        # re-anchor floor at the return-window edge, linear
+        # between, never below the floor. Decay off (or a
+        # zero window) returns the stored ratio unchanged.
+        if not soft_bank_decay or speaker_return_max_gap_s <= 0:
+            return stored
+        frac = min(1.0, max(0.0, age_s
+                            / speaker_return_max_gap_s))
+        return (reanchor_prompt_ratio
+                + (stored - reanchor_prompt_ratio)
+                * (1.0 - frac))
+
     bank = {}  # speaker -> {text, end, index} last trusted turn
     soft_bank = {}  # speaker -> same + ratio, soft turns only
     for index, item in enumerate(history):
@@ -703,16 +728,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     bank_stored_ratio = soft_banked["ratio"]
                     bank_age_s = round(
                         start - soft_banked["end"], 3)
-                    bank_ratio = bank_stored_ratio
-                    if soft_bank_decay and \
-                            speaker_return_max_gap_s > 0:
-                        aged = min(1.0, max(0.0, bank_age_s
-                                   / speaker_return_max_gap_s))
-                        bank_ratio = (
-                            reanchor_prompt_ratio
-                            + (bank_stored_ratio
-                               - reanchor_prompt_ratio)
-                            * (1.0 - aged))
+                    bank_ratio = _aged_ratio(
+                        bank_stored_ratio, bank_age_s)
                 elif banked is not None or soft_banked is not None:
                     carry, reason = False, "speaker_return_stale"
                 else:
@@ -799,8 +816,11 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 reanchoring or fragile or _is_overlapped(
                     item, overlap_tolerance)):
             # Soft slot only: never touches the solid bank,
-            # and proof-monotone -- a softer turn does not
-            # downgrade a better-proved soft tail.
+            # and proof-monotone against the incumbent's
+            # AGED ratio -- a softer turn does not downgrade
+            # a better-proved tail while that proof is fresh,
+            # but a fresher tail wins once ageing has priced
+            # the incumbent below it (ties admit: fresher).
             own = str(item.get("text") or "").strip()
             own_loop = item.get("loop")
             if own_loop is None and own:
@@ -809,7 +829,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     and item.get("decision") in (None, "accept")):
                 ratio = _ratio(item)
                 prior = soft_bank.get(spk)
-                if prior is None or ratio >= prior["ratio"]:
+                if prior is None or ratio >= _aged_ratio(
+                        prior["ratio"], start - prior["end"]):
                     soft_bank[spk] = {"text": own, "end": end,
                                       "index": index,
                                       "ratio": ratio}

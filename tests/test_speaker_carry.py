@@ -401,5 +401,78 @@ class SoftBankAgeing(unittest.TestCase):
             context_carry_plan([], soft_bank_decay="yes")
 
 
+class AgedSoftSlotAdmission(unittest.TestCase):
+    # Admission compares the newcomer against the incumbent's
+    # AGED ratio, not its stored one: old proof fades, so a
+    # fresher softer tail eventually wins the slot (TinyLFU
+    # admission), while a fresh incumbent still holds it.
+    def hist(self, new_start, new_flip=0.2, old_flip=0.4):
+        # Old soft A (flip .4, ratio .875) ends at 2; a softer
+        # A (flip .2, ratio .625) arrives at new_start; A then
+        # returns solid 2.3s after the softer tail ends.
+        return [item(0, 2, "old stronger tail", speaker="A",
+                     decision="accept",
+                     boundary_flip_s=old_flip),
+                item(2.3, 4, "B", speaker="B", decision="accept"),
+                item(new_start, new_start + 2, "fresher softer",
+                     speaker="A", decision="accept",
+                     boundary_flip_s=new_flip),
+                item(new_start + 2.3, new_start + 4, "B again",
+                     speaker="B", decision="accept"),
+                item(new_start + 4.3, new_start + 6, "A returns",
+                     speaker="A", decision="accept",
+                     boundary_flip_s=0.61)]
+
+    def test_fresher_softer_beats_aged_stronger(self):
+        # Incumbent aged 22s: .5 + .375 * (1 - 22/30) = .6,
+        # below the newcomer's .625 -- slot changes hands.
+        plan = context_carry_plan(self.hist(24.0))
+        self.assertEqual(plan[4]["source_index"], 2)
+        self.assertEqual(plan[4]["bank_stored_ratio"], 0.625)
+        # Restored aged 2.3s: .5 + .125 * (1 - 2.3/30) = .615.
+        self.assertEqual(plan[4]["bank_ratio"], 0.615)
+        self.assertEqual(plan[4]["prompt_cap_chars"], 123)
+
+    def test_fresh_incumbent_still_holds_slot(self):
+        # Incumbent aged 17s: .5 + .375 * (13/30) = .663,
+        # still above .625 -- softer newcomer is refused.
+        plan = context_carry_plan(self.hist(19.0))
+        self.assertEqual(plan[4]["source_index"], 0)
+        self.assertEqual(plan[4]["bank_stored_ratio"], 0.875)
+
+    def test_crossover_tie_admits_fresher(self):
+        # Aged exactly 20s the incumbent's effective ratio is
+        # .625, tying the newcomer: fresher tail wins ties.
+        plan = context_carry_plan(self.hist(22.0))
+        self.assertEqual(plan[4]["source_index"], 2)
+
+    def test_decay_off_restores_stored_comparison(self):
+        plan = context_carry_plan(self.hist(24.0),
+                                  soft_bank_decay=False)
+        self.assertEqual(plan[4]["source_index"], 0)
+        self.assertEqual(plan[4]["bank_ratio"], 0.875)
+
+    def test_stale_incumbent_admits_weakest_soft(self):
+        # Past the window the incumbent is worth the floor, so
+        # even a barely-soft tail (flip .11, ratio .513) takes
+        # the slot instead of the slot dying with the old tail.
+        plan = context_carry_plan(
+            self.hist(40.0, new_flip=0.11))
+        self.assertEqual(plan[4]["source_index"], 2)
+        self.assertEqual(plan[4]["bank_stored_ratio"], 0.512)
+
+    def test_equal_ratio_fresher_wins(self):
+        plan = context_carry_plan(
+            self.hist(6.0, new_flip=0.3, old_flip=0.3))
+        self.assertEqual(plan[4]["source_index"], 2)
+
+    def test_admission_never_launders_ratio(self):
+        # The winning softer tail restores at ITS ratio aged,
+        # never at the displaced incumbent's stronger one.
+        plan = context_carry_plan(self.hist(24.0))
+        self.assertLess(plan[4]["bank_ratio"], 0.625)
+        self.assertTrue(plan[4]["bank_soft_restore"])
+
+
 if __name__ == "__main__":
     unittest.main()
