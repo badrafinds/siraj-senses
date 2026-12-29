@@ -1,5 +1,12 @@
 # Changelog
 ## Unreleased
+- **CLI event-file errors** (maintenance): `fuse` and
+  `journal record` dumped a raw traceback on a missing file,
+  invalid JSON, a non-list document, or a malformed event,
+  while every other command returns a JSON error + hint.
+  Both now share one loader and return
+  `{"error": "bad_events", "hint": ...}` with exit 1.
+  Tests 733 -> 739.
 - **Flap-penalty margin** (`soft_flap_penalty=0.0`,
   example 64): a fixed hysteresis margin cannot tell a quiet
   soft slot from a churning one. BGP route-flap damping

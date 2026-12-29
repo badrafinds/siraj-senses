@@ -4,6 +4,21 @@ from .fusion import fuse
 
 def _print(obj): print(json.dumps(obj, indent=2))
 
+def _load_events(path):
+    """Event list from a JSON file, or raise with a readable reason.
+
+    fuse / journal record used to dump a raw traceback on a missing
+    file, invalid JSON, or a malformed event, while every other
+    command returns a JSON error + hint. Callers catch the same
+    exception family the readback/reconcile commands already catch.
+    """
+    with open(path) as fh:
+        data = json.load(fh)
+    if not isinstance(data, list):
+        raise ValueError("event file must be a JSON list of "
+                         "sense events, e.g. examples/demo_events.json")
+    return [SenseEvent.from_dict(d) for d in data]
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="siraj-senses",
         description="Eyes, ears, mouth, documents, fusion brain for AI agents.")
@@ -131,8 +146,11 @@ def main(argv=None):
                   f"installed={ad['installed']}  {ad['install']}")
         return 0
     if a.cmd == "fuse":
-        with open(a.file) as fh:
-            events = [SenseEvent.from_dict(d) for d in json.load(fh)]
+        try:
+            events = _load_events(a.file)
+        except (OSError, ValueError, TypeError, KeyError) as e:
+            _print({"error": "bad_events",
+                    "hint": f"{a.file}: {e}"}); return 1
         _print(fuse(events)); return 0
     if a.cmd == "demo":
         events = [SenseEvent(Modality.VISION, "invoice", 0.94, bbox=(0.1,0.1,0.9,0.9), source="demo"),
@@ -162,8 +180,11 @@ def main(argv=None):
         journal = EventJournal(a.db)
         try:
             if a.jcmd == "record":
-                with open(a.file) as fh:
-                    events = [SenseEvent.from_dict(d) for d in json.load(fh)]
+                try:
+                    events = _load_events(a.file)
+                except (OSError, ValueError, TypeError, KeyError) as e:
+                    _print({"error": "bad_events",
+                            "hint": f"{a.file}: {e}"}); return 1
                 _print(journal.record(events, session=a.session))
             elif a.jcmd == "sessions":
                 _print({"sessions": journal.sessions()})
