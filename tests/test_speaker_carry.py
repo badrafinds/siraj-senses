@@ -641,5 +641,92 @@ class FlapPenaltyMargin(unittest.TestCase):
         self.assertEqual(out["plan"][5]["source_index"], 2)
 
 
+class TenureHangover(unittest.TestCase):
+    # soft_tenure_hangover_s: VAD min-speech-duration for the
+    # soft slot -- a newborn incumbent demands a clear win
+    # (aged + 2*margin_eff at age 0), the extra bar fading to
+    # zero as the hangover is served.
+    def hist(self, challenger_start=2.3, challenger_flip=0.28):
+        return [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.2,
+             "text": "newborn tail"},
+            {"start": challenger_start,
+             "end": challenger_start + 2, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": challenger_flip,
+             "text": "challenger tail"},
+            {"start": challenger_start + 2.3,
+             "end": challenger_start + 4, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": challenger_start + 4.3,
+             "end": challenger_start + 6, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"},
+        ]
+
+    def test_young_incumbent_holds(self):
+        # Challenger .725 clears the plain margin bar .723,
+        # but at age .3s the hangover adds .093 -- holds.
+        plan = context_carry_plan(
+            self.hist(), soft_admission_margin=0.1,
+            soft_tenure_hangover_s=5)
+        self.assertEqual(plan[3]["source_index"], 0)
+        plan = context_carry_plan(
+            self.hist(), soft_admission_margin=0.1)
+        self.assertEqual(plan[3]["source_index"], 1)
+
+    def test_clear_win_displaces_newborn(self):
+        plan = context_carry_plan(
+            self.hist(challenger_flip=0.4),
+            soft_admission_margin=0.1,
+            soft_tenure_hangover_s=5)
+        self.assertEqual(plan[3]["source_index"], 1)
+
+    def test_hangover_fades_with_tenure(self):
+        # Same pair: holds mid-hangover (age 2.5s), admits
+        # once tenure is served (age 5s) -- never a lock.
+        plan = context_carry_plan(
+            self.hist(challenger_start=4.5),
+            soft_admission_margin=0.1,
+            soft_tenure_hangover_s=5)
+        self.assertEqual(plan[3]["source_index"], 0)
+        plan = context_carry_plan(
+            self.hist(challenger_start=7.0),
+            soft_admission_margin=0.1,
+            soft_tenure_hangover_s=5)
+        self.assertEqual(plan[3]["source_index"], 1)
+
+    def test_default_off_is_margin_exactly(self):
+        plan = context_carry_plan(
+            self.hist(), soft_admission_margin=0.1,
+            soft_tenure_hangover_s=0)
+        self.assertEqual(plan[3]["source_index"], 1)
+
+    def test_tenure_alone_raises_not_silent_noop(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan([], soft_tenure_hangover_s=5)
+
+    def test_invalid_hangover_raises(self):
+        for bad in (-1, 61, True, "5"):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], soft_admission_margin=0.1,
+                    soft_tenure_hangover_s=bad)
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist()
+        entry = next_context(
+            hist[:3], 6.6, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            soft_admission_margin=0.1,
+            soft_tenure_hangover_s=5)
+        self.assertEqual(entry["source_index"], 0)
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_admission_margin": 0.1,
+            "soft_tenure_hangover_s": 5})
+        self.assertEqual(out["plan"][3]["source_index"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

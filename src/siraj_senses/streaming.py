@@ -414,7 +414,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        boundary_solid_s=0.5,
                        soft_bank_decay=True,
                        soft_admission_margin=0.0,
-                       soft_flap_penalty=0.0):
+                       soft_flap_penalty=0.0,
+                       soft_tenure_hangover_s=0.0):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -552,7 +553,20 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     capped at 0.25 (the max-suppress ceiling: suppression
     can never become permanent, and a clear win always
     admits). A solid turn or poison clears the score with
-    the slot it guarded. When the
+    the slot it guarded. Tenure hangover
+    (``soft_tenure_hangover_s``, default 0 = exactly the
+    rule above): VAD min-speech-duration mapped to the
+    slot. A just-banked tail has not yet proved it is the
+    speaker's real tail, so while the incumbent is younger
+    than the hangover a challenger must clear the bar by
+    an extra ``margin_eff * (1 - age/hangover)`` -- at age
+    0 that is aged + 2*margin_eff (only a clear win
+    displaces a newborn incumbent), fading to the plain
+    margin bar when the hangover ends, so tenure can
+    never lock the slot. It prices the margin/flap bar, so
+    it needs ``soft_admission_margin`` or
+    ``soft_flap_penalty`` above 0; setting it alone raises
+    instead of silently doing nothing. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -613,6 +627,18 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             or not 0 <= soft_flap_penalty <= 0.25):
         raise ValueError(
             "soft_flap_penalty must be within [0, 0.25]")
+    if (isinstance(soft_tenure_hangover_s, bool)
+            or not isinstance(soft_tenure_hangover_s,
+                              (int, float))
+            or not 0 <= soft_tenure_hangover_s <= 60):
+        raise ValueError(
+            "soft_tenure_hangover_s must be within [0, 60]")
+    if (soft_tenure_hangover_s > 0
+            and soft_admission_margin == 0
+            and soft_flap_penalty == 0):
+        raise ValueError(
+            "soft_tenure_hangover_s needs soft_admission_"
+            "margin or soft_flap_penalty above 0")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -890,6 +916,14 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                             / half))
                             else:
                                 margin_eff += st["score"]
+                    if (soft_tenure_hangover_s > 0
+                            and age < soft_tenure_hangover_s):
+                        # Tenure hangover: a newborn incumbent
+                        # demands a clear win; the extra bar
+                        # fades to zero as tenure is served.
+                        margin_eff += margin_eff * max(
+                            0.0, 1.0 - age
+                            / soft_tenure_hangover_s)
                     admit = ratio >= _aged_ratio(
                         prior["ratio"], age) + margin_eff
                 if admit:
@@ -949,7 +983,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  boundary_solid_s=0.5, soft_bank_decay=True,
                  next_boundary_flip_s=None,
                  soft_admission_margin=0.0,
-                 soft_flap_penalty=0.0):
+                 soft_flap_penalty=0.0,
+                 soft_tenure_hangover_s=0.0):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -979,7 +1014,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         boundary_solid_s=boundary_solid_s,
         soft_bank_decay=soft_bank_decay,
         soft_admission_margin=soft_admission_margin,
-        soft_flap_penalty=soft_flap_penalty)[-1]
+        soft_flap_penalty=soft_flap_penalty,
+        soft_tenure_hangover_s=soft_tenure_hangover_s)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

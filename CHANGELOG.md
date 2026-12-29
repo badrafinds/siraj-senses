@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **Tenure hangover** (`soft_tenure_hangover_s=0.0`,
+  example 65): flap damping prices a churning slot, but a
+  tail banked a fraction of a second ago could still be
+  evicted by the very next soft turn on noise. VAD
+  min-speech-duration mapped to the slot: while the
+  incumbent is younger than the hangover, a challenger
+  must clear the margin bar by an extra
+  `margin_eff * (1 - age/hangover)` -- aged + 2*margin_eff
+  at age 0, fading to the plain margin bar as tenure is
+  served, so it can never lock the slot. It prices the
+  margin/flap bar and raises if set alone instead of
+  silently doing nothing. Default 0 is flap-penalty
+  exactly; wired through `next_context` and
+  `senses_context_carry`. Tests 739 -> 746.
 - **CLI event-file errors** (maintenance): `fuse` and
   `journal record` dumped a raw traceback on a missing file,
   invalid JSON, a non-list document, or a malformed event,

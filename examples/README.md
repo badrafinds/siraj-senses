@@ -92,6 +92,7 @@ missing and what it would unlock instead of faking a result
 - [62_aged_soft_slot_admission.py](62_aged_soft_slot_admission.py) — aged admission: fresher softer tail beats older stronger one once ageing prices the incumbent below it
 - [63_fading_schmitt_admission.py](63_fading_schmitt_admission.py) — fading Schmitt admission: hysteresis margin stops crossover thrash and fades with incumbent age
 - [64_flap_penalty_margin.py](64_flap_penalty_margin.py) — flap-penalty margin: each soft-slot flip raises the next bar (route-flap damping), score decays and is capped
+- [65_tenure_hangover.py](65_tenure_hangover.py) — tenure hangover: a newborn soft incumbent demands a clear win, extra bar fades with tenure
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
