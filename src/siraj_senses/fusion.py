@@ -70,6 +70,21 @@ reported too; under noisy-OR it is always <=0 (redundancy, never
 invented synergy). Credit for present senses pairs with vacuity
 for absent ones: one conservation ledger per claim.
 
+Unique-credit / shared-pool ledger (same opt-in): Shapley splits
+the score fairly but hides how much any one sense uniquely proves
+-- leave-one-out attribution alone errs the other way, zeroing
+redundant-but-real senses (LOCO/Hi-Fi separates unique from
+redundant/synergistic for exactly this reason; PID likewise).
+So each claim also carries unique_credit (leave-one-sense-out:
+V(full) - V(full without it), what the score actually loses if
+that sense vanishes), unique_credit_total, and shared_pool =
+score - sum(unique), the redundant overlap no single sense owns
+(always >= 0 under noisy-OR; a lone sense's pool is 0, its whole
+score is unique). shared_pool_dominant flags a multi-sense claim
+whose score is mostly pool -- corroboration by overlap, which is
+robustness if the senses are independent and echo if they are
+not; the ledger names the split, routing decides which.
+
 Identifier slots complete the mirror: identifiers were skipped as
 arithmetic, so a misread ISBN flowed through unchecked. Now a
 label-anchored reading (ISBN/IBAN/barcode, written or spoken
@@ -145,6 +160,34 @@ def _noisy_or(effectives):
     return 1.0 - remaining
 
 
+def _validate_effective(effective):
+    if not isinstance(effective, dict) or not effective:
+        raise ValueError("effective must be a non-empty dict of "
+                         "modality -> effective confidence")
+    for modality, value in effective.items():
+        if isinstance(value, bool) or not isinstance(
+                value, (int, float)) or not 0.0 <= float(value) <= 1.0:
+            raise ValueError("effective confidences must be "
+                             "numbers in [0, 1]")
+
+
+def unique_sense_credit(effective):
+    """Leave-one-sense-out unique credit per modality.
+
+    unique_i = V(full) - V(full without i): what the noisy-OR
+    score actually loses if that sense vanishes. Unlike Shapley
+    credit these need not sum to the score -- the remainder is
+    the shared pool, redundant overlap no single sense owns.
+    A lone sense's unique credit is its whole score; a dummy
+    sense (0.0) and a sense beside a certain one (1.0) both
+    uniquely prove nothing. Invalid inputs raise."""
+    _validate_effective(effective)
+    full = _noisy_or(effective.values())
+    return {name: round(full - _noisy_or(
+                effective[m] for m in effective if m != name), 4)
+            for name in sorted(effective)}
+
+
 def shapley_sense_credit(effective):
     """Exact Shapley credit per modality for a noisy-OR claim.
 
@@ -154,14 +197,7 @@ def shapley_sense_credit(effective):
     sum exactly to the full score: conservation, no invented or
     lost strength. Enumerated over all coalitions (modalities are
     few); invalid inputs raise rather than attribute nonsense."""
-    if not isinstance(effective, dict) or not effective:
-        raise ValueError("effective must be a non-empty dict of "
-                         "modality -> effective confidence")
-    for modality, value in effective.items():
-        if isinstance(value, bool) or not isinstance(
-                value, (int, float)) or not 0.0 <= float(value) <= 1.0:
-            raise ValueError("effective confidences must be "
-                             "numbers in [0, 1]")
+    _validate_effective(effective)
     names = sorted(effective)
     n = len(names)
     credit = {}
@@ -197,6 +233,14 @@ def _sense_credit_fields(effective):
         cooperation[f"{a}+{b}"] = round(
             _noisy_or([effective[a], effective[b]])
             - effective[a] - effective[b], 4)
+    unique = unique_sense_credit(effective)
+    unique_total = round(sum(unique.values()), 4)
+    # Shared pool: score no single sense uniquely owns. >= 0
+    # under noisy-OR (sum of leave-one-out drops never exceeds
+    # the score); clamp only against float dust.
+    shared_pool = round(max(0.0, total - unique_total), 4)
+    shared_share = (round(shared_pool / total, 4)
+                    if total > 0 else 0.0)
     return {
         "sense_credit": credit,
         "credit_share": share,
@@ -205,7 +249,13 @@ def _sense_credit_fields(effective):
         "riding_along_senses": sorted(
             m for m in credit
             if len(credit) > 1 and share[m] < 0.05),
-        "cooperation": cooperation}
+        "cooperation": cooperation,
+        "unique_credit": unique,
+        "unique_credit_total": unique_total,
+        "shared_pool": shared_pool,
+        "shared_pool_share": shared_share,
+        "shared_pool_dominant": bool(
+            len(credit) > 1 and shared_share > 0.5)}
 
 
 def _expected_weights(expected):
@@ -638,8 +688,10 @@ def fuse(events: list[SenseEvent], min_confidence: float = 0.25,
     to attribute against and raises without it.
     ``sense_credit=True`` adds exact Shapley credit per present
     modality (summing to the uncapped score), credit shares,
-    dominant/riding-along senses and pairwise cooperation; the
-    score and routing are unchanged either way."""
+    dominant/riding-along senses, pairwise cooperation, and the
+    unique-credit/shared-pool ledger (leave-one-sense-out proof
+    vs redundant overlap no single sense owns); the score and
+    routing are unchanged either way."""
     if not isinstance(per_claim_vacuity, bool):
         raise ValueError("per_claim_vacuity must be a bool")
     if not isinstance(sense_credit, bool):

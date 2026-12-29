@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Unique-credit / shared-pool ledger** (inside
+  `sense_credit=True`, example 80): Shapley credit split the
+  score fairly but hid how much any one sense uniquely proves
+  -- two strong senses each took ~half the credit while the
+  score would barely move if either vanished. Leave-one-out
+  attribution alone errs the other way, zeroing redundant-but-
+  real senses (LOCO/Hi-Fi separates unique from redundant/
+  synergistic for exactly this reason; PID likewise). Each
+  claim now also carries `unique_credit` (leave-one-sense-out:
+  V(full) - V(full without it)), `unique_credit_total`, and
+  `shared_pool` = score - sum(unique), the redundant overlap
+  no single sense owns (always >= 0 under noisy-OR; a lone
+  sense's pool is 0), with `shared_pool_share` and
+  `shared_pool_dominant` when a multi-sense score is mostly
+  pool -- robustness if the senses are independent, echo if
+  they are not; the ledger names the split, routing decides.
+  Exported as `unique_sense_credit`; score and routing
+  unchanged, default off is the plain score exactly. Wired
+  through `fuse()` and `senses_fuse`.
+  Tests 844 -> 852.
 - **Cause-tagged flap components**
   (`soft_flap_cause_tagged=False`, example 79): one flap
   score decaying at one rate forgot a verified offence

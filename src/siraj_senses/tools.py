@@ -601,8 +601,10 @@ def tool_schemas():
          "could have contradicted, vacuity vector + cap_lift_sense "
          "named). sense_credit adds exact Shapley credit per "
          "present modality (sums to the uncapped score), shares, "
-         "dominant/riding-along senses and pairwise cooperation "
-         "(redundancy priced, synergy never invented). No models "
+         "dominant/riding-along senses, pairwise cooperation "
+         "(redundancy priced, synergy never invented) and the "
+         "unique-credit/shared-pool ledger (leave-one-sense-out "
+         "proof vs overlap no single sense owns). No models "
          "needed.",
          "inputSchema": {"type": "object", "required": ["events"],
           "properties": {"events": {"type": "array", "items": {"type": "object"}},
