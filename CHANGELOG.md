@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Single-clock waiver budget**
+  (`soft_single_clock_waiver=False`, example 71): ticket
+  decay priced the same elapsed second twice -- while a
+  challenger waited, the tenure extra faded with incumbent
+  age and the ticket strength decayed, so combined relief
+  exceeded what either clock alone grants (correlated
+  evidence counted twice, the flaw Dempster-Shafer
+  discounting exists to stop). With the budget on, total
+  relief from the extra at issue is capped at the larger
+  single-clock relief: promotion bar = plain +
+  min(tenure_extra_now, tenure_extra_at_issue*(1-strength)).
+  A prompt second turn still waives nearly all (ticket
+  clock); a late one gets only the fade it waited for
+  (tenure clock). It prices the decaying ticket and raises
+  if set without `soft_ticket_decay`. Default off is ticket
+  decay exactly; wired through `next_context` and
+  `senses_context_carry`. Tests 783 -> 790.
 - **Packaging honesty** (maintenance 2026-12-29): CI already
   proved Python 3.13 while the pyproject classifiers stopped
   at 3.12, so the future PyPI page would undersell a covered

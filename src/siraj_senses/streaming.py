@@ -420,7 +420,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_challenger_probation=False,
                        soft_probe_credit=False,
                        soft_ticket_decay=False,
-                       soft_flap_one_cut=False):
+                       soft_flap_one_cut=False,
+                       soft_single_clock_waiver=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -648,7 +649,29 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     is not refreshed either. The probe re-open above is
     a separate explicit verdict and still sets the cap.
     It prices the flap penalty, so it needs
-    ``soft_flap_penalty`` above 0; alone it raises. When the
+    ``soft_flap_penalty`` above 0; alone it raises.
+    Single-clock waiver budget
+    (``soft_single_clock_waiver``, default off = exactly
+    the rule above): correlated evidence must not be
+    counted twice -- Dempster-Shafer discounting exists
+    because two bodies of evidence that share a cause are
+    not two independent confirmations. Ticket decay has
+    the same flaw in relief form: between the earning
+    turn and the second turn, the tenure extra fades with
+    incumbent age AND the ticket strength decays, so one
+    elapsed second buys relief from two clocks at once
+    (combined relief exceeds what either clock alone
+    grants). With the budget on, total relief from the
+    extra at issue is capped at the larger single-clock
+    relief, so the promotion bar is plain +
+    min(tenure_extra_now,
+    tenure_extra_at_issue*(1-strength)): whichever clock
+    has done more work prices the waiver, never both.
+    A prompt second turn still waives nearly all (ticket
+    clock), a late one gets only the fade it waited for
+    (tenure clock) -- one age, one charge. It prices the
+    decaying ticket, so it needs ``soft_ticket_decay``;
+    alone it raises. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -752,6 +775,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_flap_one_cut needs soft_flap_penalty "
             "above 0")
+    if not isinstance(soft_single_clock_waiver, bool):
+        raise ValueError(
+            "soft_single_clock_waiver must be a bool")
+    if soft_single_clock_waiver and not soft_ticket_decay:
+        raise ValueError(
+            "soft_single_clock_waiver needs "
+            "soft_ticket_decay")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -810,7 +840,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     bank = {}  # speaker -> {text, end, index} last trusted turn
     soft_bank = {}  # speaker -> same + ratio, soft turns only
     flap = {}  # speaker -> {score, at} route-flap damping state
-    pending = {}  # speaker -> start of ticket-earning turn
+    pending = {}  # speaker -> (start, tenure extra at issue)
     probe = set()  # speakers on a half-open probe
     reopened = set()  # probe failed: next restore demotes
     flap_charged = {}  # speaker -> charge time, this round
@@ -1102,11 +1132,24 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         / 2.0)
                                     strength = 0.5 ** (
                                         max(0.0, start
-                                            - pending[spk])
+                                            - pending[spk][0])
                                         / half)
+                                    charge = tenure_extra * (
+                                        1.0 - strength)
+                                    if soft_single_clock_waiver:
+                                        # Relief budget: cap
+                                        # combined relief at
+                                        # either clock alone
+                                        # -- bar charge is
+                                        # min(extra now,
+                                        # extra at issue *
+                                        # (1-strength)).
+                                        charge = min(
+                                            tenure_extra,
+                                            pending[spk][1] * (
+                                                1.0 - strength))
                                     if ratio >= plain_bar + \
-                                            tenure_extra * (
-                                                1.0 - strength):
+                                            charge:
                                         admit = True
                                         pending.pop(spk, None)
                                 else:
@@ -1116,7 +1159,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                     admit = True
                                     pending.pop(spk, None)
                             else:
-                                pending[spk] = start
+                                pending[spk] = (
+                                    start, tenure_extra)
                         else:
                             pending.pop(spk, None)
                 if admit:
@@ -1223,7 +1267,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_challenger_probation=False,
                  soft_probe_credit=False,
                  soft_ticket_decay=False,
-                 soft_flap_one_cut=False):
+                 soft_flap_one_cut=False,
+                 soft_single_clock_waiver=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1260,7 +1305,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_challenger_probation,
         soft_probe_credit=soft_probe_credit,
         soft_ticket_decay=soft_ticket_decay,
-        soft_flap_one_cut=soft_flap_one_cut)[-1]
+        soft_flap_one_cut=soft_flap_one_cut,
+        soft_single_clock_waiver=
+        soft_single_clock_waiver)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

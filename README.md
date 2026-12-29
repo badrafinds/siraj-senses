@@ -152,6 +152,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/68_half_open_probe_credit.py](examples/68_half_open_probe_credit.py) — half-open probe credit: a reuse-demoted restore is a circuit-breaker probe — a solid turn halves the flap score (kept, not amnesty), a soft flip re-opens to the cap and the next restore demotes regardless; probe off is reuse split exactly
 - [examples/69_ticket_decay.py](examples/69_ticket_decay.py) — ticket decay: the probation waiver is not binary, its strength decays half-life hangover/2 from the earning turn so a late second turn must win almost outright; decay off is probation exactly
 - [examples/70_one_cut_per_round_flap.py](examples/70_one_cut_per_round_flap.py) — one-cut-per-round flap: the flap penalty charges at most once per speaker-return round, so a burst of soft flips in one breath cannot stack the score to the cap; churn across separate returns still compounds; one-cut off stacks exactly as before
+- [examples/71_single_clock_waiver.py](examples/71_single_clock_waiver.py) — single-clock waiver budget: tenure fade and ticket decay no longer both buy relief for the same elapsed second; the promotion bar is plain + min(extra now, extra at issue × (1−strength)), so one age is charged once; budget off is ticket decay exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -325,6 +326,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-783 tests, 45 MCP tools, 70 examples.
+790 tests, 45 MCP tools, 71 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐
