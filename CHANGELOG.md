@@ -1,5 +1,40 @@
 # Changelog
 ## Unreleased
+- **Debian package mirror** (`deb_facts` /
+  `strip_deb_metadata`, example 72, tools
+  `senses_deb_facts` / `senses_strip_deb`, CLI `deb`): a
+  .deb is three nested witnesses -- the ar archive stamps
+  every member with build moment and builder uid/gid, the
+  control tar names Maintainer/Original-Maintainer/
+  Uploaders in plain text (custom X-* fields ride along)
+  and its maintainer scripts bake in /home/<name>/ paths,
+  emails and curl/wget fetches, and the data tar repeats
+  owner names per installed file beside setuid bits,
+  device nodes, home-pointing symlinks and a changelog.gz
+  signed with author name/email/date; debsigs members
+  name the signer. All censused presence-only, never
+  echoed. The original combination is the three-inventory
+  divergence census: control's md5sums, the conffiles
+  list and the data tar's actual files are three claims
+  about one payload -- a file missing from md5sums, an
+  md5sums entry with no file, a conffile that does not
+  exist, or a checksum mismatch means the package was
+  edited after building (or built by hand), each ranked
+  as its own leak. Sensitive payload names (.env, id_rsa,
+  *.pem, credentials) rank highest: a .deb installs them
+  system-wide. zstd members are named not-censused
+  (stdlib has no zstd), never silently passed. The strip
+  rebuilds the ar with zeroed stamps, placeholdered
+  control identity, same-length blanked script strings,
+  zeroed data-tar owners/mtimes and blanked changelog
+  author emails -- then recomputes md5sums for touched
+  files so the three inventories agree again instead of
+  diverging; payload contents (changelog excepted)
+  SHA-256 proven identical. Signed packages, zstd and
+  unknown non-underscore members refused; sensitive
+  payload, setuid bits and script fetches kept as named
+  warnings. Tests 790 -> 796, tools 45 -> 47.
+  Version 0.10.0 -> 0.11.0.
 - **Single-clock waiver budget**
   (`soft_single_clock_waiver=False`, example 71): ticket
   decay priced the same elapsed second twice -- while a

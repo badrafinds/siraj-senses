@@ -99,6 +99,7 @@ missing and what it would unlock instead of faking a result
 - [69_ticket_decay.py](69_ticket_decay.py) — ticket decay: probation waiver strength decays half-life hangover/2; a late second turn waives little
 - [70_one_cut_per_round_flap.py](70_one_cut_per_round_flap.py) — one-cut-per-round flap: penalty charged once per return round; a burst cannot stack to the cap
 - [71_single_clock_waiver.py](71_single_clock_waiver.py) — single-clock waiver budget: one elapsed second buys relief from one clock, never both
+- [72_deb_mirror.py](72_deb_mirror.py) — Debian package mirror: three nested witnesses + three-inventory divergence census; rebuild strip realigns md5sums, signed refused
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

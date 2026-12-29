@@ -391,6 +391,37 @@ def tool_schemas():
           "required": ["binary_path", "output_path"],
           "properties": {"binary_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_deb_facts", "description":
+         "Debian package (.deb) facts with zero models, "
+         "presence-only, nothing installed or executed: "
+         "three nested witnesses -- ar member build stamps/"
+         "uid/gid, control Maintainer/Uploaders identity, "
+         "maintainer-script home paths and network fetches, "
+         "data-tar owner names, setuid/device nodes, "
+         "home-pointing symlinks, changelog author emails, "
+         "debsigs signer members, sensitive payload names. "
+         "Three-inventory divergence census: md5sums vs "
+         "conffiles vs data tar -- a mismatch means the "
+         "package was edited after building. zstd members "
+         "named not-censused. share_gate verdict.",
+         "inputSchema": {"type": "object", "required": ["package_path"],
+          "properties": {"package_path": {"type": "string"}}}},
+        {"name": "senses_strip_deb", "description":
+         "Rebuild a .deb before sharing: ar stamps zeroed, "
+         "control identity fields placeholdered, script "
+         "home-path/email strings blanked same-length, "
+         "data-tar owners/mtimes zeroed, changelog author "
+         "emails blanked, md5sums recomputed so the three "
+         "inventories agree again; payload contents "
+         "SHA-256 proven identical (changelog excepted), "
+         "deb_facts re-run on output. Signed packages, "
+         "zstd members and unknown members refused; "
+         "sensitive payload, setuid bits and script "
+         "network fetches kept as warnings.",
+         "inputSchema": {"type": "object",
+          "required": ["package_path", "output_path"],
+          "properties": {"package_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_context_carry", "description":
          "Trust-gated ASR context carry plan, zero models: given "
          "ordered past utterances (start/end/text, optional "
@@ -1288,6 +1319,21 @@ def dispatch(name, args=None, senses=None):
                     args["binary_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "binary_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_deb_facts":
+            from .deb import deb_facts
+            try:
+                return deb_facts(args["package_path"])
+            except FileNotFoundError as e:
+                return {"error": "package_not_found", "hint": str(e)}
+        if name == "senses_strip_deb":
+            from .deb import strip_deb_metadata
+            try:
+                return strip_deb_metadata(
+                    args["package_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "package_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_context_carry":

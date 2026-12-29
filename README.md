@@ -65,6 +65,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli iso share.iso   # zero-model ISO 9660
 PYTHONPATH=src python3 -m siraj_senses.cli pe app.exe       # zero-model PE: build-machine witness census + share_gate (PDB path class/GUID, embedded PDB, Rich header, version identity, certificate, overlay, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli macho ./app       # zero-model Mach-O: load-command witness census + share_gate (LC_UUID dSYM join, rpath classes, signature team/entitlements, fat-slice divergence, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli elf ./prog        # zero-model ELF: builder-identity census + share_gate (DWARF home paths, .comment compiler, build-id, RPATH, Go buildinfo, overlay, presence-only)
+PYTHONPATH=src python3 -m siraj_senses.cli deb mypkg.deb       # zero-model .deb: three-inventory witness census + share_gate (ar stamps, maintainer identity, script home paths/fetches, changelog authors, md5sums/conffiles/data divergence, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli document contract.pdf  # container facts + parse-ready verdict before any parser
 PYTHONPATH=src python3 -m siraj_senses.cli vad call.wav       # voice windows (Silero ONNX, else stdlib energy VAD)
 PYTHONPATH=src python3 -m siraj_senses.cli stream call.wav --transcribe  # live ears: utterances print as they close, Whisper per utterance
@@ -153,6 +154,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/69_ticket_decay.py](examples/69_ticket_decay.py) — ticket decay: the probation waiver is not binary, its strength decays half-life hangover/2 from the earning turn so a late second turn must win almost outright; decay off is probation exactly
 - [examples/70_one_cut_per_round_flap.py](examples/70_one_cut_per_round_flap.py) — one-cut-per-round flap: the flap penalty charges at most once per speaker-return round, so a burst of soft flips in one breath cannot stack the score to the cap; churn across separate returns still compounds; one-cut off stacks exactly as before
 - [examples/71_single_clock_waiver.py](examples/71_single_clock_waiver.py) — single-clock waiver budget: tenure fade and ticket decay no longer both buy relief for the same elapsed second; the promotion bar is plain + min(extra now, extra at issue × (1−strength)), so one age is charged once; budget off is ticket decay exactly
+- [examples/72_deb_mirror.py](examples/72_deb_mirror.py) — Debian package mirror: three nested witnesses (ar member build stamps/uid/gid, control Maintainer/Uploaders identity, maintainer-script home paths and network fetches, data-tar owner names, home-pointing symlinks, changelog author emails, debsigs signer members, sensitive payload names) plus the three-inventory divergence census — md5sums vs conffiles vs data tar, a mismatch means the package was edited after building; rebuild strip zeroes stamps/owners, placeholders identity, blanks script strings, recomputes md5sums so inventories agree again, payload SHA-256 proof, signed/zstd/unknown members refused
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -284,7 +286,7 @@ flowchart LR
 
 ## Status
 
-v0.10.0 — zero-model eyes, ears and documents: image/audio/document facts before any model runs, honest degradation on every sense (stdlib image facts: EXIF display dimensions, animation frames, progressive JPEG; look() degrades per-sense with named install hints), and streaming ears (live PCM -> utterances as they close,
+v0.11.0 — zero-model eyes, ears and documents: image/audio/document facts before any model runs, honest degradation on every sense (stdlib image facts: EXIF display dimensions, animation frames, progressive JPEG; look() degrades per-sense with named install hints), and streaming ears (live PCM -> utterances as they close,
 Whisper per utterance, chunk-size independent), corroboration + conflict
 fusion, fusion core, registry, safety gates, CLI, localhost API,
 SQLite event journal + replay, MCP tool schema/dispatch served over a
@@ -326,6 +328,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-790 tests, 45 MCP tools, 71 examples.
+796 tests, 47 MCP tools, 72 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

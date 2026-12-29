@@ -37,4 +37,9 @@
       overlay, signed refused) and Mach-O mirror (2026-12-28,
       example 52: LC_UUID dSYM join, rpath classes, signature
       team/entitlements, fat-slice divergence, signed/core
-      refused) -- executable trio complete
+      refused) -- executable trio complete;
+      Debian package mirror (2026-12-29, v0.11.0: ar stamps,
+      control maintainer identity, script home paths/fetches,
+      data-tar owners, changelog authors, three-inventory
+      md5sums/conffiles/data divergence census, rebuild strip
+      realigning md5sums, signed/zstd refused)
