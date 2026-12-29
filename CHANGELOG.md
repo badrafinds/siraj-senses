@@ -1,5 +1,17 @@
 # Changelog
 ## Unreleased
+- **Flap-penalty margin** (`soft_flap_penalty=0.0`,
+  example 64): a fixed hysteresis margin cannot tell a quiet
+  soft slot from a churning one. BGP route-flap damping
+  (RFC 2439) can: each displacement of a soft incumbent adds
+  the penalty to that speaker's flap score, the score decays
+  with a half-life of half the return window and is added to
+  the admission margin, capped at 0.25 so suppression can
+  never be permanent and a clear win always admits. A solid
+  turn or poison clears the score with the slot. Default 0
+  is fading Schmitt admission exactly; wired through
+  `next_context` and `senses_context_carry`.
+  Tests 726 -> 733.
 - **Fading Schmitt admission** (`soft_admission_margin=0.0`,
   example 63): aged admission could thrash the soft slot
   near the crossover, alternating soft turns churning the

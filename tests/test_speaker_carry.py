@@ -533,5 +533,113 @@ class FadingSchmittAdmission(unittest.TestCase):
             "history": hist, "soft_admission_margin": 0.1})
         self.assertEqual(out["plan"][4]["source_index"], 0)
 
+class FlapPenaltyMargin(unittest.TestCase):
+    # soft_flap_penalty: BGP route-flap damping for the soft
+    # slot -- each displacement raises the next admission bar,
+    # the score decays with half-life = return window / 2, and
+    # a solid turn clears it with the slot.
+    def hist(self, challenger_start=26.0, challenger_flip=0.24):
+        return [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.4,
+             "text": "old stronger tail"},
+            {"start": 2.3, "end": 4, "speaker": "B",
+             "decision": "accept", "text": "ship Friday?"},
+            {"start": 24.0, "end": 26.0, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.2,
+             "text": "fresher softer tail"},
+            {"start": challenger_start,
+             "end": challenger_start + 2, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": challenger_flip,
+             "text": "challenger tail"},
+            {"start": challenger_start + 2.3,
+             "end": challenger_start + 4, "speaker": "B",
+             "decision": "accept", "text": "B again"},
+            {"start": challenger_start + 4.3,
+             "end": challenger_start + 6, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"},
+        ]
+
+    def test_flip_raises_next_bar(self):
+        # Challenger ratio .675 beats incumbent .625 plain, but
+        # the flip at 24s left score .1 decayed 2s (half-life
+        # 15s) = .091, bar .716 -- incumbent holds.
+        plan = context_carry_plan(
+            self.hist(), soft_flap_penalty=0.1)
+        self.assertEqual(plan[5]["source_index"], 2)
+        plan = context_carry_plan(self.hist())
+        self.assertEqual(plan[5]["source_index"], 3)
+
+    def test_clear_win_admits_despite_penalty(self):
+        plan = context_carry_plan(
+            self.hist(challenger_flip=0.4),
+            soft_flap_penalty=0.1)
+        self.assertEqual(plan[5]["source_index"], 3)
+
+    def test_penalty_decays_with_quiet(self):
+        # 32s after the flip the score is .023; incumbent aged
+        # to the .5 floor, bar .523 < challenger .538.
+        plan = context_carry_plan(
+            self.hist(challenger_start=56.0,
+                      challenger_flip=0.13),
+            soft_flap_penalty=0.1)
+        self.assertEqual(plan[5]["source_index"], 3)
+
+    def test_repeated_flips_accumulate(self):
+        # Penalty .05: challenger .675 clears bar .671 (flip 2,
+        # score .096); next .725 would clear a single-flip bar
+        # but not the accumulated .763 -- slot holds.
+        hist = self.hist()
+        hist.insert(4, {"start": 28.0, "end": 30.0,
+                        "speaker": "A", "decision": "accept",
+                        "boundary_flip_s": 0.28,
+                        "text": "second challenger"})
+        for i in (5, 6):
+            hist[i]["start"] += 4.0
+            hist[i]["end"] += 4.0
+        plan = context_carry_plan(hist, soft_flap_penalty=0.05)
+        self.assertEqual(plan[6]["source_index"], 3)
+
+    def test_solid_turn_clears_score(self):
+        hist = self.hist()
+        hist.insert(3, {"start": 26.0, "end": 28.0,
+                        "speaker": "A", "decision": "accept",
+                        "boundary_flip_s": 0.61,
+                        "text": "solid A turn"})
+        hist.insert(4, {"start": 28.3, "end": 30.3,
+                        "speaker": "A", "decision": "accept",
+                        "boundary_flip_s": 0.2,
+                        "text": "fresh soft tail"})
+        for i in (5, 6, 7):
+            hist[i]["start"] += 6.0
+            hist[i]["end"] += 6.0
+        hist[5]["start"] = 32.0
+        hist[5]["end"] = 34.0
+        # Return after the solid bank's window expires but
+        # inside the challenger's, so the soft slot is what
+        # restores and the cleared score is observable.
+        hist[6].update(start=58.0, end=60.0)
+        hist[7].update(start=60.3, end=62.3)
+        plan = context_carry_plan(hist, soft_flap_penalty=0.1)
+        self.assertEqual(plan[7]["source_index"], 5)
+
+    def test_invalid_penalty_raises(self):
+        for bad in (-0.1, 0.3, True, "0.1"):
+            with self.assertRaises(ValueError):
+                context_carry_plan([], soft_flap_penalty=bad)
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist()
+        entry = next_context(
+            hist[:5], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61, soft_flap_penalty=0.1)
+        self.assertEqual(entry["source_index"], 2)
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.1})
+        self.assertEqual(out["plan"][5]["source_index"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -431,6 +431,8 @@ def tool_schemas():
                          "overlap_tolerance":
                              {"type": "number"},
                          "soft_admission_margin":
+                             {"type": "number"},
+                         "soft_flap_penalty":
                              {"type": "number"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1301,7 +1303,9 @@ def dispatch(name, args=None, senses=None):
                     soft_bank_decay=bool(args.get(
                         "soft_bank_decay", True)),
                     soft_admission_margin=float(args.get(
-                        "soft_admission_margin", 0.0)))}
+                        "soft_admission_margin", 0.0)),
+                    soft_flap_penalty=float(args.get(
+                        "soft_flap_penalty", 0.0)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":
