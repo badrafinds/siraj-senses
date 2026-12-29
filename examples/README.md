@@ -102,6 +102,7 @@ missing and what it would unlock instead of faking a result
 - [72_deb_mirror.py](72_deb_mirror.py) — Debian package mirror: three nested witnesses + three-inventory divergence census; rebuild strip realigns md5sums, signed refused
 - [73_two_flap_arming.py](73_two_flap_arming.py) — two-flap arming: first flip free/pending, second inside the window charges; lone flip never prices the slot
 - [74_missing_sense_ignorance.py](74_missing_sense_ignorance.py) — missing-sense ignorance mass: an absent expected sense caps corroboration at 1-ignorance instead of survivors renormalising to full confidence
+- [75_keep_priced_for.py](75_keep_priced_for.py) — keep-priced-for: charged flap score held at full price for return-window/4 before decay starts; brief quiet cannot launder churn
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

@@ -1448,5 +1448,94 @@ class TwoFlapArming(unittest.TestCase):
         self.assertEqual(out["plan"][-1]["source_index"], 2)
 
 
+class KeepPricedFor(unittest.TestCase):
+    # soft_flap_keep_priced: charged score held at full
+    # price for return_window/4 (7.5s at default 30s)
+    # before the half-life (15s) decay clock starts.
+    def hist(self, turns):
+        hist = []
+        for start, flip in turns:
+            hist.append({"start": start, "end": start + 2,
+                         "speaker": "A",
+                         "decision": "accept",
+                         "boundary_flip_s": flip,
+                         "text": f"A soft {start}"})
+        t = turns[-1][0] + 2.3
+        hist.append({"start": t, "end": t + 1.5,
+                     "speaker": "B", "decision": "accept",
+                     "text": "B"})
+        hist.append({"start": t + 1.8, "end": t + 3.5,
+                     "speaker": "A", "decision": "accept",
+                     "boundary_flip_s": 0.61,
+                     "text": "A returns"})
+        return hist
+
+    def kw(self, **extra):
+        return {"soft_flap_penalty": 0.05,
+                "soft_bank_decay": False, **extra}
+
+    def test_brief_quiet_cannot_launder(self):
+        # Charge at 2.3 (score .05, incumbent ratio .625).
+        # Challenger .235 (ratio .669) at 9.8: decayed
+        # score .035 admits it, held full .05 holds it.
+        turns = ((0, 0.12), (2.3, 0.20), (9.8, 0.235))
+        plan = context_carry_plan(self.hist(turns),
+                                  **self.kw())
+        self.assertEqual(plan[-1]["source_index"], 2)
+        plan = context_carry_plan(
+            self.hist(turns),
+            **self.kw(soft_flap_keep_priced=True))
+        self.assertEqual(plan[-1]["source_index"], 1)
+
+    def test_decay_resumes_after_dwell(self):
+        # Same challenger at 24.8 = charge + dwell 7.5 +
+        # half-life 15: score .025, bar .65, admitted --
+        # dwell is bounded, never a permanent floor.
+        turns = ((0, 0.12), (2.3, 0.20), (24.8, 0.235))
+        plan = context_carry_plan(
+            self.hist(turns),
+            **self.kw(soft_flap_keep_priced=True))
+        self.assertEqual(plan[-1]["source_index"], 2)
+
+    def test_second_charge_stacks_on_held_score(self):
+        # .30 (ratio .75) at 9.8 admits and charges again:
+        # held stack .10 vs decayed .085. Challenger .36
+        # (ratio .825) at 17.3 clears decayed bar .81
+        # only; held bar .85 holds it.
+        turns = ((0, 0.12), (2.3, 0.20), (9.8, 0.30),
+                  (17.3, 0.36))
+        plan = context_carry_plan(self.hist(turns),
+                                  **self.kw())
+        self.assertEqual(plan[-1]["source_index"], 3)
+        plan = context_carry_plan(
+            self.hist(turns),
+            **self.kw(soft_flap_keep_priced=True))
+        self.assertEqual(plan[-1]["source_index"], 2)
+
+    def test_alone_and_invalid_raise(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_flap_keep_priced=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_flap_keep_priced=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist(((0, 0.12), (2.3, 0.20),
+                          (9.8, 0.235)))
+        entry = next_context(
+            hist[:-1], hist[-1]["start"], next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_flap_keep_priced=True))
+        self.assertEqual(entry["source_index"], 1)
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.05,
+            "soft_bank_decay": False,
+            "soft_flap_keep_priced": True})
+        self.assertEqual(out["plan"][-1]["source_index"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -422,7 +422,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_ticket_decay=False,
                        soft_flap_one_cut=False,
                        soft_single_clock_waiver=False,
-                       soft_flap_two_arming=False):
+                       soft_flap_two_arming=False,
+                       soft_flap_keep_priced=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -690,7 +691,24 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     then caps further stacking. Without one-cut, every
     second flip charges. The probe re-open still sets
     the cap. It prices the flap penalty, so it needs
-    ``soft_flap_penalty`` above 0; alone it raises. When the
+    ``soft_flap_penalty`` above 0; alone it raises.
+    Keep-priced-for (``soft_flap_keep_priced``, default off
+    = exactly the rule above): Prometheus ``keep_firing_for``
+    and the BGP hold-down timer mapped to the slot. Decay
+    that starts the instant a penalty charges lets a brief
+    quiet spell launder churn -- half the price is gone
+    after one half-life whether or not stability was ever
+    proved. With the dial on, a charged score is held at
+    full price for a dwell of a quarter of the return
+    window before the half-life clock starts, so quiet
+    must outlast the dwell before it buys relief; after
+    the dwell decay proceeds exactly as before, never a
+    permanent floor (the max-suppress ceiling still caps
+    the score). The probe re-open charge dwells too; the
+    probe-success halving does not restart a dwell, earned
+    recovery is not a new offence. It prices the flap
+    penalty, so it needs ``soft_flap_penalty`` above 0;
+    alone it raises. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -807,6 +825,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_flap_two_arming needs soft_flap_penalty "
             "above 0")
+    if not isinstance(soft_flap_keep_priced, bool):
+        raise ValueError(
+            "soft_flap_keep_priced must be a bool")
+    if soft_flap_keep_priced and soft_flap_penalty == 0:
+        raise ValueError(
+            "soft_flap_keep_priced needs soft_flap_penalty "
+            "above 0")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -859,8 +884,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         half = speaker_return_max_gap_s / 2.0
         if half <= 0:
             return st["score"]
+        # Keep-priced dwell: decay clock starts at
+        # hold_until, not at the charge moment.
+        since = max(st["at"], st.get("hold_until",
+                                     st["at"]))
         return st["score"] * (0.5 ** (
-            max(0.0, at - st["at"]) / half))
+            max(0.0, at - since) / half))
 
     bank = {}  # speaker -> {text, end, index} last trusted turn
     soft_bank = {}  # speaker -> same + ratio, soft turns only
@@ -1115,17 +1144,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     else:
                         margin_eff = 0.0
                     if soft_flap_penalty > 0:
-                        st = flap.get(spk)
-                        if st is not None:
-                            half = (speaker_return_max_gap_s
-                                    / 2.0)
-                            if half > 0:
-                                margin_eff += st["score"] * (
-                                    0.5 ** (max(0.0, start
-                                                 - st["at"])
-                                            / half))
-                            else:
-                                margin_eff += st["score"]
+                        margin_eff += _flap_score(spk, start)
                     plain_bar = _aged_ratio(
                         prior["ratio"], age) + margin_eff
                     tenure_extra = 0.0
@@ -1213,19 +1232,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                             and soft_flap_penalty > 0
                             and not round_open
                             and not arming_free):
-                        st = flap.get(spk)
-                        score = soft_flap_penalty
-                        if st is not None:
-                            half = (speaker_return_max_gap_s
-                                    / 2.0)
-                            decayed = st["score"] * (
-                                0.5 ** (max(0.0, start - st["at"])
-                                        / half)) if half > 0 \
-                                else st["score"]
-                            score = min(0.25,
-                                        decayed
-                                        + soft_flap_penalty)
-                        flap[spk] = {"score": score, "at": start}
+                        score = min(
+                            0.25,
+                            _flap_score(spk, start)
+                            + soft_flap_penalty)
+                        flap[spk] = {
+                            "score": score, "at": start,
+                            "hold_until": start + (
+                                speaker_return_max_gap_s / 4.0
+                                if soft_flap_keep_priced
+                                else 0.0)}
                         flap_pending.pop(spk, None)
                         if soft_flap_one_cut:
                             flap_charged[spk] = start
@@ -1237,8 +1253,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         probe.discard(spk)
                         reopened.add(spk)
                         flap_pending.pop(spk, None)
-                        flap[spk] = {"score": 0.25,
-                                     "at": start}
+                        flap[spk] = {
+                            "score": 0.25, "at": start,
+                            "hold_until": start + (
+                                speaker_return_max_gap_s / 4.0
+                                if soft_flap_keep_priced
+                                else 0.0)}
                     soft_bank[spk] = {"text": own, "end": end,
                                       "index": index,
                                       "ratio": ratio}
@@ -1317,7 +1337,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_ticket_decay=False,
                  soft_flap_one_cut=False,
                  soft_single_clock_waiver=False,
-                 soft_flap_two_arming=False):
+                 soft_flap_two_arming=False,
+                 soft_flap_keep_priced=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1358,7 +1379,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_single_clock_waiver=
         soft_single_clock_waiver,
         soft_flap_two_arming=
-        soft_flap_two_arming)[-1]
+        soft_flap_two_arming,
+        soft_flap_keep_priced=
+        soft_flap_keep_priced)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

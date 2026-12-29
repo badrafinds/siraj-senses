@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Keep-priced-for** (`soft_flap_keep_priced=False`,
+  example 75): flap-penalty decay started the instant a
+  penalty charged, so half the price was gone after one
+  half-life whether or not stability was ever proved --
+  a brief quiet spell laundered churn. Prometheus
+  `keep_firing_for` and the BGP hold-down timer hold the
+  price for a dwell first. With the dial on, a charged
+  score stays at full price for a quarter of the return
+  window before the half-life clock starts; after the
+  dwell decay proceeds exactly as before, never a
+  permanent floor, and the 0.25 ceiling still caps the
+  score. The probe re-open charge dwells too; the
+  probe-success halving does not restart a dwell, earned
+  recovery is not a new offence. It prices the flap
+  penalty and raises if set without `soft_flap_penalty`
+  above 0. Default off decays from the charge moment
+  exactly; wired through `next_context` and
+  `senses_context_carry`. Tests 812 -> 817.
 - **Missing-sense ignorance mass** (`expected_modalities`,
   example 74): renormalising surviving fusion weights when an
   expected sense is absent sharpens the posterior precisely
