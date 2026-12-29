@@ -75,6 +75,17 @@ class DocsConsistency(unittest.TestCase):
         self.assertIsNotNone(init_version, "__version__ not found")
         self.assertIsNotNone(project_version, "pyproject version not found")
         self.assertEqual(init_version.group(1), project_version.group(1))
+        # Maintenance 2026-12-29: CITATION.cff still said 0.10.0
+        # after the 0.11.0 bump, so citations pointed at the
+        # wrong release. Guard it with the other two strings.
+        citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+        citation_version = re.search(r'(?m)^version:\s*"([^"]+)"',
+                                     citation)
+        self.assertIsNotNone(citation_version,
+                             "CITATION.cff version not found")
+        self.assertEqual(init_version.group(1),
+                         citation_version.group(1),
+                         "CITATION.cff version is stale")
 
     def test_readme_headline_counts_match_reality(self):
         # Maintenance 2026-12-28: the README headline counts are
