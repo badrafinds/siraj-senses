@@ -19,8 +19,8 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 859 tests, 47 MCP tools, 81 examples. | `python3 -m unittest discover -s tests`, the `tools` command below, [examples/](examples/) |
-| The core runs with zero dependencies and no models. | The quickstart below, on a fresh clone |
+| 865 tests, 47 MCP tools, 81 examples. | `python3 -m unittest discover -s tests`, the `tools` command below, [examples/](examples/) |
+| The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
 | Every upstream was source-scanned before listing. | [docs/AUDIT.md](docs/AUDIT.md) |
@@ -356,6 +356,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-859 tests, 47 MCP tools, 81 examples.
+865 tests, 47 MCP tools, 81 examples.
 
 If this is useful to your agent, a star helps other builders find it.

@@ -178,6 +178,80 @@ class DocsConsistency(unittest.TestCase):
             r'(?m)^siraj_senses\s*=\s*\[\s*"py\.typed"\s*\]')
         self.assertIn('"Typing :: Typed"', pyproject)
 
+    # First-screen gate (run #83, spec run #82): strangers
+    # judge a repo in the first screen, so the funnel is a
+    # tested surface like the code. Docs-as-code CI usually
+    # lints prose/structure (Vale, markdownlint); this guards
+    # the part those tools cannot see -- proof and limits
+    # above the first runnable command, with no dependency.
+    def _readme_lines(self):
+        return (ROOT / "README.md").read_text(
+            encoding="utf-8").splitlines()
+
+    def test_first_screen_has_hero_and_promise(self):
+        lines = self._readme_lines()
+        head = "\n".join(lines[:6])
+        self.assertIn("![", head, "hero image left first screen")
+        self.assertRegex(head, r"(?m)^\*\*.+\*\*$",
+                         "one-line promise left first screen")
+
+    def test_proof_table_above_quickstart_with_checks(self):
+        lines = self._readme_lines()
+        proof = next(i for i, l in enumerate(lines)
+                     if l.startswith("## Check it in a minute"))
+        quick = next(i for i, l in enumerate(lines)
+                     if "quickstart" in l and l.startswith("## "))
+        self.assertLess(proof, quick)
+        rows = [l for l in lines[proof:quick]
+                if l.startswith("|") and "---" not in l
+                and "Claim" not in l]
+        self.assertGreaterEqual(len(rows), 4,
+                                "proof table shrank")
+        for row in rows:
+            self.assertTrue("`" in row or "](" in row,
+                            f"proof row has no check: {row}")
+
+    def test_headline_counts_in_first_screen(self):
+        head = "\n".join(self._readme_lines()[:30])
+        self.assertRegex(
+            head, r"\d+ tests, \d+ MCP tools, \d+ examples\.",
+            "proof numbers left the first screen")
+
+    def test_cannot_do_block_above_quickstart(self):
+        lines = self._readme_lines()
+        cannot = next(i for i, l in enumerate(lines)
+                      if l.startswith("What it cannot do yet"))
+        quick = next(i for i, l in enumerate(lines)
+                     if "quickstart" in l and l.startswith("## "))
+        self.assertLess(cannot, quick)
+        self.assertIn("PyPI", "\n".join(lines[cannot:quick]),
+                      "cannot-do block stopped naming PyPI gap")
+
+    def test_first_runnable_command_stays_high(self):
+        lines = self._readme_lines()
+        fence = next(i for i, l in enumerate(lines)
+                     if l.startswith("```bash"))
+        # 0-based 36 today (line 37); allow small drift only,
+        # so daily ships cannot bury the door under prose.
+        self.assertLessEqual(fence, 40,
+                             "first bash block sank below line 41")
+        self.assertIn("cli demo", "\n".join(lines[fence:fence + 8]),
+                      "quickstart no longer runs the demo")
+
+    def test_readme_free_of_hype_words(self):
+        # Vendored slop subset (run #82 gate): hype words
+        # that survived nowhere in the cleaned README must
+        # not creep back in with the next feature ship.
+        readme = (ROOT / "README.md").read_text(
+            encoding="utf-8").lower()
+        banned = ["synergy", "seamless", "revolutionize",
+                  "game-changer", "game changer",
+                  "cutting-edge", "delve", "supercharge",
+                  "world-class", "best-in-class"]
+        found = [w for w in banned if w in readme]
+        self.assertEqual([], found,
+                         f"hype words back in README: {found}")
+
     def test_tool_names_are_unique(self):
         # A duplicated tool name would silently shadow the
         # earlier schema for MCP clients; fail CI instead.

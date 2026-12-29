@@ -1,5 +1,15 @@
 # Changelog
 ## Unreleased
+- **First-screen CI gate** (run #83): the README funnel is
+  now a tested surface. Six docs-consistency tests fail CI
+  if the hero/promise leave the first six lines, the proof
+  table or cannot-do block sink below the quickstart, a
+  proof row loses its check command/file, headline counts
+  leave the first 30 lines, the first bash block sinks
+  below line 41 or stops running the demo, or hype words
+  creep back in. No new dependency -- docs-as-code linters
+  (Vale/markdownlint) check prose and structure, not
+  whether proof sits above the door. Tests 859 -> 865.
 - **README proof table + honest limits** (writing gate,
   run #82): a "Check it in a minute" table now sits above
   the quickstart, each claim paired with the command or
