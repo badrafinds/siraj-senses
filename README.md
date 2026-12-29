@@ -147,6 +147,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/63_fading_schmitt_admission.py](examples/63_fading_schmitt_admission.py) — fading Schmitt admission: an optional hysteresis margin stops soft-slot thrash near the crossover, and the margin itself fades with incumbent age so a stale tail never blocks freshness forever; margin 0 is aged admission exactly
 - [examples/64_flap_penalty_margin.py](examples/64_flap_penalty_margin.py) — flap-penalty margin: BGP route-flap damping for the soft slot — each displacement raises the next admission bar, the score decays with half-life = return window/2 and is capped so suppression is never permanent; penalty 0 is fading Schmitt exactly
 - [examples/65_tenure_hangover.py](examples/65_tenure_hangover.py) — tenure hangover: VAD min-speech-duration for the soft slot — a newborn incumbent demands a clear win (aged + 2×margin), the extra bar fading as tenure is served; hangover 0 is flap-penalty exactly
+- [examples/66_reuse_threshold_split.py](examples/66_reuse_threshold_split.py) — reuse-threshold split: BGP suppress/reuse differ, so a churned soft slot must clear aged ≥ floor + flap score/2 to seed a return above the floor cap; split off is tenure hangover exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -320,6 +321,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-746 tests, 45 MCP tools, 65 examples.
+753 tests, 45 MCP tools, 66 examples.
 
 If this is useful to your agent, a star helps other builders find it. ⭐

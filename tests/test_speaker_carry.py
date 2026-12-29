@@ -728,5 +728,87 @@ class TenureHangover(unittest.TestCase):
         self.assertEqual(out["plan"][3]["source_index"], 0)
 
 
+class ReuseThresholdSplit(unittest.TestCase):
+    # soft_reuse_split: BGP suppress/reuse are different
+    # thresholds -- admission stops new churn, the reuse bar
+    # stops an already-churned slot seeding a return at full
+    # soft proof. Aged ratio must clear floor + score/2
+    # (score decayed to the return) or prime at floor only.
+    def hist(self, challenger_flip=0.14):
+        return [
+            {"start": 0, "end": 2, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.4,
+             "text": "old stronger tail"},
+            {"start": 2.3, "end": 4, "speaker": "B",
+             "decision": "accept", "text": "B"},
+            {"start": 28, "end": 30, "speaker": "A",
+             "decision": "accept",
+             "boundary_flip_s": challenger_flip,
+             "text": "weak challenger tail"},
+            {"start": 30.3, "end": 32, "speaker": "B",
+             "decision": "accept", "text": "B again"},
+            {"start": 32.3, "end": 34, "speaker": "A",
+             "decision": "accept", "boundary_flip_s": 0.61,
+             "text": "A returns"},
+        ]
+
+    def test_churned_slot_demoted_to_floor(self):
+        # Weak tail (.55 stored, .546 aged) displaced the old
+        # incumbent at penalty .25; reuse bar .603 -- restore
+        # still happens, priming at the .5 floor cap only.
+        plan = context_carry_plan(
+            self.hist(), soft_flap_penalty=0.25,
+            soft_reuse_split=True)
+        self.assertEqual(plan[4]["source_index"], 2)
+        self.assertTrue(plan[4]["bank_reuse_demoted"])
+        self.assertEqual(plan[4]["bank_ratio"], 0.5)
+        self.assertEqual(plan[4]["prompt_cap_chars"], 100)
+
+    def test_default_off_is_flap_exactly(self):
+        plan = context_carry_plan(
+            self.hist(), soft_flap_penalty=0.25)
+        self.assertFalse(plan[4]["bank_reuse_demoted"])
+        self.assertEqual(plan[4]["bank_ratio"], 0.546)
+        self.assertEqual(plan[4]["prompt_cap_chars"], 109)
+
+    def test_strong_tail_clears_reuse_bar(self):
+        plan = context_carry_plan(
+            self.hist(challenger_flip=0.4),
+            soft_flap_penalty=0.25, soft_reuse_split=True)
+        self.assertFalse(plan[4]["bank_reuse_demoted"])
+        self.assertEqual(plan[4]["bank_ratio"], 0.846)
+
+    def test_small_score_clears_reuse_bar(self):
+        # Penalty .1: score decayed to .082, bar .541 < .546.
+        plan = context_carry_plan(
+            self.hist(), soft_flap_penalty=0.1,
+            soft_reuse_split=True)
+        self.assertFalse(plan[4]["bank_reuse_demoted"])
+        self.assertEqual(plan[4]["bank_ratio"], 0.546)
+
+    def test_split_alone_raises_not_silent_noop(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan([], soft_reuse_split=True)
+
+    def test_invalid_split_raises(self):
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], soft_flap_penalty=0.1,
+                    soft_reuse_split=bad)
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist()
+        entry = next_context(
+            hist[:4], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            soft_flap_penalty=0.25, soft_reuse_split=True)
+        self.assertTrue(entry["bank_reuse_demoted"])
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True})
+        self.assertTrue(out["plan"][4]["bank_reuse_demoted"])
+
+
 if __name__ == "__main__":
     unittest.main()

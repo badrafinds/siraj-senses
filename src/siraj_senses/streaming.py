@@ -415,7 +415,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_bank_decay=True,
                        soft_admission_margin=0.0,
                        soft_flap_penalty=0.0,
-                       soft_tenure_hangover_s=0.0):
+                       soft_tenure_hangover_s=0.0,
+                       soft_reuse_split=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -566,7 +567,19 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     never lock the slot. It prices the margin/flap bar, so
     it needs ``soft_admission_margin`` or
     ``soft_flap_penalty`` above 0; setting it alone raises
-    instead of silently doing nothing. When the
+    instead of silently doing nothing. Reuse-threshold
+    split (``soft_reuse_split``, default off = exactly the
+    rule above): BGP damping suppresses and reuses at
+    DIFFERENT thresholds, and admission alone only stops
+    new churn -- a slot that already churned could still
+    seed a return at its aged ratio. With the split on, a
+    soft restore must also clear a reuse bar: aged ratio
+    at least ``reanchor_prompt_ratio + flap_score/2``
+    (score decayed to the return moment), else the tail
+    still restores but primes at the floor cap only
+    (``bank_reuse_demoted``) -- old churn does not seed at
+    full soft proof. It prices the flap score, so it needs
+    ``soft_flap_penalty`` above 0; alone it raises. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -639,6 +652,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_tenure_hangover_s needs soft_admission_"
             "margin or soft_flap_penalty above 0")
+    if not isinstance(soft_reuse_split, bool):
+        raise ValueError("soft_reuse_split must be a bool")
+    if soft_reuse_split and soft_flap_penalty == 0:
+        raise ValueError(
+            "soft_reuse_split needs soft_flap_penalty "
+            "above 0")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -684,6 +703,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 + (stored - reanchor_prompt_ratio)
                 * (1.0 - frac))
 
+    def _flap_score(spk, at):
+        st = flap.get(spk)
+        if st is None:
+            return 0.0
+        half = speaker_return_max_gap_s / 2.0
+        if half <= 0:
+            return st["score"]
+        return st["score"] * (0.5 ** (
+            max(0.0, at - st["at"]) / half))
+
     bank = {}  # speaker -> {text, end, index} last trusted turn
     soft_bank = {}  # speaker -> same + ratio, soft turns only
     flap = {}  # speaker -> {score, at} route-flap damping state
@@ -715,6 +744,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              if item.get("speaker") is not None
                              else 1.0, 3),
                          "bank_soft_restore": False,
+                         "bank_reuse_demoted": False,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -735,6 +765,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             bank_ratio = 1.0
             bank_stored_ratio = 1.0
             bank_age_s = None
+            bank_reuse_demoted = False
             overlap_prev = _is_overlapped(prev, overlap_tolerance)
             overlap_cur = _is_overlapped(item, overlap_tolerance)
             reanchoring = (overlap_prev and not overlap_cur
@@ -795,6 +826,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         start - soft_banked["end"], 3)
                     bank_ratio = _aged_ratio(
                         bank_stored_ratio, bank_age_s)
+                    if soft_reuse_split:
+                        reuse_bar = (
+                            reanchor_prompt_ratio
+                            + _flap_score(cur_spk, start)
+                            / 2.0)
+                        if bank_ratio < reuse_bar:
+                            # Churned slot: restore, but
+                            # prime at the floor cap only.
+                            bank_ratio = reanchor_prompt_ratio
+                            bank_reuse_demoted = True
                 elif banked is not None or soft_banked is not None:
                     carry, reason = False, "speaker_return_stale"
                 else:
@@ -865,6 +906,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              _ratio(item)
                              if cur_spk is not None else 1.0, 3),
                          "bank_soft_restore": bank_ratio < 1.0,
+                         "bank_reuse_demoted":
+                             bank_reuse_demoted,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -984,7 +1027,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  next_boundary_flip_s=None,
                  soft_admission_margin=0.0,
                  soft_flap_penalty=0.0,
-                 soft_tenure_hangover_s=0.0):
+                 soft_tenure_hangover_s=0.0,
+                 soft_reuse_split=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1015,7 +1059,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_bank_decay=soft_bank_decay,
         soft_admission_margin=soft_admission_margin,
         soft_flap_penalty=soft_flap_penalty,
-        soft_tenure_hangover_s=soft_tenure_hangover_s)[-1]
+        soft_tenure_hangover_s=soft_tenure_hangover_s,
+        soft_reuse_split=soft_reuse_split)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

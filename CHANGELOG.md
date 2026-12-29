@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **Reuse-threshold split** (`soft_reuse_split=False`,
+  example 66): flap damping raised the admission bar, but
+  a slot that already churned could still seed a return at
+  its aged ratio. BGP suppress/reuse are different
+  thresholds, so with the split on a soft restore must
+  also clear aged ratio >= floor + flap_score/2 (score
+  decayed to the return), else it restores priming at the
+  floor cap only (`bank_reuse_demoted`). Admission stops
+  new churn; the reuse split stops old churn seeding. It
+  prices the flap score and raises if set without
+  `soft_flap_penalty` instead of silently doing nothing.
+  Default off is tenure hangover exactly; wired through
+  `next_context` and `senses_context_carry`.
+  Tests 746 -> 753.
 - **Tenure hangover** (`soft_tenure_hangover_s=0.0`,
   example 65): flap damping prices a churning slot, but a
   tail banked a fraction of a second ago could still be

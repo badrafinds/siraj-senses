@@ -93,6 +93,7 @@ missing and what it would unlock instead of faking a result
 - [63_fading_schmitt_admission.py](63_fading_schmitt_admission.py) — fading Schmitt admission: hysteresis margin stops crossover thrash and fades with incumbent age
 - [64_flap_penalty_margin.py](64_flap_penalty_margin.py) — flap-penalty margin: each soft-slot flip raises the next bar (route-flap damping), score decays and is capped
 - [65_tenure_hangover.py](65_tenure_hangover.py) — tenure hangover: a newborn soft incumbent demands a clear win, extra bar fades with tenure
+- [66_reuse_threshold_split.py](66_reuse_threshold_split.py) — reuse-threshold split: churned slot primes at floor cap unless aged ratio clears floor + flap score/2
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
