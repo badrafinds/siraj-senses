@@ -482,6 +482,8 @@ def tool_schemas():
                          "soft_flap_two_arming":
                              {"type": "boolean"},
                          "soft_flap_keep_priced":
+                             {"type": "boolean"},
+                         "soft_flap_two_half_life":
                              {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1407,6 +1409,9 @@ def dispatch(name, args=None, senses=None):
                         "soft_flap_two_arming", False)),
                     soft_flap_keep_priced=bool(args.get(
                         "soft_flap_keep_priced",
+                        False)),
+                    soft_flap_two_half_life=bool(args.get(
+                        "soft_flap_two_half_life",
                         False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}

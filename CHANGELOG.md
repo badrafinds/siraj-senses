@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Two-half-life decay** (`soft_flap_two_half_life=False`,
+  example 77): the flap score decayed at half-life
+  return-window/2 whether the slot seeded clean returns or
+  nobody spoke -- idle time forgave as fast as observed
+  stability. BGP damping uses different half-lives for
+  reachable vs unreachable routes, and reputation decay
+  exists to force continuous good behaviour. With the dial
+  on, the quarter-window after each soft restore that
+  actually seeds a return decays at the usual half-life
+  (window/2), idle stretches at half-life window, twice as
+  slow; overlapping active stretches merge, never
+  double-count, and a keep-priced dwell still holds full
+  price first. Bounded, never a permanent floor. It prices
+  the flap penalty and raises if set without
+  `soft_flap_penalty` above 0. Default off decays uniformly
+  exactly; wired through `next_context` and
+  `senses_context_carry`. Tests 826 -> 831.
 - **Per-claim vacuity attribution** (`per_claim_vacuity=False`,
   example 76): session-global ignorance priced every claim
   alike, but modality importance is claim-dependent -- a missing

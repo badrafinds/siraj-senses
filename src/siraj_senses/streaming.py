@@ -423,7 +423,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_flap_one_cut=False,
                        soft_single_clock_waiver=False,
                        soft_flap_two_arming=False,
-                       soft_flap_keep_priced=False):
+                       soft_flap_keep_priced=False,
+                       soft_flap_two_half_life=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -708,7 +709,24 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     probe-success halving does not restart a dwell, earned
     recovery is not a new offence. It prices the flap
     penalty, so it needs ``soft_flap_penalty`` above 0;
-    alone it raises. When the
+    alone it raises.
+    Two-half-life decay (``soft_flap_two_half_life``,
+    default off = exactly the rule above): BGP damping
+    implementations use different half-lives for reachable
+    vs unreachable routes, and reputation decay exists to
+    force continuous good behaviour -- idle time is not
+    observed stability. Today the flap score decays at
+    half-life return-window/2 whether the slot seeded
+    clean returns or nobody spoke. With the dial on, a
+    stretch of return-window/4 after each soft restore
+    that actually seeds a return decays at the usual
+    half-life (window/2), while idle stretches decay at
+    half-life window, twice as slow: forgiveness is
+    earned by use, not by absence. Overlapping active
+    stretches merge, never double-count; a keep-priced
+    dwell still holds full price first. It prices the
+    flap penalty, so it needs ``soft_flap_penalty``
+    above 0; alone it raises. When the
     incoming turn is itself soft, the cap is the weaker of
     the two ratios (weakest link, not a product: one boundary
     doubt should not be charged twice).
@@ -832,6 +850,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_flap_keep_priced needs soft_flap_penalty "
             "above 0")
+    if not isinstance(soft_flap_two_half_life, bool):
+        raise ValueError(
+            "soft_flap_two_half_life must be a bool")
+    if soft_flap_two_half_life and soft_flap_penalty == 0:
+        raise ValueError(
+            "soft_flap_two_half_life needs "
+            "soft_flap_penalty above 0")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -888,8 +913,33 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         # hold_until, not at the charge moment.
         since = max(st["at"], st.get("hold_until",
                                      st["at"]))
+        if not soft_flap_two_half_life or at <= since:
+            return st["score"] * (0.5 ** (
+                max(0.0, at - since) / half))
+        # Two half-lives: window/4 after each seeding
+        # restore is active (half-life window/2); the
+        # rest is idle (half-life window). Merge active
+        # stretches so overlap never double-counts.
+        window = speaker_return_max_gap_s
+        active = 0.0
+        cur_lo = cur_hi = None
+        for use in sorted(flap_uses.get(spk, ())):
+            lo = max(since, use)
+            hi = min(at, use + window / 4.0)
+            if hi <= lo:
+                continue
+            if cur_lo is None:
+                cur_lo, cur_hi = lo, hi
+            elif lo <= cur_hi:
+                cur_hi = max(cur_hi, hi)
+            else:
+                active += cur_hi - cur_lo
+                cur_lo, cur_hi = lo, hi
+        if cur_lo is not None:
+            active += cur_hi - cur_lo
+        idle = (at - since) - active
         return st["score"] * (0.5 ** (
-            max(0.0, at - since) / half))
+            active / half + idle / window))
 
     bank = {}  # speaker -> {text, end, index} last trusted turn
     soft_bank = {}  # speaker -> same + ratio, soft turns only
@@ -899,6 +949,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     reopened = set()  # probe failed: next restore demotes
     flap_charged = {}  # speaker -> charge time, this round
     flap_pending = {}  # speaker -> first (free) flip time
+    flap_uses = {}  # speaker -> [soft-restore start times]
     for index, item in enumerate(history):
         start, end = float(item["start"]), float(item["end"])
         if end < start:
@@ -1011,6 +1062,11 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         start - soft_banked["end"], 3)
                     bank_ratio = _aged_ratio(
                         bank_stored_ratio, bank_age_s)
+                    if soft_flap_two_half_life:
+                        # The slot seeded a return: this
+                        # stretch is observed stability.
+                        flap_uses.setdefault(
+                            cur_spk, []).append(start)
                     if soft_reuse_split:
                         reuse_bar = (
                             reanchor_prompt_ratio
@@ -1338,7 +1394,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_flap_one_cut=False,
                  soft_single_clock_waiver=False,
                  soft_flap_two_arming=False,
-                 soft_flap_keep_priced=False):
+                 soft_flap_keep_priced=False,
+                 soft_flap_two_half_life=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1381,7 +1438,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_flap_two_arming=
         soft_flap_two_arming,
         soft_flap_keep_priced=
-        soft_flap_keep_priced)[-1]
+        soft_flap_keep_priced,
+        soft_flap_two_half_life=
+        soft_flap_two_half_life)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

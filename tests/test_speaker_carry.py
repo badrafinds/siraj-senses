@@ -1537,5 +1537,98 @@ class KeepPricedFor(unittest.TestCase):
         self.assertEqual(out["plan"][-1]["source_index"], 1)
 
 
+class TwoHalfLifeDecay(unittest.TestCase):
+    # soft_flap_two_half_life: window/4 after a seeding
+    # soft restore decays at half-life window/2 (15s);
+    # idle stretches at half-life window (30s).
+    def a(self, start, flip):
+        return {"start": start, "end": start + 2,
+                "speaker": "A", "decision": "accept",
+                "boundary_flip_s": flip,
+                "text": f"A soft {start}"}
+
+    def b(self, start):
+        return {"start": start, "end": start + 1.5,
+                "speaker": "B", "decision": "accept",
+                "text": "B"}
+
+    def finish(self, hist):
+        hist = hist + [self.b(hist[-1]["end"] + 0.3)]
+        hist.append({"start": hist[-1]["end"] + 0.3,
+                     "end": hist[-1]["end"] + 2,
+                     "speaker": "A",
+                     "decision": "accept",
+                     "boundary_flip_s": 0.61,
+                     "text": "A returns"})
+        return hist
+
+    def kw(self, **extra):
+        return {"soft_flap_penalty": 0.05,
+                "soft_bank_decay": False, **extra}
+
+    def test_idle_time_forgives_slower(self):
+        # Charge .05 at 2.3, incumbent ratio .625.
+        # Challenger .225 (ratio .656) at 17.3: default
+        # decayed score .025 admits; idle half-life 30
+        # leaves .035, bar .660 holds it.
+        hist = self.finish([self.a(0, 0.12),
+                            self.a(2.3, 0.20),
+                            self.a(17.3, 0.225)])
+        plan = context_carry_plan(hist, **self.kw())
+        self.assertEqual(plan[-1]["source_index"], 2)
+        plan = context_carry_plan(
+            hist, **self.kw(soft_flap_two_half_life=True))
+        self.assertEqual(plan[-1]["source_index"], 1)
+
+    def test_seeding_return_earns_fast_decay(self):
+        # Same challenger, but the slot seeded a return
+        # at 6.4 (soft turn itself turned away): active
+        # 7.5s + idle 7.5s leaves score .030, bar .655,
+        # challenger admitted -- use earns forgiveness.
+        hist = self.finish([self.a(0, 0.12),
+                            self.a(2.3, 0.20),
+                            self.b(4.6), self.a(6.4, 0.12),
+                            self.b(8.7),
+                            self.a(17.3, 0.225)])
+        plan = context_carry_plan(
+            hist, **self.kw(soft_flap_two_half_life=True))
+        self.assertEqual(plan[-1]["source_index"], 5)
+
+    def test_long_idle_still_decays(self):
+        # Bounded, never a floor: 60s idle is two idle
+        # half-lives, score .0125, challenger admitted.
+        hist = self.finish([self.a(0, 0.12),
+                            self.a(2.3, 0.20),
+                            self.a(62.3, 0.225)])
+        plan = context_carry_plan(
+            hist, **self.kw(soft_flap_two_half_life=True))
+        self.assertEqual(plan[-1]["source_index"], 2)
+
+    def test_alone_and_invalid_raise(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_flap_two_half_life=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_flap_two_half_life=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.finish([self.a(0, 0.12),
+                            self.a(2.3, 0.20),
+                            self.a(17.3, 0.225)])
+        entry = next_context(
+            hist[:-1], hist[-1]["start"], next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_flap_two_half_life=True))
+        self.assertEqual(entry["source_index"], 1)
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.05,
+            "soft_bank_decay": False,
+            "soft_flap_two_half_life": True})
+        self.assertEqual(out["plan"][-1]["source_index"], 1)
+
+
 if __name__ == "__main__":
     unittest.main()
