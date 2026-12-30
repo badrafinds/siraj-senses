@@ -2202,5 +2202,108 @@ class AllowanceDiscountedReceipts(unittest.TestCase):
             for e in judged))
 
 
+class DrainingAllowance(unittest.TestCase):
+    def setUp(self):
+        base = CumulativeProbeReceipts()
+        self.hist = base.hist
+        self.kw = base.kw
+    # soft_probe_drain: true CUSUM recursion --
+    # sub-k turns drain banked receipts instead of
+    # adding zero, so padding costs receipts.
+    def judged4(self, plan):
+        return [(e["bank_probe_credit"],
+                 e["bank_probe_receipts"],
+                 e["bank_probe_receipt_added"],
+                 e["bank_probe_receipt_drained"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+    def run_durs(self, durs, drain):
+        return self.judged4(context_carry_plan(
+            self.hist(durs),
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05,
+                      soft_probe_drain=drain)))
+
+    def test_padding_costs_the_crossing(self):
+        # Genuine, trivial, genuine, genuine crosses
+        # without drain (0.252) and does not with it
+        # (0.216): the trivial turn drained 0.053.
+        durs = [0.15, 0.0, 0.15, 0.15]
+        self.assertGreater(
+            self.run_durs(durs, False)[-1][0], 0.25)
+        got = self.run_durs(durs, True)
+        self.assertEqual(got[1], (0.0, 0.034, -0.053, 0.053))
+        self.assertEqual(got[-1][0], 0.0)
+        self.assertEqual(got[-1][1], 0.216)
+
+    def test_one_trivial_turn_never_voids(self):
+        # Max drain per turn is k/(1-k) = 0.053, so a
+        # near-full ledger survives one trivial turn.
+        got = self.run_durs([0.15, 0.15, 0.0], True)
+        self.assertEqual(got[1][1], 0.192)
+        self.assertEqual(got[2][1], 0.106)
+        self.assertGreater(got[2][1], 0.0)
+
+    def test_sustained_padding_drains_to_floor(self):
+        got = self.run_durs(
+            [0.15, 0.15, 0.0, 0.0, 0.0, 0.0], True)
+        self.assertTrue(all(r[1] >= 0.0 for r in got))
+        self.assertEqual(got[-1][1], 0.0)
+        # At the floor nothing more is removed.
+        self.assertEqual(got[-1][3], 0.0)
+
+    def test_floor_is_not_debt(self):
+        # A trivial turn first creates no negative
+        # balance: genuine turns then cross exactly
+        # as they do with no padding before them.
+        got = self.run_durs([0.0, 0.15, 0.15, 0.15], True)
+        self.assertEqual(got[0], (0.0, 0.0, -0.053, 0.0))
+        self.assertEqual(got[-1][0], 0.264)
+
+    def test_default_off_is_allowance_exactly(self):
+        got = self.run_durs([0.15, 0.0, 0.15, 0.15], False)
+        self.assertTrue(all(
+            r[2] >= 0.0 and r[3] == 0.0 for r in got))
+        self.assertEqual(got[1][1], 0.087)
+
+    def test_alone_and_invalid_raise(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan([], soft_probe_drain=True)
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], **self.kw(soft_probe_cumulative=True,
+                              soft_probe_drain=True))
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=0.05,
+                        soft_probe_drain=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist([0.15, 0.0, 0.15, 0.15])
+        entry = next_context(
+            hist[:4], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05,
+                      soft_probe_drain=True))
+        self.assertTrue(entry["bank_probe_started"])
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            judged[1]["bank_probe_receipt_drained"], 0.053)
+        self.assertEqual(judged[-1]["bank_probe_credit"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

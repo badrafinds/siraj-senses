@@ -428,7 +428,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_flap_cause_tagged=False,
                        soft_probe_workload=False,
                        soft_probe_cumulative=False,
-                       soft_probe_allowance=0.0):
+                       soft_probe_allowance=0.0,
+                       soft_probe_drain=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -823,6 +824,27 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     increment) on evaluated probe turns. It
     discounts cumulative receipts, so it needs
     ``soft_probe_cumulative``; alone it raises.
+    Draining allowance (``soft_probe_drain``, default
+    off = exactly the rule above): the per-receipt
+    max(0, ...) above means trivial turns add zero
+    but never erode banked genuine receipts, so
+    padding genuine turns with trivial ones costs
+    only time. True CUSUM recursion S=max(0,S+z-k)
+    lets sub-k observations drain the balance. With
+    the dial on the increment is signed,
+    (workload-k)/(1-k), and the ledger is floored
+    at 0: a 0-workload turn drains k/(1-k) (0.053
+    at k=0.05), so one trivial turn can never void
+    a near-full ledger, but sustained padding eats
+    it. Only the probed speaker's own solid turns
+    reach this ledger, so nobody else can drain
+    it. Entries report the signed
+    ``bank_probe_receipt_added`` (negative when
+    draining) and ``bank_probe_receipt_drained``
+    (the amount actually removed, after the floor).
+    It drains an allowance ledger, so it needs
+    ``soft_probe_allowance`` above 0; alone it
+    raises.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -982,6 +1004,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_allowance needs "
             "soft_probe_cumulative")
+    if not isinstance(soft_probe_drain, bool):
+        raise ValueError(
+            "soft_probe_drain must be a bool")
+    if soft_probe_drain and not soft_probe_allowance:
+        raise ValueError(
+            "soft_probe_drain needs "
+            "soft_probe_allowance above 0")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1145,6 +1174,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_credit": None,
                          "bank_probe_receipts": None,
                          "bank_probe_receipt_added": None,
+                         "bank_probe_receipt_drained": None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1329,6 +1359,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_credit": None,
                          "bank_probe_receipts": None,
                          "bank_probe_receipt_added": None,
+                         "bank_probe_receipt_drained": None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1576,12 +1607,21 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         - prior_at)
                                     / half))
                                 if half > 0 else 0.0)
-                            added = (max(
-                                0.0, workload
-                                - soft_probe_allowance)
-                                / (1.0
-                                   - soft_probe_allowance))
-                            total = decayed + added
+                            if soft_probe_drain:
+                                added = ((workload
+                                    - soft_probe_allowance)
+                                    / (1.0
+                                       - soft_probe_allowance))
+                            else:
+                                added = (max(
+                                    0.0, workload
+                                    - soft_probe_allowance)
+                                    / (1.0
+                                       - soft_probe_allowance))
+                            total = max(0.0,
+                                        decayed + added)
+                            drained = max(
+                                0.0, decayed - total)
                             credit = (min(1.0, total)
                                       if total >= 0.25
                                       else 0.0)
@@ -1597,6 +1637,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                             plan[index][
                                 "bank_probe_receipt_added"] = \
                                 round(added, 3)
+                            plan[index][
+                                "bank_probe_receipt_drained"] = \
+                                round(drained, 3)
                         plan[index][
                             "bank_probe_workload"] = \
                             round(workload, 3)
@@ -1688,7 +1731,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_flap_cause_tagged=False,
                  soft_probe_workload=False,
                  soft_probe_cumulative=False,
-                 soft_probe_allowance=0.0):
+                 soft_probe_allowance=0.0,
+                 soft_probe_drain=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1741,7 +1785,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_cumulative=
         soft_probe_cumulative,
         soft_probe_allowance=
-        soft_probe_allowance)[-1]
+        soft_probe_allowance,
+        soft_probe_drain=soft_probe_drain)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

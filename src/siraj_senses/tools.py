@@ -494,7 +494,9 @@ def tool_schemas():
                          "soft_probe_allowance":
                              {"type": "number",
                               "minimum": 0,
-                              "exclusiveMaximum": 0.25}}}},
+                              "exclusiveMaximum": 0.25},
+                         "soft_probe_drain":
+                             {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1450,7 +1452,9 @@ def dispatch(name, args=None, senses=None):
                         False)),
                     soft_probe_allowance=float(args.get(
                         "soft_probe_allowance",
-                        0.0)))}
+                        0.0)),
+                    soft_probe_drain=bool(args.get(
+                        "soft_probe_drain", False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

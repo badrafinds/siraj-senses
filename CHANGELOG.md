@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Draining allowance** (run #90): allowance-discounted
+  receipts made a trivial turn add exactly zero, but banked
+  genuine receipts survived it -- padding genuine turns with
+  trivial ones cost only time. `soft_probe_drain=True`
+  (default off = allowance rule exactly, needs
+  `soft_probe_allowance` above 0) is true CUSUM recursion
+  S=max(0,S+z-k): the increment is signed
+  (workload-k)/(1-k), a trivial turn drains k/(1-k)
+  (0.053 at k=0.05), the ledger floors at 0 so padding is
+  never debt, and one trivial turn can never void a
+  near-full ledger while sustained padding eats it
+  (genuine/trivial/genuine/genuine crosses at 0.252
+  without drain, stalls at 0.216 with it). Only the probed
+  speaker's own solid turns reach the ledger. Entries
+  report signed `bank_probe_receipt_added` and
+  `bank_probe_receipt_drained`; wired through next_context
+  + senses_context_carry (+schema). Example 88.
+  Tests 905 -> 912.
 - **Whitewashing fingerprint** (run #89): credibility is keyed by
   source label and cold start is a neutral 1.0, so a discounted
   source renamed overnight laundered its record (the whitewashing
