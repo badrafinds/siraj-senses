@@ -235,6 +235,26 @@ Reported as ``double_fault_banked`` +
 ``double_fault_weights`` + ``double_fault_rho`` +
 ``double_fault_n_eff`` + ``double_fault_faults`` beside
 the dissent bank, so the escrow stays auditable.
+
+``expected_coincidence_baseline=True`` (needs
+``double_fault_clawback``): clawback charges every double
+fault, but coincidence is expected under independence at
+the pair's own refutation base rates -- Eckhardt & Lee
+(1985) modelled coincident errors arising from variation
+in input difficulty, so some shared failure is arithmetic,
+not correlation. Only excess coincidence proves the pair
+fails together more than its base rates predict. Over
+verified outcome events both witnesses were exposed to
+(same timestamp, either verdict), expected =
+refuted_a * refuted_b / exposed, shrunk toward 0 on thin
+exposure by exposed/(exposed+2); the clawback charges
+max(0, faults - expected) credits (fractional dissent
+allowed). A flaky-but-independent pair is not taxed for
+arithmetic; a reliable pair failing together is taxed
+nearly in full. Never more relief than dissent-proven,
+never less than clawback. Reported as
+``expected_coincidence_banked`` + ``_weights`` + ``_rho``
++ ``_n_eff`` + ``_expected`` beside the clawback bank.
 """
 import time
 
@@ -397,7 +417,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               witness_diversity=False,
                               correlation_ceiling=False,
                               dissent_proven_independence=False,
-                              double_fault_clawback=False):
+                              double_fault_clawback=False,
+                              expected_coincidence_baseline=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -451,6 +472,13 @@ def credibility_from_sessions(sessions, outcomes=(),
     if double_fault_clawback and not dissent_proven_independence:
         raise ValueError("double_fault_clawback needs "
                          "dissent_proven_independence")
+    if not isinstance(expected_coincidence_baseline, bool):
+        raise ValueError("expected_coincidence_baseline "
+                         "must be a bool")
+    if expected_coincidence_baseline and \
+            not double_fault_clawback:
+        raise ValueError("expected_coincidence_baseline "
+                         "needs double_fault_clawback")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -471,6 +499,16 @@ def credibility_from_sessions(sessions, outcomes=(),
             for b in ordered[i + 1:]:
                 fault_events.append((ts, frozenset((a, b))))
     fault_events.sort(key=lambda item: item[0])
+    # Verified outcome events for the coincidence baseline:
+    # sources sharing a timestamp were exposed to one event,
+    # whatever their verdicts. Refuted wins a duplicate.
+    outcome_events = {}
+    for o in outcomes:
+        if o.get("ts"):
+            ev = outcome_events.setdefault(o["ts"], {})
+            ev[o["source"]] = ev.get(o["source"], False) \
+                or not o["verified"]
+    outcome_events = sorted(outcome_events.items())
     if now is None:
         stamps = [e.ts for s in sessions for e in s]
         stamps += [o.get("ts") or 0 for o in outcomes]
@@ -509,7 +547,11 @@ def credibility_from_sessions(sessions, outcomes=(),
             "claw_paid": {}, "claw_credit": 0.0,
             "claw_weights": {}, "claw_rho": {},
             "claw_n_eff": {}, "claw_counts": {},
-            "co_claw": {}})
+            "co_claw": {},
+            "exp_paid": {}, "exp_credit": 0.0,
+            "exp_weights": {}, "exp_rho": {},
+            "exp_n_eff": {}, "exp_counts": {},
+            "co_exp": {}})
 
     for session_idx, events in enumerate(sessions):
         if not events:
@@ -571,6 +613,42 @@ def credibility_from_sessions(sessions, outcomes=(),
                          for s in seen_sources}
         prior_fault_counts = {
             s: sum(fault_counts.get(frozenset((a, b)), 0)
+                   for i, a in enumerate(
+                       slot(s)["corr_witness_sessions"])
+                   for b in list(
+                       slot(s)["corr_witness_sessions"])[i + 1:])
+            for s in seen_sources}
+        # Expected coincidence as-of this session: per pair,
+        # exposure/refutations over shared verified events;
+        # only faults above the shrunk base-rate expectation
+        # claw back dissent credit.
+        pair_stats = {}
+        for ts, ev in outcome_events:
+            if ts > session_start:
+                break
+            ordered = sorted(ev)
+            for i, a in enumerate(ordered):
+                for b in ordered[i + 1:]:
+                    st = pair_stats.setdefault(
+                        frozenset((a, b)), [0, 0, 0])
+                    st[0] += 1
+                    st[1] += 1 if ev[a] else 0
+                    st[2] += 1 if ev[b] else 0
+        excess_counts, expected_counts = {}, {}
+        for pair, (exposed, ref_a, ref_b) in \
+                pair_stats.items():
+            expected = (ref_a * ref_b / exposed
+                        * exposed / (exposed + 2.0))
+            expected_counts[pair] = expected
+            excess_counts[pair] = max(
+                0.0, fault_counts.get(pair, 0) - expected)
+        prior_exp = {s: _correlation_stats(
+            slot(s), dissent_pairs, excess_counts)
+            for s in seen_sources}
+        prior_co_exp = {s: dict(slot(s)["co_exp"])
+                        for s in seen_sources}
+        prior_expected_counts = {
+            s: sum(expected_counts.get(frozenset((a, b)), 0.0)
                    for i, a in enumerate(
                        slot(s)["corr_witness_sessions"])
                    for b in list(
@@ -848,6 +926,30 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["claw_paid"][partner] = (
                     t["claw_paid"].get(partner, 0.0) + claw_paid)
                 t["claw_credit"] += claw_paid
+                # Baseline twin: same slice, but only double
+                # faults above the pair's base-rate expected
+                # coincidence claw back -- flaky independence
+                # is not taxed for arithmetic.
+                exp_rho, exp_n_eff, exp_total = \
+                    prior_exp.get(partner, (0.0, 0.0, 0.0))
+                exp_independent = max(
+                    0.0, exp_total
+                    - prior_co_exp.get(partner, {}).get(
+                        source, 0.0))
+                exp_weight = ((exp_independent + 1)
+                              / (exp_independent + 3))
+                t["exp_weights"][partner] = exp_weight
+                t["exp_rho"][partner] = exp_rho
+                t["exp_n_eff"][partner] = exp_n_eff
+                t["exp_counts"][partner] = \
+                    prior_expected_counts.get(partner, 0.0)
+                exp_room = PARTNER_CAP - t["exp_paid"].get(
+                    partner, 0.0)
+                exp_paid = max(
+                    0.0, min(weighted * exp_weight, exp_room))
+                t["exp_paid"][partner] = (
+                    t["exp_paid"].get(partner, 0.0) + exp_paid)
+                t["exp_credit"] += exp_paid
                 t["partner_sessions"][partner] = repeats + 1
 
         # Journaled dissent: every pair of sources sharing a
@@ -889,12 +991,17 @@ def credibility_from_sessions(sessions, outcomes=(),
                 0.0, _correlation_stats(
                     t, dissent_pairs, fault_counts)[2]
                 - prior_claw.get(source, (0.0, 0.0, 0.0))[2])
+            exp_delta = max(
+                0.0, _correlation_stats(
+                    t, dissent_pairs, excess_counts)[2]
+                - prior_exp.get(source, (0.0, 0.0, 0.0))[2])
             co = t["co_sessions"]
             co_sub = t["co_substance"]
             co_wit = t["co_witness_substance"]
             co_corr = t["co_corr"]
             co_dissent = t["co_dissent"]
             co_claw = t["co_claw"]
+            co_exp = t["co_exp"]
             for other in seen_sources - {source}:
                 co[other] = co.get(other, 0) + 1
                 co_sub[other] = (co_sub.get(other, 0.0)
@@ -907,6 +1014,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                                      + dissent_delta)
                 co_claw[other] = (co_claw.get(other, 0.0)
                                   + claw_delta)
+                co_exp[other] = (co_exp.get(other, 0.0)
+                                 + exp_delta)
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -955,7 +1064,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     continue  # relabel gains nothing; own record
                 forgiven = 0.0
                 if inheritance_forgiveness:
-                    banked = (ct["claw_credit"]
+                    banked = (ct["exp_credit"]
+                              if expected_coincidence_baseline
+                              else ct["claw_credit"]
                               if double_fault_clawback
                               else ct["dissent_credit"]
                               if dissent_proven_independence
@@ -1082,6 +1193,29 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                     p: w for p, w in sorted(
                                                         ct["claw_counts"]
                                                         .items())}
+                                                if expected_coincidence_baseline:
+                                                    cand["expected_coincidence_banked"] = \
+                                                        round(ct["exp_credit"], 4)
+                                                    cand["expected_coincidence_weights"] = {
+                                                        p: round(w, 4)
+                                                        for p, w in sorted(
+                                                            ct["exp_weights"]
+                                                            .items())}
+                                                    cand["expected_coincidence_rho"] = {
+                                                        p: round(w, 4)
+                                                        for p, w in sorted(
+                                                            ct["exp_rho"]
+                                                            .items())}
+                                                    cand["expected_coincidence_n_eff"] = {
+                                                        p: round(w, 4)
+                                                        for p, w in sorted(
+                                                            ct["exp_n_eff"]
+                                                            .items())}
+                                                    cand["expected_coincidence_expected"] = {
+                                                        p: round(w, 4)
+                                                        for p, w in sorted(
+                                                            ct["exp_counts"]
+                                                            .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -1112,6 +1246,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["dissent_proven_independence"] = True
     if double_fault_clawback:
         report["double_fault_clawback"] = True
+    if expected_coincidence_baseline:
+        report["expected_coincidence_baseline"] = True
     return report
 
 

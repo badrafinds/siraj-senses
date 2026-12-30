@@ -133,6 +133,7 @@ missing and what it would unlock instead of faking a result
 - [103_repair_offer.py](103_repair_offer.py) — restricted-offer ledger: "you mean X?" charges open rate, holds category difference; confirmation forfeits escrow, next initiator collects it, silence expires uncharged
 - [104_double_fault.py](104_double_fault.py) — double-fault clawback: dissent relief escrowed against shared failure, each coincident verified refutation claws back one dissent credit
 - [105_offer_overlap.py](105_offer_overlap.py) — candidate-overlap weighted settlement: partial repeat forfeits its share of offer escrow, collects the unconfirmed remainder; full confirms, zero expires uncharged
+- [106_expected_coincidence.py](106_expected_coincidence.py) — expected-coincidence baseline: only double faults above base-rate expected coincidence claw back dissent; flaky independence untaxed, reliable pairs failing together taxed
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

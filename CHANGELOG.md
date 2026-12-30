@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Expected-coincidence baseline** (run #107): clawback
+  charged every double fault, but coincidence is expected
+  under independence at the pair's own refutation base
+  rates -- Eckhardt & Lee (1985) modelled coincident
+  errors arising from variation in input difficulty, so
+  some shared failure is arithmetic, not correlation.
+  `expected_coincidence_baseline=True` (default off =
+  clawback exactly, needs it) charges only excess:
+  expected = refuted_a x refuted_b / exposed over verified
+  outcome events both witnesses were exposed to, shrunk
+  exposed/(exposed+2), clawback = max(0, faults -
+  expected), fractional dissent allowed, as-of only.
+  Bloc x4 + 4 splits + 2 double faults in 8 shared
+  events: flaky pair (each refuted 4/8, expected 1.6)
+  rho 0.3509 / weight 0.5536, reliable pair (expected
+  0.4) rho 0.4167 / 0.5467, clawback charged both rho
+  0.4444; faults-only exposure still charges (shrink).
+  Entries report `expected_coincidence_banked` /
+  `_weights` / `_rho` / `_n_eff` / `_expected`; wired
+  through journal.credibility + senses_credibility.
+  Example 106. Tests 1042 -> 1049.
 - **Candidate-overlap weighted settlement** (run #106):
   offer confirmation was binary -- one exact candidate
   token forfeited the whole escrow -- but acceptance

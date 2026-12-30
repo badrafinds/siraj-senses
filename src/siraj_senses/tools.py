@@ -724,7 +724,12 @@ def tool_schemas():
          "refuted by verified outcomes at the same "
          "timestamp) claws back one dissent credit, so "
          "theatrical splits that still fail together "
-         "earn nothing. "
+         "earn nothing; "
+         "expected_coincidence_baseline=true (needs "
+         "clawback) charges only double faults above "
+         "the pair's base-rate expected coincidence "
+         "over shared verified events, so flaky "
+         "independence is not taxed for arithmetic. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1665,6 +1670,14 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "double_fault_"
                                         "clawback must be "
                                         "true or false"}
+                    baseline = args.get(
+                        "expected_coincidence_baseline",
+                        False)
+                    if not isinstance(baseline, bool):
+                        return {"error": "bad_request",
+                                "hint": "expected_"
+                                        "coincidence_baseline "
+                                        "must be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1676,7 +1689,8 @@ def dispatch(name, args=None, senses=None):
                         witness_diversity=witness,
                         correlation_ceiling=ceiling,
                         dissent_proven_independence=dissent,
-                        double_fault_clawback=clawback)
+                        double_fault_clawback=clawback,
+                        expected_coincidence_baseline=baseline)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
