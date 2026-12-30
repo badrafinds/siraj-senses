@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Escrow content gate** (run #94): escrowed drain forgave any
+  trivial turn the next genuine turn redeemed, including a
+  correction. `soft_probe_escrow_content_gate=True` (default
+  off = escrow exactly, needs `soft_probe_escrow`) prices the
+  escrow by the trivial turn's own text, lookup only: pure
+  continuers (mm-hmm, uh-huh) escrow in full (0.053 held,
+  0.044 returned, crosses at 0.252), negative/correction
+  tokens (uh-uh, nuh-uh, mm-mm, no) drain permanently with
+  no escrow (stalls at 0.216, exactly the draining outcome)
+  -- a correction is evidence about the probe, not reception
+  feedback -- hesitation fillers (uh, um) escrow at half
+  (0.026 held, 0.022 returned), and ambiguous yeah/okay/right
+  plus anything unrecognised escrow in full as `unknown`:
+  never punish what we cannot classify. Entries report
+  `bank_probe_escrow_gate` on draining turns; wired through
+  next_context + senses_context_carry (+schema). Example 92.
+  Tests 933 -> 940.
 - **Partner-diversity forgiveness** (run #93): banked unique
   proof could be farmed by one friendly weak partner -- a
   0.5-confidence accomplice makes the candidate's unique credit

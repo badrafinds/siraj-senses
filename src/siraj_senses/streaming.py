@@ -403,6 +403,36 @@ def _is_overlapped(item, tolerance):
     return ratio is not None and float(ratio) > tolerance
 
 
+_ESCROW_CONTINUER = {"mhmm", "mm-hmm", "mm-hm", "mhm",
+                     "uh-huh", "mm hm", "mm hmm", "uh huh"}
+_ESCROW_CORRECTION = {"uh-uh", "nuh-uh", "mm-mm", "no",
+                      "uh uh", "nuh uh", "mm mm"}
+_ESCROW_FILLER = {"uh", "um", "er", "erm"}
+
+
+def _escrow_gate(text):
+    """Classify a trivial turn's text for escrow.
+
+    Pure continuers (mhmm, uh-huh) are reception
+    feedback; negative forms (uh-uh, nuh-uh, mm-mm,
+    no) are corrections -- evidence about the probe,
+    not feedback; hesitation fillers (uh, um) are
+    neither. Ambiguous tokens (yeah, okay, right --
+    agreement, answer or continuer by prosody) and
+    anything unrecognised stay "unknown": never
+    punish what we cannot classify. Lookup only.
+    """
+    t = " ".join(str(text or "").strip().lower()
+                 .strip(".,!?;:").split())
+    if t in _ESCROW_CONTINUER:
+        return "continuer"
+    if t in _ESCROW_CORRECTION:
+        return "correction"
+    if t in _ESCROW_FILLER:
+        return "filler"
+    return "unknown"
+
+
 def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        speaker_return_max_gap_s=30.0,
                        mask_prompt_digits=True,
@@ -430,7 +460,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_cumulative=False,
                        soft_probe_allowance=0.0,
                        soft_probe_drain=False,
-                       soft_probe_escrow=False):
+                       soft_probe_escrow=False,
+                       soft_probe_escrow_content_gate=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -871,6 +902,26 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     forgiveness is never silent. It escrows a
     drain, so it needs ``soft_probe_drain``;
     alone it raises.
+    Escrow content gate
+    (``soft_probe_escrow_content_gate``, default
+    off = escrow above exactly): escrow forgave
+    any trivial turn the next genuine turn
+    redeemed, including one that was a correction.
+    With the gate on, the trivial turn's own text
+    prices the escrow by lookup only: pure
+    continuers (mhmm, uh-huh) escrow in full,
+    negative/correction tokens (uh-uh, nuh-uh,
+    mm-mm, no) drain permanently with no escrow
+    -- a correction is evidence about the probe,
+    not reception feedback -- and hesitation
+    fillers (uh, um) escrow at half. Ambiguous
+    yeah/okay/right and any unrecognised short
+    text escrow in full as ``unknown``: never
+    punish what we cannot classify. Entries
+    report ``bank_probe_escrow_gate`` on turns
+    that drain, so the classification is
+    auditable. It gates an escrow, so it needs
+    ``soft_probe_escrow``; alone it raises.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -1044,6 +1095,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_escrow needs "
             "soft_probe_drain")
+    if not isinstance(soft_probe_escrow_content_gate,
+                      bool):
+        raise ValueError(
+            "soft_probe_escrow_content_gate "
+            "must be a bool")
+    if (soft_probe_escrow_content_gate
+            and not soft_probe_escrow):
+        raise ValueError(
+            "soft_probe_escrow_content_gate needs "
+            "soft_probe_escrow")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1212,6 +1273,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_escrow": None,
                          "bank_probe_escrow_returned": None,
                          "bank_probe_escrow_forfeited": None,
+                         "bank_probe_escrow_gate": None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1400,6 +1462,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_escrow": None,
                          "bank_probe_escrow_returned": None,
                          "bank_probe_escrow_forfeited": None,
+                         "bank_probe_escrow_gate": None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1687,6 +1750,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                             credit = (min(1.0, total)
                                       if total >= 0.25
                                       else 0.0)
+                            escrow_gate = None
                             if credit > 0:
                                 probe_receipts.pop(
                                     spk, None)
@@ -1697,8 +1761,20 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                     total, start)
                                 if (soft_probe_escrow
                                         and drained > 0):
-                                    probe_escrow[spk] = (
-                                        drained, start)
+                                    held_amt = drained
+                                    if soft_probe_escrow_content_gate:
+                                        escrow_gate = \
+                                            _escrow_gate(own)
+                                        if escrow_gate == \
+                                                "correction":
+                                            held_amt = 0.0
+                                        elif escrow_gate == \
+                                                "filler":
+                                            held_amt = \
+                                                drained / 2.0
+                                    if held_amt > 0:
+                                        probe_escrow[spk] = (
+                                            held_amt, start)
                             escrow_held = (
                                 probe_escrow.get(
                                     spk, (0.0, start))[0]
@@ -1722,6 +1798,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                             plan[index][
                                 "bank_probe_escrow_forfeited"] = \
                                 round(escrow_forfeited, 3)
+                            plan[index][
+                                "bank_probe_escrow_gate"] = \
+                                escrow_gate
                         plan[index][
                             "bank_probe_workload"] = \
                             round(workload, 3)
@@ -1816,7 +1895,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_probe_cumulative=False,
                  soft_probe_allowance=0.0,
                  soft_probe_drain=False,
-                 soft_probe_escrow=False):
+                 soft_probe_escrow=False,
+                 soft_probe_escrow_content_gate=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1871,7 +1951,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_allowance=
         soft_probe_allowance,
         soft_probe_drain=soft_probe_drain,
-        soft_probe_escrow=soft_probe_escrow)[-1]
+        soft_probe_escrow=soft_probe_escrow,
+        soft_probe_escrow_content_gate=
+        soft_probe_escrow_content_gate)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

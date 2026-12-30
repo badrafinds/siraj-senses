@@ -2426,5 +2426,124 @@ class EscrowedDrain(unittest.TestCase):
                          0.252)
 
 
+class EscrowContentGate(unittest.TestCase):
+    def setUp(self):
+        base = CumulativeProbeReceipts()
+        self.hist = base.hist
+        self.kw = base.kw
+    # soft_probe_escrow_content_gate: the trivial
+    # turn's text prices its escrow -- continuer
+    # full, correction none, filler half, unknown
+    # full (never punish the unclassifiable).
+    def run_text(self, trivial, gate=True):
+        h = self.hist([0.15, 0.0, 0.15, 0.15])
+        # A turns are indices 4, 6, 8, 10; the
+        # trivial second A turn is index 6.
+        h[6]["text"] = trivial
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=gate))
+        return [(e["bank_probe_credit"],
+                 e["bank_probe_receipts"],
+                 e["bank_probe_escrow"],
+                 e["bank_probe_escrow_returned"],
+                 e["bank_probe_escrow_gate"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_continuer_escrows_full_and_crosses(self):
+        got = self.run_text("Mm-hmm.")
+        self.assertEqual(got[1][2:], (0.053, 0.0,
+                                      "continuer"))
+        self.assertEqual(got[2][3], 0.044)
+        self.assertEqual(got[-1][0], 0.252)
+
+    def test_correction_drains_permanently(self):
+        for token in ("uh-uh", "nuh-uh", "mm-mm",
+                      "No!"):
+            got = self.run_text(token)
+            self.assertEqual(got[1][2:], (0.0, 0.0,
+                                          "correction"))
+            self.assertEqual(got[2][3], 0.0)
+            # Exactly the draining outcome.
+            self.assertEqual(got[-1][1], 0.216)
+            self.assertEqual(got[-1][0], 0.0)
+
+    def test_filler_escrows_half(self):
+        got = self.run_text("um")
+        self.assertEqual(got[1][2:], (0.026, 0.0,
+                                      "filler"))
+        self.assertEqual(got[2][3], 0.022)
+        self.assertEqual(got[-1][1], 0.234)
+
+    def test_unknown_and_ambiguous_escrow_full(self):
+        for token in ("yeah", "okay", "right",
+                      "something else"):
+            got = self.run_text(token)
+            self.assertEqual(got[1][2:], (0.053, 0.0,
+                                          "unknown"))
+            self.assertEqual(got[-1][0], 0.252)
+
+    def test_gate_only_on_draining_turn(self):
+        got = self.run_text("uh-huh")
+        self.assertEqual(
+            [r[4] for r in got],
+            [None, "continuer", None, None])
+
+    def test_default_off_is_escrow_exactly(self):
+        got = self.run_text("uh-uh", gate=False)
+        self.assertEqual(got[1][2:], (0.053, 0.0,
+                                      None))
+        self.assertEqual(got[-1][0], 0.252)
+
+    def test_alone_invalid_and_dispatch(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_escrow_content_gate=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=0.05,
+                        soft_probe_drain=True,
+                        soft_probe_escrow=True,
+                        soft_probe_escrow_content_gate=bad))
+        h = self.hist([0.15, 0.0, 0.15, 0.15])
+        h[6]["text"] = "uh-uh"
+        entry = next_context(
+            h[:4], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05,
+                      soft_probe_drain=True,
+                      soft_probe_escrow=True,
+                      soft_probe_escrow_content_gate=True))
+        self.assertTrue(entry["bank_probe_started"])
+        out = dispatch("senses_context_carry", {
+            "history": h, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True,
+            "soft_probe_escrow_content_gate": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            judged[1]["bank_probe_escrow_gate"],
+            "correction")
+        self.assertEqual(
+            judged[1]["bank_probe_escrow"], 0.0)
+        self.assertEqual(judged[-1]["bank_probe_credit"],
+                         0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

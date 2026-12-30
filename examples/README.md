@@ -119,6 +119,7 @@ missing and what it would unlock instead of faking a result
 - [89_inheritance_forgiveness.py](89_inheritance_forgiveness.py) — inheritance forgiveness: banked unique proof forgives an inherited whitewash penalty linearly, echo forgives nothing
 - [90_escrowed_drain.py](90_escrowed_drain.py) — escrowed drain: backchannel forgiven decayed, sustained padding forfeits
 - [91_partner_diversity.py](91_partner_diversity.py) — partner-diversity forgiveness: one accomplice stalls at half, varied partners clear it
+- [92_escrow_content_gate.py](92_escrow_content_gate.py) — escrow content gate: continuer full, correction none, filler half, unknown full
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
