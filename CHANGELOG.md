@@ -1,5 +1,14 @@
 # Changelog
 ## Unreleased
+- **Warnings-as-errors CI** (maintenance): the suite emitted
+  one `UserWarning: Duplicate name: 'a.txt'` on every run --
+  the duplicate-entry fixture in `test_document_facts` writing
+  its intentional duplicate. That test now expects the warning
+  explicitly, and the dependency-free CI matrix runs
+  `python -W error`, so a new warning from our own code
+  (deprecation, resource, duplicate) fails CI instead of
+  scrolling past. The documents job stays plain: third-party
+  warnings there are not ours to gate on. Tests unchanged (865).
 - **First-screen CI gate** (run #83): the README funnel is
   now a tested surface. Six docs-consistency tests fail CI
   if the hero/promise leave the first six lines, the proof

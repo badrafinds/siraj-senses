@@ -93,8 +93,12 @@ class ZipKinds(unittest.TestCase):
         self.assertFalse(f["parse_ready"])
 
     def test_traversal_and_duplicates(self):
-        path = make_zip([("../evil.txt", "x"), ("a.txt", "1"),
-                         ("a.txt", "2")], suffix=".zip")
+        # Duplicate entry is the fixture under test; zipfile warns
+        # on writing it. Expect that warning explicitly so the
+        # suite stays clean under `python -W error` (CI).
+        with self.assertWarnsRegex(UserWarning, "Duplicate name: 'a.txt'"):
+            path = make_zip([("../evil.txt", "x"), ("a.txt", "1"),
+                             ("a.txt", "2")], suffix=".zip")
         f = document_facts(path)
         self.assertEqual(f["traversal_entries"], ["../evil.txt"])
         self.assertEqual(f["duplicate_entries"], ["a.txt"])
