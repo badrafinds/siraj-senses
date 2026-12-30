@@ -131,6 +131,7 @@ missing and what it would unlock instead of faking a result
 - [101_repair_trajectory.py](101_repair_trajectory.py) — repair trajectory slope: huh? -> who? rising keeps x1.5, who? -> huh? falling jumps to x2, correction pins x2, continuer keeps the grade
 - [102_dissent_proven.py](102_dissent_proven.py) — dissent-proven independence: bloc witnesses that sometimes split earn back effective witnesses (rho discounted by agree/(agree+dissent)), never-splitting bloc keeps the ceiling exactly
 - [103_repair_offer.py](103_repair_offer.py) — restricted-offer ledger: "you mean X?" charges open rate, holds category difference; confirmation forfeits escrow, next initiator collects it, silence expires uncharged
+- [104_double_fault.py](104_double_fault.py) — double-fault clawback: dissent relief escrowed against shared failure, each coincident verified refutation claws back one dissent credit
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

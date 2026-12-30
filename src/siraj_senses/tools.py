@@ -715,7 +715,14 @@ def tool_schemas():
          "agree/(agree+dissent) from journaled conflicts "
          "between the witnesses, so a bloc that sometimes "
          "splits earns back effective witnesses while a bloc "
-         "that never splits keeps the ceiling exactly. "
+         "that never splits keeps the ceiling exactly; "
+         "double_fault_clawback=true (needs dissent) "
+         "escrows that relief against shared failure: "
+         "each journaled double fault (both witnesses "
+         "refuted by verified outcomes at the same "
+         "timestamp) claws back one dissent credit, so "
+         "theatrical splits that still fail together "
+         "earn nothing. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1645,6 +1652,13 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "dissent_proven_"
                                         "independence must be "
                                         "true or false"}
+                    clawback = args.get(
+                        "double_fault_clawback", False)
+                    if not isinstance(clawback, bool):
+                        return {"error": "bad_request",
+                                "hint": "double_fault_"
+                                        "clawback must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1655,7 +1669,8 @@ def dispatch(name, args=None, senses=None):
                         seeded_standing=seeded,
                         witness_diversity=witness,
                         correlation_ceiling=ceiling,
-                        dissent_proven_independence=dissent)
+                        dissent_proven_independence=dissent,
+                        double_fault_clawback=clawback)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

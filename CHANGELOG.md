@@ -1,5 +1,28 @@
 # Changelog
 ## Unreleased
+- **Double-fault clawback** (run #105): dissent relief
+  counted splits, but Kuncheva & Whitaker's double-fault
+  measure is the dark twin -- a pair that splits
+  theatrically yet fails together has proven shared
+  failure, not independence (Knight & Leveson 1986: 27
+  independently developed versions failed together far
+  more often than independence predicts).
+  `double_fault_clawback=True` (default off =
+  dissent-proven exactly, needs it) escrows relief
+  against shared failure: each journaled double fault --
+  both witnesses refuted by verified outcomes at the
+  same timestamp, one verified event -- claws back one
+  dissent credit before the rho discount
+  (dissent_eff = max(0, dissent - faults)), as-of the
+  pricing session, never retroactive; unverified
+  disagreement is never a fault, refutations at
+  different timestamps prove nothing. Bloc x4 + 4
+  splits: 0 faults rho 0.3333 / weight 0.5556, 2 faults
+  rho 0.4444 / 0.5439, 4+ faults restore the ceiling
+  0.6667 / 0.5238 exactly, never above it. Entries report
+  `double_fault_banked` / `_weights` / `_rho` / `_n_eff`
+  / `_faults`; wired through journal.credibility +
+  senses_credibility. Example 104. Tests 1028 -> 1035.
 - **Restricted-offer confirmation ledger** (run #104): the
   most specific repair initiator is a candidate
   understanding ("you mean the red car?") -- it risks a
