@@ -118,6 +118,7 @@ missing and what it would unlock instead of faking a result
 - [88_draining_allowance.py](88_draining_allowance.py) — draining allowance: padding costs receipts, ledger floors at 0, never debt
 - [89_inheritance_forgiveness.py](89_inheritance_forgiveness.py) — inheritance forgiveness: banked unique proof forgives an inherited whitewash penalty linearly, echo forgives nothing
 - [90_escrowed_drain.py](90_escrowed_drain.py) — escrowed drain: backchannel forgiven decayed, sustained padding forfeits
+- [91_partner_diversity.py](91_partner_diversity.py) — partner-diversity forgiveness: one accomplice stalls at half, varied partners clear it
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

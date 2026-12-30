@@ -657,7 +657,11 @@ def tool_schemas():
          "penalty instead of a clean 1.0; "
          "inheritance_forgiveness=true (needs the guard) "
          "lets banked unique-proof credit forgive that "
-         "penalty linearly, echo forgives nothing. "
+         "penalty linearly, echo forgives nothing; "
+         "partner_diversity=true (needs forgiveness) weights "
+         "banked credit by corroborating-partner history so "
+         "one accomplice cannot farm it (repeats x0.5, one "
+         "partner caps at half). "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1524,11 +1528,17 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "inheritance_forgiveness "
                                         "must be true or false"}
+                    diverse = args.get("partner_diversity", False)
+                    if not isinstance(diverse, bool):
+                        return {"error": "bad_request",
+                                "hint": "partner_diversity must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
                         whitewash_guard=whitewash,
-                        inheritance_forgiveness=forgive)
+                        inheritance_forgiveness=forgive,
+                        partner_diversity=diverse)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

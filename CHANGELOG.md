@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Partner-diversity forgiveness** (run #93): banked unique
+  proof could be farmed by one friendly weak partner -- a
+  0.5-confidence accomplice makes the candidate's unique credit
+  large every session, so a relabel + sockpuppet pair
+  manufactured forgiveness (agreement among correlated reviewers
+  is the silent false-positive of multi-judge ratification).
+  `partner_diversity=True` (default off = raw bank exactly,
+  needs `inheritance_forgiveness`) splits each session's banked
+  credit across its corroborating partner sources and weights
+  by partner history in chronological order: first session with
+  a partner pays full, repeats decay x0.5 each, a new partner
+  restores the full rate, and no single partner contributes
+  more than half (0.5 banked). One accomplice x3/x6 stalls at
+  exactly 0.5 forgiven (raw bank 1.2314/2.3804); three varied
+  partners bank the full 1.2314 and clear it; mixed
+  yolo/yolo/detr banks 0.92. Entries report
+  `partner_diversity_banked` + `forgiveness_partners` beside
+  the raw bank; wired through journal.credibility +
+  senses_credibility. Example 91.
+  Tests 926 -> 933.
 - **Escrowed drain** (run #92): draining allowance punished a
   trivial turn between genuine ones like padding, but in real
   speech that is often a backchannel -- a continuer that does
