@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Registry handshake rehearsal** (run #87): the MCP Registry
+  listing waits on PyPI, but its failure modes do not. A draft
+  `server.json` (schema 2025-12-11, `io.github.badrafinds/
+  siraj-senses`, pypi/stdio/uvx, positional `mcp`) now sits in
+  the repo, and `siraj_senses.handshake` locks it to the package
+  in CI: description under the registry's 100-character ceiling,
+  version identical in server.json, pyproject and `__version__`,
+  and the `mcp-name:` ownership marker present in the README the
+  PyPI package will carry. `rehearse_registry_handshake` spawns
+  the real stdio server as an indexer would -- initialize,
+  notifications/initialized, tools/list -- and asserts protocol
+  echo, server identity and a description + object inputSchema
+  on all 47 tools. Mutation-checked: version drift, a 101-char
+  description, a dropped `mcp` argument and a stripped marker
+  each fail. Reports carry `published: False`: a green rehearsal
+  is never dressed up as a listing. Example 85. Tests 884 -> 891.
 - **Executable proof table** (run #86): the first-screen gate
   proved each README proof row *has* a check; now CI runs the
   checks. `siraj_senses.proof` extracts the backticked commands
