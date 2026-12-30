@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Repair trajectory slope** (run #102): escalation priced
+  streak length only, but a repair sequence has a direction --
+  huh? -> who? (rising specificity) is cooperative narrowing,
+  who? -> huh? (falling) is trouble widening past the located
+  slot, the repair itself failed.
+  `soft_probe_repair_trajectory=True` (default off = repair
+  escalation exactly, needs it) keeps the multiplier on
+  rising/flat steps, jumps one escalation step (x1.5 -> x2,
+  capped) on falling, and pins x2 when a correction sits on
+  either side of the step; slope is grade-rank lookup only
+  (open < category < correction), never inferred intent, never
+  below the escalation price. Rising charges 0.062 at x1.5,
+  falling 0.042 at x2 (vs 0.031 escalation-only), flat 0.031,
+  huh? -> uh-uh 0.09 actual at x2. A continuer preserves the
+  last grade, a genuine turn or probe close clears it.
+  Entries report `bank_probe_repair_slope` beside the adjusted
+  multiplier; wired through next_context +
+  senses_context_carry. Example 101. Tests 1005 -> 1012.
 - **Maintenance** (2026-12-30): `server.json` version guard --
   the MCP Registry draft carries the version twice (top level
   and `packages[0]`) and neither was checked, so a bump could

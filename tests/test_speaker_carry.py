@@ -2957,5 +2957,132 @@ class RepairEscalation(unittest.TestCase):
             (0.031, 2, 1.5))
 
 
+    # soft_probe_repair_trajectory: a streak has a
+    # direction -- huh? -> who? narrowing keeps the
+    # escalation price, who? -> huh? widening jumps
+    # one step, correction pins the maximum.
+    def run_traj(self, texts, trajectory=True):
+        h = self.hist([d for d, _ in texts])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, (_, text) in zip(a_idx, texts):
+            h[i]["text"] = text
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=True,
+                soft_probe_correction_charge=True,
+                soft_probe_repair_grading=True,
+                soft_probe_repair_escalation=True,
+                soft_probe_repair_trajectory=trajectory))
+        return [(e["bank_probe_correction_charge"],
+                 e["bank_probe_repair_multiplier"],
+                 e["bank_probe_repair_slope"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_rising_keeps_escalation_price(self):
+        got = self.run_traj(
+            [(0.15, "A returns"), (0.0, "huh?"),
+             (0.0, "who?")])
+        self.assertEqual(
+            got, [(None, None, None),
+                  (0.021, 1.0, None),
+                  (0.062, 1.5, "rising")])
+
+    def test_falling_jumps_one_step(self):
+        got = self.run_traj(
+            [(0.15, "A returns"), (0.0, "who?"),
+             (0.0, "huh?")])
+        self.assertEqual(
+            got, [(None, None, None),
+                  (0.042, 1.0, None),
+                  (0.042, 2.0, "falling")])
+
+    def test_flat_unchanged_and_default_off_exact(self):
+        flat = self.run_traj(
+            [(0.15, "A returns"), (0.0, "huh?"),
+             (0.0, "huh?")])
+        self.assertEqual(flat[2], (0.031, 1.5, "flat"))
+        off = self.run_traj(
+            [(0.15, "A returns"), (0.0, "who?"),
+             (0.0, "huh?")], trajectory=False)
+        self.assertEqual(off[2], (0.031, 1.5, None))
+
+    def test_correction_pins_maximum_either_side(self):
+        into = self.run_traj(
+            [(0.15, "A returns"), (0.0, "huh?"),
+             (0.0, "uh-uh")])
+        self.assertEqual(into[2], (0.09, 2.0,
+                                   "correction"))
+        out_of = self.run_traj(
+            [(0.15, "A returns"), (0.0, "uh-uh"),
+             (0.0, "huh?")])
+        self.assertEqual(out_of[2], (0.042, 2.0,
+                                     "correction"))
+
+    def test_continuer_preserves_last_grade(self):
+        got = self.run_traj(
+            [(0.15, "A returns"), (0.0, "who?"),
+             (0.0, "mm-hmm"), (0.0, "huh?")])
+        self.assertEqual(got[3], (0.042, 2.0,
+                                  "falling"))
+
+    def test_workload_turn_clears_slope(self):
+        got = self.run_traj(
+            [(0.15, "A returns"), (0.0, "who?"),
+             (0.15, "A returns at length here"),
+             (0.0, "huh?")])
+        self.assertEqual(got[3], (0.021, 1.0, None))
+
+    def test_trajectory_alone_invalid_and_dispatch(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_repair_trajectory=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=0.05,
+                        soft_probe_drain=True,
+                        soft_probe_escrow=True,
+                        soft_probe_escrow_content_gate=True,
+                        soft_probe_correction_charge=True,
+                        soft_probe_repair_grading=True,
+                        soft_probe_repair_escalation=True,
+                        soft_probe_repair_trajectory=bad))
+        h = self.hist([0.15, 0.0, 0.0])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, text in zip(a_idx, ["A returns", "who?",
+                                   "huh?"]):
+            h[i]["text"] = text
+        out = dispatch("senses_context_carry", {
+            "history": h, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True,
+            "soft_probe_escrow_content_gate": True,
+            "soft_probe_correction_charge": True,
+            "soft_probe_repair_grading": True,
+            "soft_probe_repair_escalation": True,
+            "soft_probe_repair_trajectory": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            (judged[2]["bank_probe_correction_charge"],
+             judged[2]["bank_probe_repair_multiplier"],
+             judged[2]["bank_probe_repair_slope"]),
+            (0.042, 2.0, "falling"))
+
+
 if __name__ == "__main__":
     unittest.main()

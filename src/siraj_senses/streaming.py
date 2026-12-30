@@ -487,7 +487,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_escrow_content_gate=False,
                        soft_probe_correction_charge=False,
                        soft_probe_repair_grading=False,
-                       soft_probe_repair_escalation=False):
+                       soft_probe_repair_escalation=False,
+                       soft_probe_repair_trajectory=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -1020,6 +1021,29 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     probe. Entries report
     ``bank_probe_repair_streak`` /
     ``bank_probe_repair_multiplier`` on charging turns.
+    Repair trajectory slope
+    (``soft_probe_repair_trajectory``, default off =
+    repair escalation exactly, needs it): a streak has
+    a direction, not just a length. huh? -> who?
+    (rising specificity) is cooperative narrowing --
+    trouble being located -- and keeps the escalation
+    multiplier; who? -> huh? (falling) is trouble
+    widening past the located slot, the repair itself
+    failed, and jumps one escalation step
+    (x1.5 -> x2, capped); flat sequences are
+    unchanged. A correction on either side of the step
+    pins the multiplier at the x2 maximum -- rejection
+    is already the end of the scale. Slope comes from
+    grade ranks (open < category < correction) by
+    lookup only, never inferred intent, and never
+    lowers a charge below escalation's price. A
+    continuer between initiators preserves the last
+    grade, so who? mm-hmm huh? still falls; a genuine
+    turn or probe close clears it with the streak.
+    Entries report ``bank_probe_repair_slope``
+    (rising/falling/flat/correction, None on the
+    first initiator of a streak) beside the adjusted
+    multiplier, so the pricing is auditable.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -1229,6 +1253,14 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_repair_escalation needs "
             "soft_probe_repair_grading")
+    if not isinstance(soft_probe_repair_trajectory, bool):
+        raise ValueError(
+            "soft_probe_repair_trajectory must be a bool")
+    if (soft_probe_repair_trajectory
+            and not soft_probe_repair_escalation):
+        raise ValueError(
+            "soft_probe_repair_trajectory needs "
+            "soft_probe_repair_escalation")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1357,6 +1389,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     probe_receipts = {}  # speaker -> (decayed sum, at)
     probe_repair_streak = {}  # speaker -> consecutive
     # graded repair initiators in the open probe
+    probe_repair_last_grade = {}  # speaker -> last
+    # graded initiator, for trajectory slope
     probe_escrow = {}  # speaker -> (drained held, at)
     reopened = set()  # probe failed: next restore demotes
     flap_charged = {}  # speaker -> charge time, this round
@@ -1407,6 +1441,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_streak": None,
                          "bank_probe_repair_multiplier":
                              None,
+                         "bank_probe_repair_slope": None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1602,6 +1637,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_streak": None,
                          "bank_probe_repair_multiplier":
                              None,
+                         "bank_probe_repair_slope": None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1763,6 +1799,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         probe.discard(spk)
                         probe_receipts.pop(spk, None)
                         probe_repair_streak.pop(spk, None)
+                        probe_repair_last_grade.pop(spk, None)
                         probe_escrow.pop(spk, None)
                         reopened.add(spk)
                         flap_pending.pop(spk, None)
@@ -1935,6 +1972,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                 # escalates.
                                 probe_repair_streak.pop(
                                     spk, None)
+                                probe_repair_last_grade.pop(
+                                    spk, None)
                             repair_grade = (
                                 _repair_grade(own)
                                 if soft_probe_repair_grading
@@ -1971,6 +2010,38 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         2.0,
                                         1.0 + 0.5
                                         * (streak - 1))
+                                    if soft_probe_repair_trajectory:
+                                        rank = {
+                                            "open": 0,
+                                            "category": 1,
+                                            "correction": 2}
+                                        last_grade = (
+                                            probe_repair_last_grade
+                                            .get(spk))
+                                        slope = None
+                                        if last_grade is not None:
+                                            if "correction" in (
+                                                    last_grade,
+                                                    repair_grade):
+                                                slope = "correction"
+                                                multiplier = 2.0
+                                            elif (rank[repair_grade]
+                                                  > rank[last_grade]):
+                                                slope = "rising"
+                                            elif (rank[repair_grade]
+                                                  < rank[last_grade]):
+                                                slope = "falling"
+                                                multiplier = min(
+                                                    2.0,
+                                                    multiplier
+                                                    + 0.5)
+                                            else:
+                                                slope = "flat"
+                                        plan[index][
+                                            "bank_probe_repair_slope"] = \
+                                            slope
+                                    probe_repair_last_grade[spk] = \
+                                        repair_grade
                                     correction_charge *= \
                                         multiplier
                                     plan[index][
@@ -2014,6 +2085,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     if credit > 0:
                         probe.discard(spk)
                         probe_repair_streak.pop(spk, None)
+                        probe_repair_last_grade.pop(spk, None)
                         if soft_flap_cause_tagged:
                             # Halving cuts ordinary
                             # first: earned recovery
@@ -2077,6 +2149,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 probe.discard(spk)
                 probe_receipts.pop(spk, None)
                 probe_repair_streak.pop(spk, None)
+                probe_repair_last_grade.pop(spk, None)
                 probe_escrow.pop(spk, None)
                 reopened.discard(spk)
         prev = {**item, "start": start, "end": end,
@@ -2116,7 +2189,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_probe_escrow_content_gate=False,
                  soft_probe_correction_charge=False,
                        soft_probe_repair_grading=False,
-                 soft_probe_repair_escalation=False):
+                 soft_probe_repair_escalation=False,
+                 soft_probe_repair_trajectory=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -2179,7 +2253,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_repair_grading=
         soft_probe_repair_grading,
         soft_probe_repair_escalation=
-        soft_probe_repair_escalation)[-1]
+        soft_probe_repair_escalation,
+        soft_probe_repair_trajectory=
+        soft_probe_repair_trajectory)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

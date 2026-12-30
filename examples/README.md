@@ -128,6 +128,7 @@ missing and what it would unlock instead of faking a result
 - [98_witness_diversity.py](98_witness_diversity.py) — witness diversity: one witness repeated is not many, sockpuppet pair stalls, varied witnesses clear it
 - [99_repair_escalation.py](99_repair_escalation.py) — repair escalation: consecutive huh? charges 0.021/0.031/0.042 capped x2, continuer holds the streak, genuine turn resets
 - [100_correlation_ceiling.py](100_correlation_ceiling.py) — correlation ceiling: bloc witnesses always together price as one effective witness (rho from journal co-presence, n_eff ceiling), varied witnesses pay full
+- [101_repair_trajectory.py](101_repair_trajectory.py) — repair trajectory slope: huh? -> who? rising keeps x1.5, who? -> huh? falling jumps to x2, correction pins x2, continuer keeps the grade
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).
