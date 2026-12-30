@@ -114,6 +114,7 @@ missing and what it would unlock instead of faking a result
 - [84_executable_proof_table.py](84_executable_proof_table.py) — executable proof table: README proof commands extracted, allowlisted, run in CI; a lying row fails
 - [85_registry_handshake.py](85_registry_handshake.py) — registry handshake rehearsal: draft server.json locked to the package, indexer initialize+tools/list proven, published: false
 - [86_allowance_discounted_receipts.py](86_allowance_discounted_receipts.py) — allowance-discounted receipts: slicing earns zero, genuine turns accumulate, full turn exactly 1.0
+- [87_whitewash_guard.py](87_whitewash_guard.py) — whitewashing fingerprint: relabelled discounted source inherits half its penalty, never silently
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

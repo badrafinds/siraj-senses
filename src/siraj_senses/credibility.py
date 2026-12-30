@@ -53,6 +53,25 @@ split fairly, praise is paid only for unique proof, so riding
 along cannot farm trust but being contradicted still costs in
 proportion to how much of the claim was yours. Explicit verified
 outcomes are ground truth and pay in full either way.
+
+``whitewash_guard=True`` (identity-reset guard): a discounted
+source can shed its record by reappearing under a new label --
+cold start is neutral 1.0, so relabelling launders a bad record
+(the whitewashing attack; ENISA reputation-systems analysis).
+With the dial on, each source is fingerprinted from the journal
+(modalities, mean confidence, claim labels, conflict partners).
+A candidate label that starts after a discounted predecessor
+(>=3 sessions) was last seen, within 30 days, with >=2 sessions
+of its own, no verified outcome, and a fingerprint matching on
+modality plus at least one more axis (mean confidence within
+0.05, label-set Jaccard >= 0.5, or a shared conflict partner)
+inherits half the predecessor's penalty:
+``1 - 0.5 * (1 - predecessor_discount)``, capped by its own
+discount. The inheritance is reported
+(``inherited_discount_from`` + ``fingerprint_axes``), never
+silent. A genuinely swapped-in better model (different
+confidence/label pattern), a label that ran concurrently with
+the predecessor, or one with verified ground truth starts clean.
 """
 import time
 
@@ -60,6 +79,8 @@ PRIOR = 2.0          # Beta(2, 2): shrinkage for cold starts
 DISCOUNT_FLOOR = 0.4  # worst offender is muted, never silenced
 REFUTED_WEIGHT = 2.0  # caught wrong costs 2x being right
 SESSION_CAP = 1.0     # max credit/debit per source per session
+WHITEWASH_WINDOW_DAYS = 30.0  # relabel must follow within this
+WHITEWASH_INHERIT = 0.5       # fraction of penalty inherited
 
 
 def credibility_discount(agreements, conflicts, prior=PRIOR):
@@ -123,9 +144,31 @@ def _report(totals):
     return sources
 
 
+def _whitewash_axes(candidate, predecessor):
+    """Matching fingerprint axes; modality must be among them."""
+    axes = []
+    if candidate["modalities"] and \
+            candidate["modalities"] == predecessor["modalities"]:
+        axes.append("modality")
+    if candidate["conf_count"] and predecessor["conf_count"]:
+        diff = abs(candidate["conf_sum"] / candidate["conf_count"]
+                   - predecessor["conf_sum"]
+                   / predecessor["conf_count"])
+        if diff <= 0.05:
+            axes.append("confidence")
+    union = candidate["labels"] | predecessor["labels"]
+    if union and len(candidate["labels"]
+                     & predecessor["labels"]) / len(union) >= 0.5:
+        axes.append("labels")
+    if candidate["partners"] & predecessor["partners"]:
+        axes.append("conflict_partners")
+    return axes
+
+
 def credibility_from_sessions(sessions, outcomes=(),
                               half_life_days=30.0, now=None,
-                              unique_proof=False):
+                              unique_proof=False,
+                              whitewash_guard=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -136,6 +179,8 @@ def credibility_from_sessions(sessions, outcomes=(),
     """
     if not isinstance(unique_proof, bool):
         raise ValueError("unique_proof must be a bool")
+    if not isinstance(whitewash_guard, bool):
+        raise ValueError("whitewash_guard must be a bool")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     outcomes = list(outcomes)
@@ -149,7 +194,10 @@ def credibility_from_sessions(sessions, outcomes=(),
     def slot(source):
         return totals.setdefault(source, {
             "agreements": 0.0, "conflicts": 0.0, "sessions": 0,
-            "outcomes": 0, "last_seen": None})
+            "outcomes": 0, "last_seen": None, "first_seen": None,
+            "modalities": set(), "labels": set(), "partners": set(),
+            "conf_sum": 0.0, "conf_count": 0,
+            "verified_outcomes": 0})
 
     for events in sessions:
         if not events:
@@ -158,6 +206,12 @@ def credibility_from_sessions(sessions, outcomes=(),
         for e in events:
             t = slot(e.source)
             t["last_seen"] = max(t["last_seen"] or 0, e.ts)
+            t["first_seen"] = e.ts if t["first_seen"] is None \
+                else min(t["first_seen"], e.ts)
+            t["modalities"].add(e.modality.value)
+            t["labels"].add(e.label)
+            t["conf_sum"] += e.confidence
+            t["conf_count"] += 1
         seen_sources = {e.source for e in events}
         for source in seen_sources:
             slot(source)["sessions"] += 1
@@ -195,6 +249,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                        if i in by_id]
             if not support:
                 continue
+            partners = {e.source for e in support}
+            for source in partners:
+                slot(source)["partners"] |= partners - {source}
             ts = max(e.ts for e in support)
             decay = _decay(ts, now, half_life_days)
             if unique_proof:
@@ -236,6 +293,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         amount = weight * _decay(ts, now, half_life_days)
         t = slot(source)
         t["outcomes"] += 1
+        if outcome["verified"]:
+            t["verified_outcomes"] += 1
         t["last_seen"] = max(t["last_seen"] or 0, ts)
         if outcome["verified"]:
             t["agreements"] += amount
@@ -243,11 +302,51 @@ def credibility_from_sessions(sessions, outcomes=(),
             t["conflicts"] += amount * REFUTED_WEIGHT
 
     sources = _report(totals)
+    if whitewash_guard:
+        by_source = {s["source"]: s for s in sources}
+        for cand in sources:
+            ct = totals[cand["source"]]
+            if ct["sessions"] < 2 or ct["verified_outcomes"] \
+                    or ct["first_seen"] is None:
+                continue
+            best = None
+            for pred in sources:
+                if pred["source"] == cand["source"] \
+                        or pred["discount"] >= 1.0:
+                    continue
+                pt = totals[pred["source"]]
+                if pt["sessions"] < 3 or pt["last_seen"] is None:
+                    continue
+                gap_days = (ct["first_seen"]
+                            - pt["last_seen"]) / 86400.0
+                if not 0 < gap_days <= WHITEWASH_WINDOW_DAYS:
+                    continue
+                axes = _whitewash_axes(ct, pt)
+                if "modality" not in axes or len(axes) < 2:
+                    continue
+                inherited = round(
+                    1.0 - WHITEWASH_INHERIT
+                    * (1.0 - pred["discount"]), 4)
+                if inherited >= cand["discount"]:
+                    continue  # relabel gains nothing; own record
+                key = (inherited, pred["source"])
+                if best is None or key < best[0]:
+                    best = (key, pred["source"], axes, inherited)
+            if best is not None:
+                cand["discount_before_inheritance"] = \
+                    cand["discount"]
+                cand["discount"] = best[3]
+                cand["inherited_discount_from"] = best[1]
+                cand["fingerprint_axes"] = best[2]
+                cand["standing"] = "inherited_discount"
+        sources.sort(key=lambda s: (s["discount"], s["source"]))
     report = {"sources": sources,
             "discounts": {s["source"]: s["discount"] for s in sources},
             "half_life_days": half_life_days}
     if unique_proof:
         report["unique_proof"] = True
+    if whitewash_guard:
+        report["whitewash_guard"] = True
     return report
 
 

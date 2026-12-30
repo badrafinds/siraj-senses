@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 897 tests, 47 MCP tools, 86 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 905 tests, 47 MCP tools, 87 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -189,6 +189,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/84_executable_proof_table.py](examples/84_executable_proof_table.py) — executable proof table: the README proof-row commands are extracted, allowlisted and actually run in CI (demo/doctor/tools exit 0, tools count matches its row, the suite command reported as suite-verified, shell smuggling rejected)
 - [examples/85_registry_handshake.py](examples/85_registry_handshake.py) — registry handshake rehearsal: draft server.json locked to the package, indexer initialize+tools/list proven, published: false
 - [examples/86_allowance_discounted_receipts.py](examples/86_allowance_discounted_receipts.py) — allowance-discounted receipts: CUSUM reference value k on cumulative probe receipts, turns at or below k add exactly zero so slicing cannot farm the quarter floor, genuine turns still accumulate, a full turn stays worth exactly 1.0
+- [examples/87_whitewash_guard.py](examples/87_whitewash_guard.py) — whitewashing fingerprint: a discounted source relabelled under a new name inherits half its penalty when the journal fingerprint matches (modality + confidence/labels/conflict partners), reported as inherited_discount_from; a different model, concurrent label or verified ground truth starts clean
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -362,7 +363,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-897 tests, 47 MCP tools, 86 examples.
+905 tests, 47 MCP tools, 87 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

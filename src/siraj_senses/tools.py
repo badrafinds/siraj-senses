@@ -648,6 +648,9 @@ def tool_schemas():
          "unique_proof=true pays agreement credit only for "
          "leave-one-sense-out unique proof (shared pool earns "
          "nothing) and debits conflicts by Shapley share. "
+         "whitewash_guard=true fingerprints sources so a "
+         "relabelled discounted source inherits half its "
+         "penalty instead of a clean 1.0. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1499,9 +1502,15 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "unique_proof must be "
                                         "true or false"}
+                    whitewash = args.get("whitewash_guard", False)
+                    if not isinstance(whitewash, bool):
+                        return {"error": "bad_request",
+                                "hint": "whitewash_guard must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
-                        else float(half), unique_proof=unique)
+                        else float(half), unique_proof=unique,
+                        whitewash_guard=whitewash)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

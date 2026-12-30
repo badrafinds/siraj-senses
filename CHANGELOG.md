@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Whitewashing fingerprint** (run #89): credibility is keyed by
+  source label and cold start is a neutral 1.0, so a discounted
+  source renamed overnight laundered its record (the whitewashing
+  attack). `whitewash_guard=True` (default off = old report
+  exactly) fingerprints each source from the journal -- modalities,
+  mean confidence, claim labels, conflict partners -- and a label
+  appearing within 30 days after a discounted predecessor
+  (>=3 sessions) vanished, matching on modality plus another axis
+  (confidence within 0.05, label Jaccard >= 0.5, shared conflict
+  partner), inherits half the predecessor's penalty, reported as
+  `inherited_discount_from` + `fingerprint_axes`, never silent.
+  A genuinely different model, a concurrent label, a stale
+  predecessor or verified ground truth starts clean. Wired
+  through journal.credibility + senses_credibility (+validation).
+  Example 87. Tests 897 -> 905.
 - **Allowance-discounted receipts** (run #88): cumulative probe
   receipts summed workload fractions, so twelve 0.05-workload
   turns crossed the quarter floor though each exercised almost
