@@ -2305,5 +2305,126 @@ class DrainingAllowance(unittest.TestCase):
         self.assertEqual(judged[-1]["bank_probe_credit"], 0.0)
 
 
+class EscrowedDrain(unittest.TestCase):
+    def setUp(self):
+        base = CumulativeProbeReceipts()
+        self.hist = base.hist
+        self.kw = base.kw
+    # soft_probe_escrow: a drained amount is held
+    # for exactly one evaluated turn -- a genuine
+    # next turn (backchannel forgiven) gets it back
+    # decayed, a trivial next turn forfeits it.
+    def judged5(self, plan):
+        return [(e["bank_probe_credit"],
+                 e["bank_probe_receipts"],
+                 e["bank_probe_escrow"],
+                 e["bank_probe_escrow_returned"],
+                 e["bank_probe_escrow_forfeited"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+    def run_durs(self, durs, escrow):
+        return self.judged5(context_carry_plan(
+            self.hist(durs),
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05,
+                      soft_probe_drain=True,
+                      soft_probe_escrow=escrow)))
+
+    def test_backchannel_forgiven_crosses(self):
+        # Draining alone stalls this at 0.216;
+        # escrow returns 0.044 (0.053 decayed by
+        # the gap) on the genuine turn and the
+        # ledger crosses exactly as with no drain.
+        durs = [0.15, 0.0, 0.15, 0.15]
+        self.assertEqual(
+            self.run_durs(durs, False)[-1][1], 0.216)
+        got = self.run_durs(durs, True)
+        self.assertEqual(got[1][2], 0.053)
+        self.assertEqual(got[2], (0.0, 0.177, 0.0,
+                                  0.044, 0.0))
+        self.assertEqual(got[-1][0], 0.252)
+        # Returned once only: the next genuine
+        # turn returns nothing more.
+        self.assertEqual(got[-1][3], 0.0)
+
+    def test_sustained_padding_forfeits(self):
+        got = self.run_durs(
+            [0.15, 0.15, 0.0, 0.0, 0.0, 0.0], True)
+        self.assertEqual(got[3][4], 0.044)
+        self.assertEqual(got[4][4], 0.044)
+        self.assertEqual(got[-1][1], 0.0)
+        self.assertEqual(got[-1][2], 0.0)
+
+    def test_at_allowance_forfeits(self):
+        # Workload exactly at k is not genuine:
+        # escrow forfeits, nothing new is held.
+        got = self.run_durs(
+            [0.15, 0.0, 0.05, 0.15, 0.15], True)
+        self.assertEqual(got[2], (0.0, 0.028, 0.0,
+                                  0.0, 0.044))
+        self.assertEqual(got[-1][0], 0.0)
+
+    def test_return_never_above_drained(self):
+        got = self.run_durs([0.15, 0.0, 0.15], True)
+        self.assertLessEqual(got[2][3], got[1][2])
+        self.assertGreater(got[2][3], 0.0)
+
+    def test_default_off_is_draining_exactly(self):
+        got = self.run_durs([0.15, 0.0, 0.15, 0.15],
+                            False)
+        self.assertTrue(all(
+            r[2] == 0.0 and r[3] == 0.0 and r[4] == 0.0
+            for r in got))
+        self.assertEqual(got[-1][1], 0.216)
+
+    def test_alone_and_invalid_raise(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_escrow=True)
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], **self.kw(
+                    soft_probe_cumulative=True,
+                    soft_probe_allowance=0.05,
+                    soft_probe_escrow=True))
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=0.05,
+                        soft_probe_drain=True,
+                        soft_probe_escrow=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist([0.15, 0.0, 0.15, 0.15])
+        entry = next_context(
+            hist[:4], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05,
+                      soft_probe_drain=True,
+                      soft_probe_escrow=True))
+        self.assertTrue(entry["bank_probe_started"])
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            judged[1]["bank_probe_escrow"], 0.053)
+        self.assertEqual(
+            judged[2]["bank_probe_escrow_returned"],
+            0.044)
+        self.assertEqual(judged[-1]["bank_probe_credit"],
+                         0.252)
+
+
 if __name__ == "__main__":
     unittest.main()

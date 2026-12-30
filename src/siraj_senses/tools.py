@@ -496,6 +496,8 @@ def tool_schemas():
                               "minimum": 0,
                               "exclusiveMaximum": 0.25},
                          "soft_probe_drain":
+                             {"type": "boolean"},
+                         "soft_probe_escrow":
                              {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1457,7 +1459,9 @@ def dispatch(name, args=None, senses=None):
                         "soft_probe_allowance",
                         0.0)),
                     soft_probe_drain=bool(args.get(
-                        "soft_probe_drain", False)))}
+                        "soft_probe_drain", False)),
+                    soft_probe_escrow=bool(args.get(
+                        "soft_probe_escrow", False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

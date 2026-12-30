@@ -117,6 +117,7 @@ missing and what it would unlock instead of faking a result
 - [87_whitewash_guard.py](87_whitewash_guard.py) — whitewashing fingerprint: relabelled discounted source inherits half its penalty, never silently
 - [88_draining_allowance.py](88_draining_allowance.py) — draining allowance: padding costs receipts, ledger floors at 0, never debt
 - [89_inheritance_forgiveness.py](89_inheritance_forgiveness.py) — inheritance forgiveness: banked unique proof forgives an inherited whitewash penalty linearly, echo forgives nothing
+- [90_escrowed_drain.py](90_escrowed_drain.py) — escrowed drain: backchannel forgiven decayed, sustained padding forfeits
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

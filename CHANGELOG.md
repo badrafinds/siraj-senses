@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Escrowed drain** (run #92): draining allowance punished a
+  trivial turn between genuine ones like padding, but in real
+  speech that is often a backchannel -- a continuer that does
+  not claim the floor. `soft_probe_escrow=True` (default off =
+  draining rule exactly, needs `soft_probe_drain`) holds the
+  drained amount for exactly one evaluated turn: a genuine
+  next turn (workload above the allowance) gets it back
+  decayed by the gap (0.053 held, 0.044 returned, alternating
+  genuine/trivial crosses at 0.252 exactly as with no drain),
+  a trivial or at-allowance next turn forfeits it and the new
+  drain applies on top, so sustained padding still floors the
+  ledger. Returns at most once per drain, never above the
+  amount drained, dies with the ledger. Entries report
+  `bank_probe_escrow`, `bank_probe_escrow_returned` and
+  `bank_probe_escrow_forfeited`; wired through next_context +
+  senses_context_carry (+schema). Example 90.
+  Tests 919 -> 926.
 - **Inheritance forgiveness** (run #91): the whitewash guard's
   inherited penalty was static until a verified outcome exempted
   the candidate outright -- a genuinely fixed relabel paid the

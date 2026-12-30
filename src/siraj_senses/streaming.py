@@ -429,7 +429,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_workload=False,
                        soft_probe_cumulative=False,
                        soft_probe_allowance=0.0,
-                       soft_probe_drain=False):
+                       soft_probe_drain=False,
+                       soft_probe_escrow=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -845,6 +846,31 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     It drains an allowance ledger, so it needs
     ``soft_probe_allowance`` above 0; alone it
     raises.
+    Escrowed drain (``soft_probe_escrow``, default
+    off = exactly the draining rule above): a
+    trivial turn between genuine ones is often a
+    backchannel (a continuer that does not claim
+    the floor), not padding, and draining punishes
+    it like an attack. With the dial on, the
+    drained amount is held in escrow for exactly
+    one evaluated turn of the same speaker: if
+    that turn is genuine (workload above the
+    allowance) the escrow returns, decayed by the
+    gap at the ledger half-life; if it is at or
+    below the allowance the escrow forfeits and
+    the new drain applies on top (and is itself
+    escrowed). Alternating genuine/trivial then
+    costs only decay, sustained padding still
+    eats the ledger. Escrow returns at most once
+    per drain, never above the amount drained,
+    and dies with the ledger (probe re-open,
+    poison, or credit paid). Entries report
+    ``bank_probe_escrow`` (held after the turn),
+    ``bank_probe_escrow_returned`` and
+    ``bank_probe_escrow_forfeited`` so the
+    forgiveness is never silent. It escrows a
+    drain, so it needs ``soft_probe_drain``;
+    alone it raises.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -1011,6 +1037,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_drain needs "
             "soft_probe_allowance above 0")
+    if not isinstance(soft_probe_escrow, bool):
+        raise ValueError(
+            "soft_probe_escrow must be a bool")
+    if soft_probe_escrow and not soft_probe_drain:
+        raise ValueError(
+            "soft_probe_escrow needs "
+            "soft_probe_drain")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1136,6 +1169,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     pending = {}  # speaker -> (start, tenure extra at issue)
     probe = set()  # speakers on a half-open probe
     probe_receipts = {}  # speaker -> (decayed sum, at)
+    probe_escrow = {}  # speaker -> (drained held, at)
     reopened = set()  # probe failed: next restore demotes
     flap_charged = {}  # speaker -> charge time, this round
     flap_pending = {}  # speaker -> first (free) flip time
@@ -1175,6 +1209,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_receipts": None,
                          "bank_probe_receipt_added": None,
                          "bank_probe_receipt_drained": None,
+                         "bank_probe_escrow": None,
+                         "bank_probe_escrow_returned": None,
+                         "bank_probe_escrow_forfeited": None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1360,6 +1397,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_receipts": None,
                          "bank_probe_receipt_added": None,
                          "bank_probe_receipt_drained": None,
+                         "bank_probe_escrow": None,
+                         "bank_probe_escrow_returned": None,
+                         "bank_probe_escrow_forfeited": None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1520,6 +1560,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         # restore demotes regardless.
                         probe.discard(spk)
                         probe_receipts.pop(spk, None)
+                        probe_escrow.pop(spk, None)
                         reopened.add(spk)
                         flap_pending.pop(spk, None)
                         if soft_flap_cause_tagged:
@@ -1618,19 +1659,51 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                     - soft_probe_allowance)
                                     / (1.0
                                        - soft_probe_allowance))
-                            total = max(0.0,
-                                        decayed + added)
+                            escrow_returned = 0.0
+                            escrow_forfeited = 0.0
+                            if soft_probe_escrow:
+                                held, held_at = \
+                                    probe_escrow.pop(
+                                        spk, (0.0, start))
+                                if held > 0:
+                                    held = (
+                                        held * (0.5 ** (
+                                            max(0.0, start
+                                                - held_at)
+                                            / half))
+                                        if half > 0
+                                        else 0.0)
+                                    if workload > \
+                                            soft_probe_allowance:
+                                        escrow_returned = held
+                                    else:
+                                        escrow_forfeited = held
+                            total = max(
+                                0.0, decayed
+                                + escrow_returned + added)
                             drained = max(
-                                0.0, decayed - total)
+                                0.0, decayed
+                                + escrow_returned - total)
                             credit = (min(1.0, total)
                                       if total >= 0.25
                                       else 0.0)
                             if credit > 0:
                                 probe_receipts.pop(
                                     spk, None)
+                                probe_escrow.pop(
+                                    spk, None)
                             else:
                                 probe_receipts[spk] = (
                                     total, start)
+                                if (soft_probe_escrow
+                                        and drained > 0):
+                                    probe_escrow[spk] = (
+                                        drained, start)
+                            escrow_held = (
+                                probe_escrow.get(
+                                    spk, (0.0, start))[0]
+                                if soft_probe_escrow
+                                else 0.0)
                             plan[index][
                                 "bank_probe_receipts"] = \
                                 round(total, 3)
@@ -1640,6 +1713,15 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                             plan[index][
                                 "bank_probe_receipt_drained"] = \
                                 round(drained, 3)
+                            plan[index][
+                                "bank_probe_escrow"] = \
+                                round(escrow_held, 3)
+                            plan[index][
+                                "bank_probe_escrow_returned"] = \
+                                round(escrow_returned, 3)
+                            plan[index][
+                                "bank_probe_escrow_forfeited"] = \
+                                round(escrow_forfeited, 3)
                         plan[index][
                             "bank_probe_workload"] = \
                             round(workload, 3)
@@ -1699,6 +1781,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 pending.pop(spk, None)
                 probe.discard(spk)
                 probe_receipts.pop(spk, None)
+                probe_escrow.pop(spk, None)
                 reopened.discard(spk)
         prev = {**item, "start": start, "end": end,
                 "_reanchoring": reanchoring, "_fragile": fragile,
@@ -1732,7 +1815,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_probe_workload=False,
                  soft_probe_cumulative=False,
                  soft_probe_allowance=0.0,
-                 soft_probe_drain=False):
+                 soft_probe_drain=False,
+                 soft_probe_escrow=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1786,7 +1870,8 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_cumulative,
         soft_probe_allowance=
         soft_probe_allowance,
-        soft_probe_drain=soft_probe_drain)[-1]
+        soft_probe_drain=soft_probe_drain,
+        soft_probe_escrow=soft_probe_escrow)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
