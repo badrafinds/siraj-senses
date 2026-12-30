@@ -461,7 +461,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_allowance=0.0,
                        soft_probe_drain=False,
                        soft_probe_escrow=False,
-                       soft_probe_escrow_content_gate=False):
+                       soft_probe_escrow_content_gate=False,
+                       soft_probe_correction_charge=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -922,6 +923,33 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     that drain, so the classification is
     auditable. It gates an escrow, so it needs
     ``soft_probe_escrow``; alone it raises.
+    Correction charge
+    (``soft_probe_correction_charge``, default off =
+    escrow content gate above exactly): a correction
+    only losing its escrow treats positive evidence
+    the probed tail is wrong the same as silence.
+    Conversation analysis calls it other-initiated
+    repair: it suspends the sequence and demands a
+    fix, it is not a continuer. With the dial on, a
+    correction turn during an open probe also adds
+    0.0625 (a quarter of the 0.25 cap) to the
+    cause-tagged probe component of the flap score,
+    decaying at the probe half-life (the return
+    window) under cause-tagging, so probe-success
+    halving must earn past the correction too and
+    repeated corrections stack to the cap. The
+    charge is applied after any halving paid on the
+    same turn, so a receipt cannot erase the
+    correction in the step that heard it; a later
+    genuine turn still earns credit normally.
+    A correction outside an open probe charges
+    nothing -- ordinary disagreement is not an
+    offence. Entries report
+    ``bank_probe_correction_charge`` (the amount
+    actually added, after the cap) on charging
+    turns. It prices a classified correction, so it
+    needs ``soft_probe_escrow_content_gate``; alone
+    it raises.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -1105,6 +1133,15 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_escrow_content_gate needs "
             "soft_probe_escrow")
+    if not isinstance(soft_probe_correction_charge,
+                      bool):
+        raise ValueError(
+            "soft_probe_correction_charge must be a bool")
+    if (soft_probe_correction_charge
+            and not soft_probe_escrow_content_gate):
+        raise ValueError(
+            "soft_probe_correction_charge needs "
+            "soft_probe_escrow_content_gate")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1223,6 +1260,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             "hold_until": at + (
                 speaker_return_max_gap_s / 4.0
                 if soft_flap_keep_priced else 0.0)}
+        return total
 
     bank = {}  # speaker -> {text, end, index} last trusted turn
     soft_bank = {}  # speaker -> same + ratio, soft turns only
@@ -1274,6 +1312,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_escrow_returned": None,
                          "bank_probe_escrow_forfeited": None,
                          "bank_probe_escrow_gate": None,
+                         "bank_probe_correction_charge":
+                             None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1463,6 +1503,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_escrow_returned": None,
                          "bank_probe_escrow_forfeited": None,
                          "bank_probe_escrow_gate": None,
+                         "bank_probe_correction_charge":
+                             None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1678,6 +1720,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                     flap_charged.pop(other, None)
                 for other in list(flap_pending):
                     flap_pending.pop(other, None)
+                correction_charge = 0.0
                 if soft_probe_credit and spk in probe:
                     # Probe success: recovery earned --
                     # halve the decayed score and keep
@@ -1775,6 +1818,18 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                     if held_amt > 0:
                                         probe_escrow[spk] = (
                                             held_amt, start)
+                            if (soft_probe_correction_charge
+                                    and workload
+                                    <= soft_probe_allowance
+                                    and _escrow_gate(own)
+                                    == "correction"):
+                                # Other-initiated repair
+                                # during an open probe:
+                                # charged after any
+                                # halving below, so this
+                                # turn's receipt cannot
+                                # erase it in one step.
+                                correction_charge = 0.0625
                             escrow_held = (
                                 probe_escrow.get(
                                     spk, (0.0, start))[0]
@@ -1848,6 +1903,17 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                     "at": start}
                             else:
                                 flap.pop(spk, None)
+                    if correction_charge > 0:
+                        ordinary, probe_c = \
+                            _flap_components(spk, start)
+                        before = ordinary + probe_c
+                        after = _flap_store(
+                            spk, ordinary,
+                            probe_c + correction_charge,
+                            start)
+                        plan[index][
+                            "bank_probe_correction_charge"] = \
+                            round(after - before, 3)
                 else:
                     flap.pop(spk, None)
                 pending.pop(spk, None)
@@ -1896,7 +1962,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_probe_allowance=0.0,
                  soft_probe_drain=False,
                  soft_probe_escrow=False,
-                 soft_probe_escrow_content_gate=False):
+                 soft_probe_escrow_content_gate=False,
+                 soft_probe_correction_charge=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1953,7 +2020,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_drain=soft_probe_drain,
         soft_probe_escrow=soft_probe_escrow,
         soft_probe_escrow_content_gate=
-        soft_probe_escrow_content_gate)[-1]
+        soft_probe_escrow_content_gate,
+        soft_probe_correction_charge=
+        soft_probe_correction_charge)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

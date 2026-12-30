@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Correction charge** (run #96): a correction during an open
+  probe only lost its escrow (run #94), treating positive
+  evidence the probed tail is wrong the same as silence.
+  Conversation analysis calls it other-initiated repair: it
+  suspends the sequence and demands a fix, it is not a
+  continuer. `soft_probe_correction_charge=True` (default off
+  = escrow content gate exactly, needs
+  `soft_probe_escrow_content_gate`) also adds 0.0625 (a
+  quarter of the 0.25 cap) to the cause-tagged probe
+  component of the flap score, applied after any halving so
+  a receipt cannot erase it in the step that heard it;
+  repeated corrections stack to the cap (actual added
+  0.062, 0.052, 0.033, ... as headroom shrinks).
+  Continuers, fillers, ambiguous/unknown tokens and
+  corrections outside an open probe charge nothing --
+  ordinary disagreement is not an offence -- and genuine
+  turns after a correction still earn credit (0.283).
+  Entries report `bank_probe_correction_charge`; wired
+  through next_context + senses_context_carry (+schema).
+  Example 94. Tests 947 -> 954.
 - **Partner standing** (run #95): partner-diversity could be
   defeated by rotating fresh sockpuppet partners -- each new
   label paid the full first-session rate (cheap identities are

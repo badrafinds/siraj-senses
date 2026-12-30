@@ -121,6 +121,7 @@ missing and what it would unlock instead of faking a result
 - [91_partner_diversity.py](91_partner_diversity.py) — partner-diversity forgiveness: one accomplice stalls at half, varied partners clear it
 - [92_escrow_content_gate.py](92_escrow_content_gate.py) — escrow content gate: continuer full, correction none, filler half, unknown full
 - [93_partner_standing.py](93_partner_standing.py) — partner standing: novelty is not independence, fresh sockpuppets corroborate at 1/3, established partners clear it
+- [94_correction_charge.py](94_correction_charge.py) — correction charge: uh-uh during an open probe adds 0.0625 to the flap probe component, stacks to cap, outside a probe charges nothing
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

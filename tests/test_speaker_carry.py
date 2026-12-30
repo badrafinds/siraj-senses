@@ -2545,5 +2545,153 @@ class EscrowContentGate(unittest.TestCase):
                          0.0)
 
 
+class CorrectionCharge(unittest.TestCase):
+    def setUp(self):
+        base = CumulativeProbeReceipts()
+        self.hist = base.hist
+        self.kw = base.kw
+    # soft_probe_correction_charge: a correction
+    # during an open probe is positive evidence the
+    # probed tail is wrong (other-initiated repair),
+    # not silence -- it adds 0.0625 to the probe
+    # component of the flap score, capped at 0.25.
+    def run_texts(self, durs, texts, charge=True,
+                  **extra):
+        h = self.hist(durs)
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, text in zip(a_idx, texts):
+            h[i]["text"] = text
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=True,
+                soft_probe_correction_charge=charge,
+                **extra))
+        return [(e["bank_probe_credit"],
+                 e["bank_probe_receipts"],
+                 e["bank_probe_escrow_gate"],
+                 e["bank_probe_correction_charge"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_correction_charges_quarter_cap(self):
+        got = self.run_texts(
+            [0.15, 0.0, 0.15, 0.15],
+            ["A returns", "uh-uh", "A returns",
+             "A returns"])
+        self.assertEqual(got[1][2:], ("correction",
+                                      0.062))
+        # Receipts exactly as the gate alone: the
+        # charge prices the flap score, not receipts.
+        self.assertEqual(got[-1][1], 0.216)
+
+    def test_default_off_is_gate_exactly(self):
+        got = self.run_texts(
+            [0.15, 0.0, 0.15, 0.15],
+            ["A returns", "uh-uh", "A returns",
+             "A returns"], charge=False)
+        self.assertEqual([r[3] for r in got],
+                         [None] * 4)
+        self.assertEqual(got[-1][1], 0.216)
+
+    def test_continuer_filler_unknown_charge_nothing(
+            self):
+        for token in ("mm-hmm", "um", "yeah",
+                      "something else"):
+            got = self.run_texts(
+                [0.15, 0.0, 0.15, 0.15],
+                ["A returns", token, "A returns",
+                 "A returns"])
+            self.assertEqual([r[3] for r in got],
+                             [None] * 4, token)
+
+    def test_repeated_corrections_stack_to_cap(self):
+        got = self.run_texts(
+            [0.15] + [0.0] * 6,
+            ["A returns"] + ["uh-uh"] * 6)
+        charges = [r[3] for r in got[1:]]
+        self.assertEqual(
+            charges,
+            [0.062, 0.052, 0.033, 0.03, 0.028, 0.026])
+        # Actual added shrinks at the 0.25 cap: the
+        # score can never exceed it.
+        self.assertTrue(all(c <= 0.0625
+                            for c in charges))
+
+    def test_genuine_after_correction_still_earns(
+            self):
+        got = self.run_texts(
+            [0.15, 0.0, 0.15, 0.15, 0.15],
+            ["A returns", "uh-uh", "A returns",
+             "A returns", "A returns"])
+        self.assertEqual(got[1][3], 0.062)
+        self.assertEqual(got[-1][0], 0.283)
+
+    def test_correction_outside_probe_charges_nothing(
+            self):
+        h = [{"start": 0, "end": 0, "speaker": "A",
+              "decision": "accept", "text": "uh-uh"},
+             {"start": 2, "end": 3, "speaker": "B",
+              "decision": "accept", "text": "B"}]
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=True,
+                soft_probe_correction_charge=True))
+        self.assertEqual(
+            [e["bank_probe_correction_charge"]
+             for e in plan], [None, None])
+
+    def test_alone_invalid_and_dispatch(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_correction_charge=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=0.05,
+                        soft_probe_drain=True,
+                        soft_probe_escrow=True,
+                        soft_probe_escrow_content_gate=True,
+                        soft_probe_correction_charge=bad))
+        h = self.hist([0.15, 0.0, 0.15, 0.15])
+        h[6]["text"] = "uh-uh"
+        entry = next_context(
+            h[:4], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05,
+                      soft_probe_drain=True,
+                      soft_probe_escrow=True,
+                      soft_probe_escrow_content_gate=True,
+                      soft_probe_correction_charge=True))
+        self.assertTrue(entry["bank_probe_started"])
+        out = dispatch("senses_context_carry", {
+            "history": h, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True,
+            "soft_probe_escrow_content_gate": True,
+            "soft_probe_correction_charge": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            judged[1]["bank_probe_correction_charge"],
+            0.062)
+
+
 if __name__ == "__main__":
     unittest.main()
