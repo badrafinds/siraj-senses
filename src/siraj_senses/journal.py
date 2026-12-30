@@ -120,7 +120,8 @@ class EventJournal:
         return [{"source": s, "verified": bool(v), "weight": w,
                  "ts": ts, "note": n} for s, v, w, ts, n in cur]
 
-    def credibility(self, half_life_days=30.0, now=None):
+    def credibility(self, half_life_days=30.0, now=None,
+                    unique_proof=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -129,7 +130,8 @@ class EventJournal:
                    for row in self.sessions()]
         return credibility_from_sessions(
             grouped, outcomes=self.outcomes(),
-            half_life_days=half_life_days, now=now)
+            half_life_days=half_life_days, now=now,
+            unique_proof=unique_proof)
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

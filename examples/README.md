@@ -110,6 +110,7 @@ missing and what it would unlock instead of faking a result
 - [80_unique_credit_ledger.py](80_unique_credit_ledger.py) — unique-credit ledger: leave-one-sense-out unique proof vs shared pool no single sense owns; pool-dominant flagged
 - [81_probe_workload_credit.py](81_probe_workload_credit.py) — workload-validated probe credit: halving scales with probe-turn duration; trivial turns earn nothing and stay on probe
 - [82_cumulative_probe_receipts.py](82_cumulative_probe_receipts.py) — cumulative probe receipts: small solid probe turns add up in a decayed ledger; stale receipts earn nothing
+- [83_unique_proof_reputation.py](83_unique_proof_reputation.py) — unique-proof reputation: echo sessions bank 9.8 each by default, 1.8/0.8 with unique_proof on
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

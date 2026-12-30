@@ -38,6 +38,21 @@ A conflict debits every source in it, because fusion does not know
 which side was wrong; the innocent side's agreement history offsets
 the debit over time, the guilty side's does not. Scores are a
 routing heuristic, not calibrated probabilities.
+
+``unique_proof=True`` (no reputation without unique proof): the
+default pays every agreeing source the full claim score, so two
+strong senses each bank ~1.0 for a claim either alone nearly proves
+-- reputation farmed from the shared pool, the echo-corroboration
+form of a Sybil/collusion ring (EigenTrust-style propagation has
+the same hole: mutual endorsement manufactures standing). With the
+dial on, agreement credit is only the source's leave-one-sense-out
+unique_credit (shared pool earns nothing; sources sharing one
+modality split that modality's unique credit, total conserved),
+while a conflict debits by Shapley share of severity -- blame is
+split fairly, praise is paid only for unique proof, so riding
+along cannot farm trust but being contradicted still costs in
+proportion to how much of the claim was yours. Explicit verified
+outcomes are ground truth and pay in full either way.
 """
 import time
 
@@ -109,7 +124,8 @@ def _report(totals):
 
 
 def credibility_from_sessions(sessions, outcomes=(),
-                              half_life_days=30.0, now=None):
+                              half_life_days=30.0, now=None,
+                              unique_proof=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -118,6 +134,8 @@ def credibility_from_sessions(sessions, outcomes=(),
     Returns {"sources": [...], "discounts": {source: discount},
     "half_life_days": ...} ready to pass to ``fuse(credibility=)``.
     """
+    if not isinstance(unique_proof, bool):
+        raise ValueError("unique_proof must be a bool")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     outcomes = list(outcomes)
@@ -125,7 +143,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         stamps = [e.ts for s in sessions for e in s]
         stamps += [o.get("ts") or 0 for o in outcomes]
         now = max(stamps) if stamps else time.time()
-    from .fusion import fuse  # late: fusion never imports this module
+    from .fusion import fuse, shapley_sense_credit  # late import
     totals = {}
 
     def slot(source):
@@ -143,7 +161,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         seen_sources = {e.source for e in events}
         for source in seen_sources:
             slot(source)["sessions"] += 1
-        fused = fuse(events)
+        fused = fuse(events, sense_credit=unique_proof)
         credit, debit = {}, {}
         for claim in fused["corroboration"]:
             support = [by_id[i] for i in claim["events"] if i in by_id]
@@ -152,19 +170,58 @@ def credibility_from_sessions(sessions, outcomes=(),
             if len(sources) < 2 or len(modalities) < 2:
                 continue  # self-agreement earns nothing
             ts = max(e.ts for e in support)
-            weight = _decay(ts, now, half_life_days) * claim["score"]
-            for source in sources:
-                credit[source] = credit.get(source, 0.0) + weight
+            decay = _decay(ts, now, half_life_days)
+            if unique_proof:
+                # Only unique proof pays; the shared pool (score
+                # no single sense owns) earns nobody anything.
+                by_modality = {}
+                for e in support:
+                    by_modality.setdefault(
+                        e.modality.value, set()).add(e.source)
+                for modality, amount in \
+                        claim.get("unique_credit", {}).items():
+                    holders = by_modality.get(modality, set())
+                    if holders:
+                        share = decay * amount / len(holders)
+                        for source in holders:
+                            credit[source] = (credit.get(source, 0.0)
+                                              + share)
+            else:
+                weight = decay * claim["score"]
+                for source in sources:
+                    credit[source] = credit.get(source, 0.0) + weight
         for conflict in fused["conflicts"]:
             support = [by_id[i] for i in conflict["events"]
                        if i in by_id]
             if not support:
                 continue
             ts = max(e.ts for e in support)
-            weight = (_decay(ts, now, half_life_days)
-                      * conflict["severity"])
-            for source in {e.source for e in support}:
-                debit[source] = debit.get(source, 0.0) + weight
+            decay = _decay(ts, now, half_life_days)
+            if unique_proof:
+                # Blame split by Shapley share of the contradicted
+                # claim (strongest confidence per modality), total
+                # conserved at severity -- praise needs unique
+                # proof, blame only needs your share of the claim.
+                effective, holders = {}, {}
+                for e in support:
+                    m = e.modality.value
+                    effective[m] = max(effective.get(m, 0.0),
+                                       e.confidence)
+                    holders.setdefault(m, set()).add(e.source)
+                shares = shapley_sense_credit(effective)
+                total = sum(shares.values())
+                for modality, amount in shares.items():
+                    if total > 0 and holders.get(modality):
+                        part = (decay * conflict["severity"]
+                                * amount / total
+                                / len(holders[modality]))
+                        for source in holders[modality]:
+                            debit[source] = (debit.get(source, 0.0)
+                                             + part)
+            else:
+                weight = decay * conflict["severity"]
+                for source in {e.source for e in support}:
+                    debit[source] = debit.get(source, 0.0) + weight
         for source, amount in credit.items():
             slot(source)["agreements"] += min(SESSION_CAP, amount)
         for source, amount in debit.items():
@@ -186,9 +243,12 @@ def credibility_from_sessions(sessions, outcomes=(),
             t["conflicts"] += amount * REFUTED_WEIGHT
 
     sources = _report(totals)
-    return {"sources": sources,
+    report = {"sources": sources,
             "discounts": {s["source"]: s["discount"] for s in sources},
             "half_life_days": half_life_days}
+    if unique_proof:
+        report["unique_proof"] = True
+    return report
 
 
 def validate_discounts(credibility):

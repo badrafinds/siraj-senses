@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **No reputation without unique proof** (run #85): default
+  journal credibility paid every agreeing source the full claim
+  score, so an echo pair banked 9.8 agreements each over 10
+  sessions for claims either alone nearly proved -- reputation
+  farmed from the shared pool, the collusion hole EigenTrust-
+  style mutual endorsement has. `unique_proof=True` on
+  credibility_from_sessions / journal.credibility /
+  senses_credibility (default off = old payments exactly) pays
+  agreement credit only in leave-one-sense-out unique credit
+  (shared pool earns nothing; sources sharing a modality split
+  it, total conserved) and debits conflicts by Shapley share of
+  severity (total conserved at severity): praise needs unique
+  proof, blame needs only your share. Verified outcomes are
+  ground truth and still pay in full. Same 10 sessions now bank
+  1.8 / 0.8. Example 83. Tests 871 -> 877.
 - **Cumulative probe receipts** (run #84): the quarter-
   workload floor was a cliff -- repeated 0.15-workload
   solid probe turns earned nothing forever while one

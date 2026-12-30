@@ -177,3 +177,56 @@ class JournalAndTools(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UniqueProof(unittest.TestCase):
+    def _by(self, report):
+        return {s["source"]: s for s in report["sources"]}
+
+    def test_default_pays_full_score_to_each_source(self):
+        by = self._by(credibility_from_sessions(
+            [_agree_session()], now=NOW))
+        self.assertGreater(by["yolo"]["agreements"], 0.9)
+        self.assertGreater(by["paddleocr"]["agreements"], 0.9)
+
+    def test_unique_proof_pays_only_leave_one_out(self):
+        report = credibility_from_sessions(
+            [_agree_session()], now=NOW, unique_proof=True)
+        by = self._by(report)
+        self.assertTrue(report["unique_proof"])
+        # Shared pool earns nothing: both far below the 0.98+
+        # score each banked by default, total under the score.
+        self.assertLess(by["yolo"]["agreements"], 0.25)
+        self.assertLess(by["paddleocr"]["agreements"], 0.25)
+        self.assertLess(by["yolo"]["agreements"]
+                        + by["paddleocr"]["agreements"], 0.5)
+
+    def test_echo_pair_cannot_farm_over_sessions(self):
+        sessions = [_agree_session()] * 10
+        plain = self._by(credibility_from_sessions(
+            sessions, now=NOW))
+        unique = self._by(credibility_from_sessions(
+            sessions, now=NOW, unique_proof=True))
+        self.assertGreater(plain["yolo"]["agreements"], 9.0)
+        self.assertLess(unique["yolo"]["agreements"],
+                        plain["yolo"]["agreements"] / 4)
+
+    def test_conflict_debit_split_by_shapley_share(self):
+        by = self._by(credibility_from_sessions(
+            [_conflict_session()], now=NOW, unique_proof=True))
+        total = (by["paddleocr"]["conflicts"]
+                 + by["markitdown"]["conflicts"])
+        self.assertAlmostEqual(total, 0.9, places=3)  # conserved
+        self.assertGreater(by["paddleocr"]["conflicts"],
+                           by["markitdown"]["conflicts"])
+
+    def test_verified_outcome_still_pays_in_full(self):
+        by = self._by(credibility_from_sessions(
+            [], outcomes=[{"source": "a", "verified": True,
+                           "ts": NOW}],
+            now=NOW, unique_proof=True))
+        self.assertEqual(by["a"]["agreements"], 1.0)
+
+    def test_unique_proof_must_be_bool(self):
+        with self.assertRaises(ValueError):
+            credibility_from_sessions([], now=NOW, unique_proof=1)

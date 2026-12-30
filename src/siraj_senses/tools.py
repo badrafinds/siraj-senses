@@ -641,6 +641,9 @@ def tool_schemas():
          "(refuted 2x). Discount-only Beta with shrinkage, decay "
          "(half_life_days) and a self-agreement guard: history can "
          "mute a repeat offender toward 0.4, never boost anyone. "
+         "unique_proof=true pays agreement credit only for "
+         "leave-one-sense-out unique proof (shared pool earns "
+         "nothing) and debits conflicts by Shapley share. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1484,9 +1487,14 @@ def dispatch(name, args=None, senses=None):
             try:
                 if name == "senses_credibility":
                     half = args.get("half_life_days", 30.0)
+                    unique = args.get("unique_proof", False)
+                    if not isinstance(unique, bool):
+                        return {"error": "bad_request",
+                                "hint": "unique_proof must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
-                        else float(half))
+                        else float(half), unique_proof=unique)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
