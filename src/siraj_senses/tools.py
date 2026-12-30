@@ -691,7 +691,13 @@ def tool_schemas():
          "that history by substance (distinct-modality "
          "corroboration 1.0, contradicted 0.5, solo/untested "
          "0.25) so pre-seeding a sockpuppet with solo "
-         "appearances costs 4x. "
+         "appearances costs 4x; "
+         "witness_diversity=true (needs seeded) decays "
+         "corroborated substance by witness repeat (first "
+         "beside a witness full, repeats x0.5 floored at "
+         "the solo rate, split across witnesses) so a "
+         "sockpuppet pair corroborating each other cannot "
+         "manufacture full substance. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1591,6 +1597,11 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "seeded_standing must be "
                                         "true or false"}
+                    witness = args.get("witness_diversity", False)
+                    if not isinstance(witness, bool):
+                        return {"error": "bad_request",
+                                "hint": "witness_diversity must "
+                                        "be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1598,7 +1609,8 @@ def dispatch(name, args=None, senses=None):
                         inheritance_forgiveness=forgive,
                         partner_diversity=diverse,
                         partner_standing=standing,
-                        seeded_standing=seeded)
+                        seeded_standing=seeded,
+                        witness_diversity=witness)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

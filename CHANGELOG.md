@@ -1,5 +1,27 @@
 # Changelog
 ## Unreleased
+- **Witness diversity** (run #99): corroborated substance paid
+  1.0 whoever the witness was, so a sockpuppet pair
+  corroborating each other 20 times manufactured full substance
+  for both. Dependent witnesses inflate confidence above its
+  warranted value (Bovens & Hartmann 2003; Kish's design effect
+  for correlated observations). `witness_diversity=True`
+  (default off = seeded standing exactly, needs
+  `seeded_standing`) splits a corroborated session's substance
+  across its distinct-modality witnesses and decays each slice
+  by that witness's repeat count: first corroboration beside a
+  witness x1, second x0.5, then floored at the solo rate x0.25
+  so a genuine two-sense rig still progresses, never below
+  presence. Contradicted (0.5) and solo/untested (0.25)
+  substance are unchanged; substance earned beside the
+  candidate is excluded as-of the session. Same-witness x20
+  now weighs 0.7778, banks 0.9359 and stalls instead of
+  clearing at 1.0987; varied witnesses pay full (0.913); 20
+  same-witness sessions buy the weight of 6 varied ones.
+  Entries report `witness_diversity_banked` +
+  `witness_diversity_weights`; wired through
+  journal.credibility + senses_credibility. Example 98.
+  Tests 982 -> 990.
 - **Repair grading** (run #98): the correction charge was
   binary, but repair initiators are graded by specificity --
   Dingemanse et al.: open huh?, restricted who?/when?,
