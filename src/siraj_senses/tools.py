@@ -524,7 +524,9 @@ def tool_schemas():
                          "soft_probe_repair_trajectory":
                              {"type": "boolean"},
                          "soft_probe_repair_offer":
-                             {"type": "boolean"}}}},
+                             {"type": "boolean",
+                         "soft_probe_repair_offer_overlap":
+                             {"type": "boolean"}}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1556,6 +1558,10 @@ def dispatch(name, args=None, senses=None):
                     soft_probe_repair_offer=bool(
                         args.get(
                             "soft_probe_repair_offer",
+                            False)),
+                    soft_probe_repair_offer_overlap=bool(
+                        args.get(
+                            "soft_probe_repair_offer_overlap",
                             False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}

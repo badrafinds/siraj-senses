@@ -528,7 +528,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_repair_grading=False,
                        soft_probe_repair_escalation=False,
                        soft_probe_repair_trajectory=False,
-                       soft_probe_repair_offer=False):
+                       soft_probe_repair_offer=False,
+                       soft_probe_repair_offer_overlap=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -1116,6 +1117,30 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     ``bank_probe_repair_offer_settled`` (confirmed /
     collected / expired and the amount) so the
     ledger is auditable.
+    Candidate-overlap weighted settlement
+    (``soft_probe_repair_offer_overlap``, default off =
+    offer ledger exactly, needs it): acceptance evidence
+    is graded, not binary (Roque & Traum 2008, degrees
+    of grounding: evidence of understanding comes in
+    degrees, and material grounds by degrees). A genuine
+    uptake turn repeating 1 of 3 candidate tokens is
+    weaker acceptance than repeating all 3, so binary
+    confirmation over-forgives a mostly-missed guess.
+    With the dial on, settlement splits by overlap
+    fraction f = |candidate tokens repeated| /
+    |candidate tokens| (exact tokens, stopwords already
+    excluded, lookup only): f of the held escrow is
+    forfeited as confirmed, the remaining (1-f) is
+    collected as a charge on the uptake turn (applied
+    after any credit halving, so the same turn cannot
+    erase it; never above the held escrow). f = 1 is
+    "confirmed" and f = 0 is "expired" uncharged,
+    exactly as the binary ledger -- no evidence is not
+    failed evidence, only partial evidence bills the
+    unconfirmed remainder. Entries report settlement
+    "partial" and ``bank_probe_repair_offer_overlap``
+    (f, on every genuine-uptake settlement) beside the
+    collected amount, so the split is auditable.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -1341,6 +1366,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_repair_offer needs "
             "soft_probe_repair_trajectory")
+    if not isinstance(soft_probe_repair_offer_overlap,
+                      bool):
+        raise ValueError(
+            "soft_probe_repair_offer_overlap must be "
+            "a bool")
+    if (soft_probe_repair_offer_overlap
+            and not soft_probe_repair_offer):
+        raise ValueError(
+            "soft_probe_repair_offer_overlap needs "
+            "soft_probe_repair_offer")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1529,6 +1564,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_offer_settlement":
                              None,
                          "bank_probe_repair_offer_settled":
+                             None,
+                         "bank_probe_repair_offer_overlap":
                              None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
@@ -1731,6 +1768,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_offer_settlement":
                              None,
                          "bank_probe_repair_offer_settled":
+                             None,
+                         "bank_probe_repair_offer_overlap":
                              None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
@@ -2097,20 +2136,39 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         # bill silence.
                                         probe_repair_offer.pop(
                                             spk, None)
-                                        confirmed = bool(
-                                            pending_offer[
-                                                "tokens"]
-                                            & _tokens(own))
-                                        plan[index][
-                                            "bank_probe_repair_offer_settlement"] = \
-                                            ("confirmed"
-                                             if confirmed
-                                             else "expired")
-                                        plan[index][
-                                            "bank_probe_repair_offer_settled"] = \
-                                            round(
-                                                pending_offer[
-                                                    "held"], 3)
+                                        cand = pending_offer["tokens"]
+                                        overlap = (
+                                            len(cand & _tokens(own))
+                                            / len(cand) if cand else 0.0)
+                                        if (soft_probe_repair_offer_overlap
+                                                and 0.0 < overlap < 1.0):
+                                            # Partial acceptance: forfeit
+                                            # the confirmed share, collect
+                                            # the unconfirmed remainder
+                                            # on this turn.
+                                            collected = (
+                                                pending_offer["held"]
+                                                * (1.0 - overlap))
+                                            correction_charge += collected
+                                            plan[index][
+                                                "bank_probe_repair_offer_settlement"] = \
+                                                "partial"
+                                            plan[index][
+                                                "bank_probe_repair_offer_settled"] = \
+                                                round(collected, 3)
+                                        else:
+                                            plan[index][
+                                                "bank_probe_repair_offer_settlement"] = \
+                                                ("confirmed" if overlap
+                                                 else "expired")
+                                            plan[index][
+                                                "bank_probe_repair_offer_settled"] = \
+                                                round(
+                                                    pending_offer["held"], 3)
+                                        if soft_probe_repair_offer_overlap:
+                                            plan[index][
+                                                "bank_probe_repair_offer_overlap"] = \
+                                                round(overlap, 3)
                                     elif (repair_grade
                                             is not None
                                             or offer_tokens
@@ -2364,7 +2422,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                        soft_probe_repair_grading=False,
                  soft_probe_repair_escalation=False,
                  soft_probe_repair_trajectory=False,
-                 soft_probe_repair_offer=False):
+                 soft_probe_repair_offer=False,
+                 soft_probe_repair_offer_overlap=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -2431,7 +2490,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_repair_trajectory=
         soft_probe_repair_trajectory,
         soft_probe_repair_offer=
-        soft_probe_repair_offer)[-1]
+        soft_probe_repair_offer,
+        soft_probe_repair_offer_overlap=
+        soft_probe_repair_offer_overlap)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

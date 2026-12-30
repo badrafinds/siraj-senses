@@ -132,6 +132,7 @@ missing and what it would unlock instead of faking a result
 - [102_dissent_proven.py](102_dissent_proven.py) — dissent-proven independence: bloc witnesses that sometimes split earn back effective witnesses (rho discounted by agree/(agree+dissent)), never-splitting bloc keeps the ceiling exactly
 - [103_repair_offer.py](103_repair_offer.py) — restricted-offer ledger: "you mean X?" charges open rate, holds category difference; confirmation forfeits escrow, next initiator collects it, silence expires uncharged
 - [104_double_fault.py](104_double_fault.py) — double-fault clawback: dissent relief escrowed against shared failure, each coincident verified refutation claws back one dissent credit
+- [105_offer_overlap.py](105_offer_overlap.py) — candidate-overlap weighted settlement: partial repeat forfeits its share of offer escrow, collects the unconfirmed remainder; full confirms, zero expires uncharged
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

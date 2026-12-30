@@ -3237,6 +3237,157 @@ class RepairEscalation(unittest.TestCase):
                  "bank_probe_repair_offer_settlement"]),
             (0.083, "collected"))
 
+    # soft_probe_repair_offer_overlap: acceptance is
+    # graded -- partial repeat forfeits its share of
+    # escrow and collects the unconfirmed remainder.
+    def run_overlap(self, texts, overlap=True):
+        h = self.hist([d for d, _ in texts])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, (_, text) in zip(a_idx, texts):
+            h[i]["text"] = text
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=True,
+                soft_probe_correction_charge=True,
+                soft_probe_repair_grading=True,
+                soft_probe_repair_escalation=True,
+                soft_probe_repair_trajectory=True,
+                soft_probe_repair_offer=True,
+                soft_probe_repair_offer_overlap=overlap))
+        return [(e["bank_probe_correction_charge"],
+                 e["bank_probe_repair_offer_settlement"],
+                 e["bank_probe_repair_offer_settled"],
+                 e["bank_probe_repair_offer_overlap"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_partial_overlap_collects_remainder(self):
+        got = self.run_overlap(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.15, "yes the car is here now please")])
+        # 1 of 2 candidate tokens: half the 0.021 escrow
+        # forfeited, half collected on the uptake turn.
+        self.assertEqual(
+            got[2], (0.01, "partial", 0.01, 0.5))
+
+    def test_overlap_fraction_scales_collection(self):
+        third = self.run_overlap(
+            [(0.15, "A returns"),
+             (0.0, "you mean the big red car?"),
+             (0.15, "yes the car is here now please")])
+        two_thirds = self.run_overlap(
+            [(0.15, "A returns"),
+             (0.0, "you mean the big red car?"),
+             (0.15, "yes the red car is here now")])
+        self.assertEqual(
+            third[2], (0.014, "partial", 0.014, 0.333))
+        self.assertEqual(
+            two_thirds[2], (0.007, "partial", 0.007,
+                            0.667))
+
+    def test_full_and_zero_overlap_unchanged(self):
+        full = self.run_overlap(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.15, "yes the red car is here now")])
+        self.assertEqual(
+            full[2], (None, "confirmed", 0.021, 1.0))
+        none = self.run_overlap(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.15, "completely different words "
+                    "entirely")])
+        # No evidence is not failed evidence: expires
+        # uncharged, never billed.
+        self.assertEqual(
+            none[2], (None, "expired", 0.021, 0.0))
+
+    def test_overlap_off_is_binary_ledger_exactly(self):
+        got = self.run_overlap(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.15, "yes the car is here now please")],
+            overlap=False)
+        self.assertEqual(
+            got[2], (None, "confirmed", 0.021, None))
+
+    def test_continuer_then_partial_still_settles(self):
+        got = self.run_overlap(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.0, "mm-hmm"),
+             (0.15, "yes the car is here now please")])
+        self.assertEqual(got[2], (None, None, None, None))
+        self.assertEqual(
+            got[3], (0.01, "partial", 0.01, 0.5))
+
+    def test_next_initiator_collection_unchanged(self):
+        got = self.run_overlap(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.0, "huh?")])
+        self.assertEqual(
+            got[2], (0.083, "collected", 0.042, None))
+
+    def test_overlap_alone_invalid_and_dispatch(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_repair_offer_overlap=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=0.05,
+                        soft_probe_drain=True,
+                        soft_probe_escrow=True,
+                        soft_probe_escrow_content_gate=True,
+                        soft_probe_correction_charge=True,
+                        soft_probe_repair_grading=True,
+                        soft_probe_repair_escalation=True,
+                        soft_probe_repair_trajectory=True,
+                        soft_probe_repair_offer=True,
+                        soft_probe_repair_offer_overlap=bad))
+        h = self.hist([0.15, 0.0, 0.15])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, text in zip(
+                a_idx, ["A returns",
+                        "you mean the red car?",
+                        "yes the car is here now please"]):
+            h[i]["text"] = text
+        out = dispatch("senses_context_carry", {
+            "history": h, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True,
+            "soft_probe_escrow_content_gate": True,
+            "soft_probe_correction_charge": True,
+            "soft_probe_repair_grading": True,
+            "soft_probe_repair_escalation": True,
+            "soft_probe_repair_trajectory": True,
+            "soft_probe_repair_offer": True,
+            "soft_probe_repair_offer_overlap": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            (judged[2]["bank_probe_correction_charge"],
+             judged[2][
+                 "bank_probe_repair_offer_settlement"],
+             judged[2][
+                 "bank_probe_repair_offer_overlap"]),
+            (0.01, "partial", 0.5))
+
 
 if __name__ == "__main__":
     unittest.main()

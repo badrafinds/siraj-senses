@@ -1,5 +1,27 @@
 # Changelog
 ## Unreleased
+- **Candidate-overlap weighted settlement** (run #106):
+  offer confirmation was binary -- one exact candidate
+  token forfeited the whole escrow -- but acceptance
+  evidence is graded (Roque & Traum 2008: degrees of
+  grounding, evidence of understanding comes in degrees).
+  `soft_probe_repair_offer_overlap=True` (default off =
+  offer ledger exactly, needs it) splits settlement by
+  overlap fraction f of candidate content tokens
+  repeated by the genuine uptake turn (exact tokens,
+  stopwords excluded, lookup only): f of the held
+  escrow forfeited, (1-f) collected as a charge on the
+  uptake turn, applied after any credit halving and
+  never above the held escrow. Half overlap collects
+  0.01, 1-of-3 collects 0.014, 2-of-3 collects 0.007;
+  full overlap confirms and zero overlap expires
+  uncharged exactly as before -- no evidence is not
+  failed evidence, only partial evidence bills the
+  remainder; next-initiator collection unchanged.
+  Entries report settlement "partial" +
+  `bank_probe_repair_offer_overlap`; wired through
+  next_context + senses_context_carry. Example 105.
+  Tests 1035 -> 1042.
 - **Double-fault clawback** (run #105): dissent relief
   counted splits, but Kuncheva & Whitaker's double-fault
   measure is the dark twin -- a pair that splits
