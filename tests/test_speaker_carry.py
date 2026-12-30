@@ -3084,5 +3084,159 @@ class RepairEscalation(unittest.TestCase):
             (0.042, 2.0, "falling"))
 
 
+    # soft_probe_repair_offer: a candidate understanding
+    # charges the open rate, holds the category
+    # difference in escrow, and uptake settles it.
+    def run_offer(self, texts, offer=True):
+        h = self.hist([d for d, _ in texts])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, (_, text) in zip(a_idx, texts):
+            h[i]["text"] = text
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=True,
+                soft_probe_correction_charge=True,
+                soft_probe_repair_grading=True,
+                soft_probe_repair_escalation=True,
+                soft_probe_repair_trajectory=True,
+                soft_probe_repair_offer=offer))
+        return [(e["bank_probe_correction_charge"],
+                 e["bank_probe_repair_grade"],
+                 e["bank_probe_repair_offer_escrow"],
+                 e["bank_probe_repair_offer_settlement"],
+                 e["bank_probe_repair_offer_settled"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_offer_charges_open_holds_difference(self):
+        got = self.run_offer(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?")])
+        self.assertEqual(
+            got[1], (0.021, "offer", 0.021, None, None))
+
+    def test_confirmed_offer_forfeits_escrow(self):
+        got = self.run_offer(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.15, "yes the red car is here now")])
+        self.assertEqual(
+            got[2], (None, None, None, "confirmed", 0.021))
+
+    def test_no_uptake_expires_uncharged(self):
+        got = self.run_offer(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.15, "completely different words entirely")])
+        self.assertEqual(
+            got[2], (None, None, None, "expired", 0.021))
+
+    def test_next_initiator_collects_at_multiplier(self):
+        got = self.run_offer(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.0, "huh?")])
+        # falling slope x2: own open 0.042 + collected
+        # escrow 0.042 on top.
+        self.assertEqual(
+            got[2], (0.083, "open", None, "collected",
+                     0.042))
+
+    def test_continuer_is_no_evidence_either_way(self):
+        got = self.run_offer(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.0, "mm-hmm"),
+             (0.15, "the red car yes indeed")])
+        self.assertEqual(got[2][3], None)
+        self.assertEqual(got[3][3], "confirmed")
+
+    def test_second_offer_collects_first_and_holds(self):
+        got = self.run_offer(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.0, "you mean the blue car?")])
+        self.assertEqual(
+            got[2], (0.062, "offer", 0.031, "collected",
+                     0.031))
+
+    def test_offer_off_exact_and_bare_prefix_no_offer(self):
+        off = self.run_offer(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.0, "huh?")], offer=False)
+        self.assertEqual(
+            off[1], (None, None, None, None, None))
+        self.assertEqual(off[2][0], 0.021)
+        bare = self.run_offer(
+            [(0.15, "A returns"), (0.0, "you mean")])
+        self.assertEqual(
+            bare[1], (None, None, None, None, None))
+
+    def test_function_words_never_confirm_a_guess(self):
+        got = self.run_offer(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.15, "the thing is over there now")])
+        self.assertEqual(got[2][3], "expired")
+        bare = self.run_offer(
+            [(0.15, "A returns"), (0.0, "you mean the?")])
+        self.assertEqual(
+            bare[1], (None, None, None, None, None))
+
+    def test_offer_alone_invalid_and_dispatch(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_repair_offer=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=0.05,
+                        soft_probe_drain=True,
+                        soft_probe_escrow=True,
+                        soft_probe_escrow_content_gate=True,
+                        soft_probe_correction_charge=True,
+                        soft_probe_repair_grading=True,
+                        soft_probe_repair_escalation=True,
+                        soft_probe_repair_trajectory=True,
+                        soft_probe_repair_offer=bad))
+        h = self.hist([0.15, 0.0, 0.0])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, text in zip(
+                a_idx, ["A returns",
+                        "you mean the red car?", "huh?"]):
+            h[i]["text"] = text
+        out = dispatch("senses_context_carry", {
+            "history": h, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True,
+            "soft_probe_escrow_content_gate": True,
+            "soft_probe_correction_charge": True,
+            "soft_probe_repair_grading": True,
+            "soft_probe_repair_escalation": True,
+            "soft_probe_repair_trajectory": True,
+            "soft_probe_repair_offer": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            (judged[2]["bank_probe_correction_charge"],
+             judged[2][
+                 "bank_probe_repair_offer_settlement"]),
+            (0.083, "collected"))
+
+
 if __name__ == "__main__":
     unittest.main()

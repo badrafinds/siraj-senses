@@ -130,6 +130,7 @@ missing and what it would unlock instead of faking a result
 - [100_correlation_ceiling.py](100_correlation_ceiling.py) — correlation ceiling: bloc witnesses always together price as one effective witness (rho from journal co-presence, n_eff ceiling), varied witnesses pay full
 - [101_repair_trajectory.py](101_repair_trajectory.py) — repair trajectory slope: huh? -> who? rising keeps x1.5, who? -> huh? falling jumps to x2, correction pins x2, continuer keeps the grade
 - [102_dissent_proven.py](102_dissent_proven.py) — dissent-proven independence: bloc witnesses that sometimes split earn back effective witnesses (rho discounted by agree/(agree+dissent)), never-splitting bloc keeps the ceiling exactly
+- [103_repair_offer.py](103_repair_offer.py) — restricted-offer ledger: "you mean X?" charges open rate, holds category difference; confirmation forfeits escrow, next initiator collects it, silence expires uncharged
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

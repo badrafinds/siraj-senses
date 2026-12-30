@@ -1,5 +1,29 @@
 # Changelog
 ## Unreleased
+- **Restricted-offer confirmation ledger** (run #104): the
+  most specific repair initiator is a candidate
+  understanding ("you mean the red car?") -- it risks a
+  guess and invites confirmation, so charging it like a
+  category request punishes the most helpful move (Clark &
+  Brennan 1991: a contribution completes only when
+  acceptance evidence arrives; an offer is presentation
+  and acceptance-evidence in one).
+  `soft_probe_repair_offer=True` (default off = repair
+  trajectory exactly, needs it; fixed "you mean" / "do
+  you mean" prefix only, lookup, never inferred intent)
+  charges the open rate now (0.021) and holds the
+  difference to the category rate in escrow. Uptake
+  settles it: a genuine turn sharing an exact token with
+  the candidate confirms it -- escrow forfeited, never
+  charged; a following initiator collects the escrow at
+  its slope-adjusted multiplier (huh? next: 0.083 total
+  at falling x2); a continuer is no evidence either way;
+  no uptake expires it uncharged -- silence is never
+  billed; a second offer collects the first and holds
+  its own. Entries report grade "offer" +
+  `bank_probe_repair_offer_escrow` / `_settlement` /
+  `_settled`; wired through next_context +
+  senses_context_carry. Example 103. Tests 1019 -> 1028.
 - **Dissent-proven independence** (run #103): the correlation
   ceiling read only agreement co-presence, but a witness pair
   that has publicly disagreed has proven it can err

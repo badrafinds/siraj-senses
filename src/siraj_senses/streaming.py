@@ -456,6 +456,45 @@ def _repair_grade(text):
     return None
 
 
+_OFFER_PREFIXES = (("do", "you", "mean"),
+                   ("you", "mean"))
+_OFFER_STOPWORDS = {"the", "a", "an", "it", "that",
+                    "this", "is", "was", "are", "to",
+                    "of", "in", "on", "at"}
+
+
+def _repair_offer(text):
+    """Candidate tokens of a restricted offer, or None.
+
+    A restricted offer ("you mean the red car?")
+    proposes a candidate understanding and invites
+    confirmation -- the most specific repair
+    initiator, and the most helpful. Detection is
+    fixed-prefix only ("you mean" / "do you mean"
+    with at least one candidate token after it),
+    never semantic inference; anything else is not
+    an offer here.
+    """
+    toks = [t.strip(".,!?;:\"'()[]")
+            for t in str(text or "").lower().split()]
+    toks = [t for t in toks if t]
+    for prefix in _OFFER_PREFIXES:
+        n = len(prefix)
+        if tuple(toks[:n]) == prefix and len(toks) > n:
+            # Function words carry no candidate content:
+            # "the" alone must never confirm a guess.
+            cand = {t for t in toks[n:]
+                    if t not in _OFFER_STOPWORDS}
+            return cand or None
+    return None
+
+
+def _tokens(text):
+    return {t.strip(".,!?;:\"'()[]")
+            for t in str(text or "").lower().split()
+            if t.strip(".,!?;:\"'()[]")}
+
+
 def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        speaker_return_max_gap_s=30.0,
                        mask_prompt_digits=True,
@@ -488,7 +527,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_correction_charge=False,
                        soft_probe_repair_grading=False,
                        soft_probe_repair_escalation=False,
-                       soft_probe_repair_trajectory=False):
+                       soft_probe_repair_trajectory=False,
+                       soft_probe_repair_offer=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -1044,6 +1084,38 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     (rising/falling/flat/correction, None on the
     first initiator of a streak) beside the adjusted
     multiplier, so the pricing is auditable.
+    Restricted-offer confirmation ledger
+    (``soft_probe_repair_offer``, default off =
+    repair trajectory exactly, needs it): the most
+    specific initiator is a candidate understanding
+    ("you mean the red car?") -- it risks a guess
+    and invites confirmation, so charging it like a
+    category request punishes the most helpful move
+    (Clark & Brennan: a contribution completes only
+    when acceptance evidence arrives; an offer is
+    presentation and acceptance-evidence in one).
+    An offer during an open probe (fixed prefix
+    "you mean" / "do you mean" only, lookup, never
+    inferred intent) charges the open rate now and
+    holds the difference to the category rate in
+    escrow. Uptake settles it: a following genuine
+    turn sharing an exact token with the candidate
+    confirms it -- escrow forfeited, never charged,
+    streak closes; a following graded initiator or
+    correction collects the escrow at that turn's
+    slope-adjusted multiplier on top of its own
+    charge -- the guess missed and trouble
+    survived; a continuer or filler is no evidence
+    either way and the escrow stays held; no uptake
+    evidence by probe close expires it uncharged --
+    silence is never billed. An offer never lowers
+    a charge already banked. Entries report grade
+    "offer", ``bank_probe_repair_offer_escrow``
+    (held, on the offer turn) and
+    ``bank_probe_repair_offer_settlement`` /
+    ``bank_probe_repair_offer_settled`` (confirmed /
+    collected / expired and the amount) so the
+    ledger is auditable.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -1261,6 +1333,14 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_repair_trajectory needs "
             "soft_probe_repair_escalation")
+    if not isinstance(soft_probe_repair_offer, bool):
+        raise ValueError(
+            "soft_probe_repair_offer must be a bool")
+    if (soft_probe_repair_offer
+            and not soft_probe_repair_trajectory):
+        raise ValueError(
+            "soft_probe_repair_offer needs "
+            "soft_probe_repair_trajectory")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1391,6 +1471,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     # graded repair initiators in the open probe
     probe_repair_last_grade = {}  # speaker -> last
     # graded initiator, for trajectory slope
+    probe_repair_offer = {}  # speaker -> {base, held,
+    # tokens} restricted-offer escrow awaiting uptake
     probe_escrow = {}  # speaker -> (drained held, at)
     reopened = set()  # probe failed: next restore demotes
     flap_charged = {}  # speaker -> charge time, this round
@@ -1442,6 +1524,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_multiplier":
                              None,
                          "bank_probe_repair_slope": None,
+                         "bank_probe_repair_offer_escrow":
+                             None,
+                         "bank_probe_repair_offer_settlement":
+                             None,
+                         "bank_probe_repair_offer_settled":
+                             None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1638,6 +1726,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_multiplier":
                              None,
                          "bank_probe_repair_slope": None,
+                         "bank_probe_repair_offer_escrow":
+                             None,
+                         "bank_probe_repair_offer_settlement":
+                             None,
+                         "bank_probe_repair_offer_settled":
+                             None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1800,6 +1894,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         probe_receipts.pop(spk, None)
                         probe_repair_streak.pop(spk, None)
                         probe_repair_last_grade.pop(spk, None)
+                        probe_repair_offer.pop(spk, None)
                         probe_escrow.pop(spk, None)
                         reopened.add(spk)
                         flap_pending.pop(spk, None)
@@ -1981,6 +2076,57 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                       if _escrow_gate(own)
                                       == "correction"
                                       else None))
+                            offer_tokens = (
+                                _repair_offer(own)
+                                if soft_probe_repair_offer
+                                else None)
+                            offer_collect_base = 0.0
+                            if soft_probe_repair_offer:
+                                pending_offer = \
+                                    probe_repair_offer.get(spk)
+                                if pending_offer is not None:
+                                    if (workload
+                                            > soft_probe_allowance):
+                                        # Uptake turn:
+                                        # exact-token overlap
+                                        # with the candidate
+                                        # confirms the guess;
+                                        # no overlap is no
+                                        # evidence -- expire
+                                        # uncharged, never
+                                        # bill silence.
+                                        probe_repair_offer.pop(
+                                            spk, None)
+                                        confirmed = bool(
+                                            pending_offer[
+                                                "tokens"]
+                                            & _tokens(own))
+                                        plan[index][
+                                            "bank_probe_repair_offer_settlement"] = \
+                                            ("confirmed"
+                                             if confirmed
+                                             else "expired")
+                                        plan[index][
+                                            "bank_probe_repair_offer_settled"] = \
+                                            round(
+                                                pending_offer[
+                                                    "held"], 3)
+                                    elif (repair_grade
+                                            is not None
+                                            or offer_tokens
+                                            is not None):
+                                        # Trouble survived
+                                        # the guess: collect
+                                        # below at this
+                                        # turn's multiplier.
+                                        probe_repair_offer.pop(
+                                            spk, None)
+                                        offer_collect_base = \
+                                            pending_offer["base"]
+                                if (repair_grade is None
+                                        and offer_tokens
+                                        is not None):
+                                    repair_grade = "offer"
                             if (soft_probe_correction_charge
                                     and workload
                                     <= soft_probe_allowance
@@ -1995,7 +2141,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                 correction_charge = (
                                     0.0625 * {"open": 1 / 3,
                                               "category": 2 / 3,
-                                              "correction": 1.0}
+                                              "correction": 1.0,
+                                              "offer": 1 / 3}
                                     [repair_grade])
                                 plan[index][
                                     "bank_probe_repair_grade"] = \
@@ -2014,6 +2161,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         rank = {
                                             "open": 0,
                                             "category": 1,
+                                            "offer": 1,
                                             "correction": 2}
                                         last_grade = (
                                             probe_repair_last_grade
@@ -2050,6 +2198,29 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                     plan[index][
                                         "bank_probe_repair_multiplier"] = \
                                         multiplier
+                                    if offer_collect_base:
+                                        collected = (
+                                            offer_collect_base
+                                            * multiplier)
+                                        correction_charge += \
+                                            collected
+                                        plan[index][
+                                            "bank_probe_repair_offer_settlement"] = \
+                                            "collected"
+                                        plan[index][
+                                            "bank_probe_repair_offer_settled"] = \
+                                            round(collected, 3)
+                                    if repair_grade == "offer":
+                                        base = 0.0625 / 3.0
+                                        held = base * multiplier
+                                        probe_repair_offer[spk] = {
+                                            "base": base,
+                                            "held": held,
+                                            "tokens":
+                                                offer_tokens}
+                                        plan[index][
+                                            "bank_probe_repair_offer_escrow"] = \
+                                            round(held, 3)
                             escrow_held = (
                                 probe_escrow.get(
                                     spk, (0.0, start))[0]
@@ -2086,6 +2257,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         probe.discard(spk)
                         probe_repair_streak.pop(spk, None)
                         probe_repair_last_grade.pop(spk, None)
+                        probe_repair_offer.pop(spk, None)
                         if soft_flap_cause_tagged:
                             # Halving cuts ordinary
                             # first: earned recovery
@@ -2150,6 +2322,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 probe_receipts.pop(spk, None)
                 probe_repair_streak.pop(spk, None)
                 probe_repair_last_grade.pop(spk, None)
+                probe_repair_offer.pop(spk, None)
                 probe_escrow.pop(spk, None)
                 reopened.discard(spk)
         prev = {**item, "start": start, "end": end,
@@ -2190,7 +2363,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_probe_correction_charge=False,
                        soft_probe_repair_grading=False,
                  soft_probe_repair_escalation=False,
-                 soft_probe_repair_trajectory=False):
+                 soft_probe_repair_trajectory=False,
+                 soft_probe_repair_offer=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -2255,7 +2429,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_repair_escalation=
         soft_probe_repair_escalation,
         soft_probe_repair_trajectory=
-        soft_probe_repair_trajectory)[-1]
+        soft_probe_repair_trajectory,
+        soft_probe_repair_offer=
+        soft_probe_repair_offer)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,
