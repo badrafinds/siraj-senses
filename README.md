@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 990 tests, 48 MCP tools, 98 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 997 tests, 48 MCP tools, 99 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -202,6 +202,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/96_seeded_standing.py](examples/96_seeded_standing.py) — seeded standing: presence is not substance — a partner pre-seeded with 20 solo appearances reads "established" (0.913) under partner standing and clears probation (1.0987); substance-weighted (distinct-modality corroboration 1.0, contradicted 0.5, solo/untested 0.25) it weighs 0.75, banks 0.9025 and stalls, seeding the same weight costs 4x the sessions, corroborated history pays in full, the 1/3 floor stays; off is partner standing exactly
 - [examples/97_repair_grading.py](examples/97_repair_grading.py) — repair grading: huh? is not who? is not uh-uh — repair initiators graded by specificity (Dingemanse et al. open/restricted/correction, ~92% of initiations cross-linguistically); during an open probe open-class charges a third of the correction charge (0.021, escrow half, stalls 0.234), category-specific two thirds (0.042), correction full (0.062, stalls 0.216), continuers and ambiguous yeah/okay charge nothing and cross at 0.252; lookup only, off is the correction charge exactly
 - [examples/98_witness_diversity.py](examples/98_witness_diversity.py) — witness diversity: one witness repeated is not many — corroborated substance split across distinct-modality witnesses and decayed by witness repeat (first x1, second x0.5, floored at the solo rate x0.25 so a genuine two-sense rig still progresses); a sockpuppet pair corroborating each other 20x weighs 0.7778, banks 0.9359 and stalls instead of clearing at 1.0987, varied witnesses pay full (0.913), 20 same-witness sessions buy the weight of 6 varied ones; off is seeded standing exactly
+- [examples/99_repair_escalation.py](examples/99_repair_escalation.py) — repair escalation: huh? huh? huh? is not huh? — consecutive graded repair initiators inside one open probe charge grade x min(2, 1 + 0.5*(n-1)) (multiple-repair sequences escalate in specificity, Griffiths et al. 2015): huh? pays 0.021 then 0.031 then 0.042 and holds, who? reaches the full correction rate on its second, uh-uh stacks into the 0.25 flap cap with actual added reported; a continuer neither resets nor escalates, a genuine workload-bearing turn resets; off is repair grading exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -375,7 +376,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-990 tests, 48 MCP tools, 98 examples.
+997 tests, 48 MCP tools, 99 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

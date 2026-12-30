@@ -126,6 +126,7 @@ missing and what it would unlock instead of faking a result
 - [96_seeded_standing.py](96_seeded_standing.py) — seeded standing: presence is not substance, solo seeding costs 4x, corroborated history pays full
 - [97_repair_grading.py](97_repair_grading.py) — repair grading: open huh? charges 1/3, category who? 2/3, correction uh-uh full; open/category escrow half, ambiguous charges nothing
 - [98_witness_diversity.py](98_witness_diversity.py) — witness diversity: one witness repeated is not many, sockpuppet pair stalls, varied witnesses clear it
+- [99_repair_escalation.py](99_repair_escalation.py) — repair escalation: consecutive huh? charges 0.021/0.031/0.042 capped x2, continuer holds the streak, genuine turn resets
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

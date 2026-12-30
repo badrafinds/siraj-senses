@@ -2820,6 +2820,142 @@ class RepairGrading(unittest.TestCase):
              judged[1]["bank_probe_repair_grade"]),
             (0.042, "category"))
 
+class RepairEscalation(unittest.TestCase):
+    def setUp(self):
+        base = CumulativeProbeReceipts()
+        self.hist = base.hist
+        self.kw = base.kw
+    # soft_probe_repair_escalation: consecutive graded
+    # initiators in one open probe charge grade x
+    # min(2, 1 + 0.5*(n-1)) -- unanswered trouble is
+    # stronger evidence than any single grade.
+    def run_seq(self, texts, escalation=True):
+        h = self.hist([d for d, _ in texts])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, (_, text) in zip(a_idx, texts):
+            h[i]["text"] = text
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=True,
+                soft_probe_correction_charge=True,
+                soft_probe_repair_grading=True,
+                soft_probe_repair_escalation=escalation))
+        return [(e["bank_probe_correction_charge"],
+                 e["bank_probe_repair_grade"],
+                 e["bank_probe_repair_streak"],
+                 e["bank_probe_repair_multiplier"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_open_escalates_to_category_rate(self):
+        got = self.run_seq(
+            [(0.15, "A returns"), (0.0, "huh?"),
+             (0.0, "huh?"), (0.0, "huh?"),
+             (0.0, "huh?")])
+        self.assertEqual(
+            [r[0] for r in got],
+            [None, 0.021, 0.031, 0.042, 0.042])
+        self.assertEqual(
+            [r[2] for r in got], [None, 1, 2, 3, 4])
+        self.assertEqual(
+            [r[3] for r in got],
+            [None, 1.0, 1.5, 2.0, 2.0])
+
+    def test_category_reaches_full_rate(self):
+        got = self.run_seq(
+            [(0.15, "A returns"), (0.0, "who?"),
+             (0.0, "who?")])
+        self.assertEqual([r[0] for r in got],
+                         [None, 0.042, 0.062])
+
+    def test_default_off_is_grading_exactly(self):
+        got = self.run_seq(
+            [(0.15, "A returns"), (0.0, "huh?"),
+             (0.0, "huh?"), (0.0, "huh?")],
+            escalation=False)
+        self.assertEqual([r[0] for r in got],
+                         [None, 0.021, 0.021, 0.021])
+        self.assertEqual([r[2] for r in got],
+                         [None] * 4)
+
+    def test_continuer_neither_resets_nor_escalates(self):
+        got = self.run_seq(
+            [(0.15, "A returns"), (0.0, "huh?"),
+             (0.0, "mm-hmm"), (0.0, "huh?")])
+        self.assertEqual(
+            [(r[0], r[2]) for r in got],
+            [(None, None), (0.021, 1),
+             (None, None), (0.031, 2)])
+
+    def test_workload_turn_resets_streak(self):
+        got = self.run_seq(
+            [(0.15, "A returns"), (0.0, "huh?"),
+             (0.15, "A returns at length here"),
+             (0.0, "huh?")])
+        self.assertEqual(
+            [(r[0], r[2]) for r in got],
+            [(None, None), (0.021, 1),
+             (None, None), (0.021, 1)])
+
+    def test_correction_stacks_to_cap_actual_reported(self):
+        got = self.run_seq(
+            [(0.15, "A returns"), (0.0, "uh-uh"),
+             (0.0, "uh-uh"), (0.0, "uh-uh")])
+        # Nominal x1/x1.5/x2 of 0.0625, actual added
+        # shrinks as the 0.25 flap cap fills.
+        self.assertEqual([r[0] for r in got],
+                         [None, 0.062, 0.052, 0.032])
+        self.assertEqual([r[3] for r in got],
+                         [None, 1.0, 1.5, 2.0])
+
+    def test_alone_invalid_and_dispatch(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_repair_escalation=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=0.05,
+                        soft_probe_drain=True,
+                        soft_probe_escrow=True,
+                        soft_probe_escrow_content_gate=True,
+                        soft_probe_correction_charge=True,
+                        soft_probe_repair_grading=True,
+                        soft_probe_repair_escalation=bad))
+        h = self.hist([0.15, 0.0, 0.0])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, text in zip(a_idx, ["A returns", "huh?",
+                                   "huh?"]):
+            h[i]["text"] = text
+        out = dispatch("senses_context_carry", {
+            "history": h, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True,
+            "soft_probe_escrow_content_gate": True,
+            "soft_probe_correction_charge": True,
+            "soft_probe_repair_grading": True,
+            "soft_probe_repair_escalation": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            (judged[2]["bank_probe_correction_charge"],
+             judged[2]["bank_probe_repair_streak"],
+             judged[2]["bank_probe_repair_multiplier"]),
+            (0.031, 2, 1.5))
+
 
 if __name__ == "__main__":
     unittest.main()

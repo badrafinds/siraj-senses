@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Repair escalation memory** (run #100): repair grades were
+  priced per turn in isolation, but a second initiator after an
+  unanswered first says the trouble survived a repair attempt --
+  multiple-repair sequences escalate in specificity (Griffiths
+  et al. 2015). `soft_probe_repair_escalation=True` (default
+  off = repair grading exactly, needs it) charges consecutive
+  graded initiators inside one open probe grade x
+  min(2, 1 + 0.5*(n-1)): huh? pays 0.021, then 0.031, then
+  0.042 and holds; who? reaches the full correction rate on
+  its second (0.062); uh-uh stacks into the 0.25 flap cap
+  with the amount actually added reported. A continuer between
+  initiators neither resets nor escalates; a genuine
+  workload-bearing turn or probe close resets the streak;
+  never outside an open probe. Entries report
+  `bank_probe_repair_streak` + `bank_probe_repair_multiplier`;
+  wired through next_context + senses_context_carry.
+  Example 99. Tests 990 -> 997.
 - **Witness diversity** (run #99): corroborated substance paid
   1.0 whoever the witness was, so a sockpuppet pair
   corroborating each other 20 times manufactured full substance
