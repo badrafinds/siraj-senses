@@ -125,7 +125,8 @@ class EventJournal:
                     whitewash_guard=False,
                     inheritance_forgiveness=False,
                     partner_diversity=False,
-                    partner_standing=False):
+                    partner_standing=False,
+                    seeded_standing=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -139,7 +140,8 @@ class EventJournal:
             whitewash_guard=whitewash_guard,
             inheritance_forgiveness=inheritance_forgiveness,
             partner_diversity=partner_diversity,
-            partner_standing=partner_standing)
+            partner_standing=partner_standing,
+            seeded_standing=seeded_standing)
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

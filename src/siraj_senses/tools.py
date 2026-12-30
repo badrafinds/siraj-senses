@@ -684,7 +684,12 @@ def tool_schemas():
          "prices each partner by its own independent prior "
          "journal history (fresh label 1/3, established "
          "approaches full), so rotating sockpuppets cannot "
-         "farm the diversity rate. "
+         "farm the diversity rate; "
+         "seeded_standing=true (needs standing) weights "
+         "that history by substance (distinct-modality "
+         "corroboration 1.0, contradicted 0.5, solo/untested "
+         "0.25) so pre-seeding a sockpuppet with solo "
+         "appearances costs 4x. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1575,13 +1580,19 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "partner_standing must be "
                                         "true or false"}
+                    seeded = args.get("seeded_standing", False)
+                    if not isinstance(seeded, bool):
+                        return {"error": "bad_request",
+                                "hint": "seeded_standing must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
                         whitewash_guard=whitewash,
                         inheritance_forgiveness=forgive,
                         partner_diversity=diverse,
-                        partner_standing=standing)
+                        partner_standing=standing,
+                        seeded_standing=seeded)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

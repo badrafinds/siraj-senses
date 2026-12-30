@@ -123,6 +123,7 @@ missing and what it would unlock instead of faking a result
 - [93_partner_standing.py](93_partner_standing.py) — partner standing: novelty is not independence, fresh sockpuppets corroborate at 1/3, established partners clear it
 - [94_correction_charge.py](94_correction_charge.py) — correction charge: uh-uh during an open probe adds 0.0625 to the flap probe component, stacks to cap, outside a probe charges nothing
 - [95_share_check.py](95_share_check.py) — share check: one gate for any file, magic over name, lying extension escalates, unknown never clean
+- [96_seeded_standing.py](96_seeded_standing.py) — seeded standing: presence is not substance, solo seeding costs 4x, corroborated history pays full
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

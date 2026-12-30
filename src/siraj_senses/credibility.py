@@ -127,6 +127,23 @@ progress), an established one approaches full rate, and repeat
 decay plus the per-partner cap stay. Reported as
 ``partner_standing_banked`` + ``partner_standing_weights``
 (last weight per partner) beside the diversity bank.
+
+``seeded_standing=True`` (needs ``partner_standing``): presence
+is not substance -- a sockpuppet can be pre-seeded with solo
+appearances and arrive "established" at zero risk (cheap talk;
+costly signalling, Zahavi 1975 / Spence 1973, says a signal
+only separates types when faking it costs more than earning
+it). With the dial on, each independent prior session is
+weighted by what it cost the partner: corroboration beside a
+distinct modality 1.0, a contradicted session 0.5 (survived
+scrutiny is evidence), solo or otherwise untested presence
+0.25. The standing formula is unchanged on the weighted count,
+so seeding the same weight costs 4x the sessions, while the
+1/3 floor keeps a genuinely new partner in a young journal
+progressing. A session both corroborated and contradicted
+counts 0.5: scrutiny discounts that session, it does not
+erase it. Reported as ``seeded_standing_banked`` +
+``seeded_standing_weights`` beside the standing bank.
 """
 import time
 
@@ -138,6 +155,9 @@ WHITEWASH_WINDOW_DAYS = 30.0  # relabel must follow within this
 WHITEWASH_INHERIT = 0.5       # fraction of penalty inherited
 FORGIVENESS_FULL = 1.0        # banked unique credit clearing it
 PARTNER_REPEAT_DECAY = 0.5    # repeat-partner session weight
+SUBSTANCE_CORROBORATED = 1.0  # distinct-modality corroboration
+SUBSTANCE_CONTRADICTED = 0.5  # survived scrutiny
+SUBSTANCE_UNTESTED = 0.25     # solo / untested presence
 PARTNER_CAP = 0.5             # max forgiveness from one partner
 # standing weight (n+1)/(n+3): fresh partner 1/3, established -> 1
 
@@ -230,7 +250,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               whitewash_guard=False,
                               inheritance_forgiveness=False,
                               partner_diversity=False,
-                              partner_standing=False):
+                              partner_standing=False,
+                              seeded_standing=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -258,6 +279,11 @@ def credibility_from_sessions(sessions, outcomes=(),
     if partner_standing and not partner_diversity:
         raise ValueError("partner_standing needs "
                          "partner_diversity")
+    if not isinstance(seeded_standing, bool):
+        raise ValueError("seeded_standing must be a bool")
+    if seeded_standing and not partner_standing:
+        raise ValueError("seeded_standing needs "
+                         "partner_standing")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -280,7 +306,10 @@ def credibility_from_sessions(sessions, outcomes=(),
             "partner_sessions": {}, "partner_paid": {},
             "diverse_credit": 0.0, "co_sessions": {},
             "standing_paid": {}, "standing_credit": 0.0,
-            "standing_weights": {}})
+            "standing_weights": {},
+            "seeded_paid": {}, "seeded_credit": 0.0,
+            "seeded_weights": {}, "substance_total": 0.0,
+            "co_substance": {}})
 
     for events in sessions:
         if not events:
@@ -300,10 +329,30 @@ def credibility_from_sessions(sessions, outcomes=(),
         # session counts before this session increments them.
         prior_sessions = {s: slot(s)["sessions"]
                           for s in seen_sources}
+        prior_substance = {s: slot(s)["substance_total"]
+                           for s in seen_sources}
+        prior_co_substance = {s: dict(slot(s)["co_substance"])
+                              for s in seen_sources}
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
                      or inheritance_forgiveness)
+        # Session substance per source (seeded standing): what
+        # this session cost the source. Contradiction caps the
+        # session at 0.5 even beside a corroboration.
+        substance = {s: SUBSTANCE_UNTESTED for s in seen_sources}
+        for claim in fused["corroboration"]:
+            support = [by_id[i] for i in claim["events"]
+                       if i in by_id]
+            if len({e.source for e in support}) >= 2 and \
+                    len({e.modality for e in support}) >= 2:
+                for e in support:
+                    substance[e.source] = SUBSTANCE_CORROBORATED
+        for conflict in fused["conflicts"]:
+            for i in conflict["events"]:
+                if i in by_id:
+                    substance[by_id[i].source] = \
+                        SUBSTANCE_CONTRADICTED
         credit, debit, unique_bank = {}, {}, {}
         partner_bank = {}  # source -> {partner: amount}
         for claim in fused["corroboration"]:
@@ -422,12 +471,34 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["standing_paid"][partner] = (
                     t["standing_paid"].get(partner, 0.0) + s_paid)
                 t["standing_credit"] += s_paid
+                # Seeded twin: same slice, but the partner's
+                # independent history is substance-weighted --
+                # solo seeding pays a quarter per session.
+                weighted_independent = max(
+                    0.0, prior_substance.get(partner, 0.0)
+                    - prior_co_substance.get(partner, {}).get(
+                        source, 0.0))
+                seed_weight = ((weighted_independent + 1)
+                               / (weighted_independent + 3))
+                t["seeded_weights"][partner] = seed_weight
+                seed_room = PARTNER_CAP - t["seeded_paid"].get(
+                    partner, 0.0)
+                seed_paid = max(
+                    0.0, min(weighted * seed_weight, seed_room))
+                t["seeded_paid"][partner] = (
+                    t["seeded_paid"].get(partner, 0.0) + seed_paid)
+                t["seeded_credit"] += seed_paid
                 t["partner_sessions"][partner] = repeats + 1
 
         for source in seen_sources:
-            co = slot(source)["co_sessions"]
+            t = slot(source)
+            t["substance_total"] += substance[source]
+            co = t["co_sessions"]
+            co_sub = t["co_substance"]
             for other in seen_sources - {source}:
                 co[other] = co.get(other, 0) + 1
+                co_sub[other] = (co_sub.get(other, 0.0)
+                                 + substance[source])
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -476,7 +547,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     continue  # relabel gains nothing; own record
                 forgiven = 0.0
                 if inheritance_forgiveness:
-                    banked = (ct["standing_credit"]
+                    banked = (ct["seeded_credit"]
+                              if seeded_standing
+                              else ct["standing_credit"]
                               if partner_standing
                               else ct["diverse_credit"]
                               if partner_diversity
@@ -512,6 +585,13 @@ def credibility_from_sessions(sessions, outcomes=(),
                                 p: round(w, 4) for p, w in
                                 sorted(ct["standing_weights"]
                                        .items())}
+                            if seeded_standing:
+                                cand["seeded_standing_banked"] = \
+                                    round(ct["seeded_credit"], 4)
+                                cand["seeded_standing_weights"] = {
+                                    p: round(w, 4) for p, w in
+                                    sorted(ct["seeded_weights"]
+                                           .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -532,6 +612,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["partner_diversity"] = True
     if partner_standing:
         report["partner_standing"] = True
+    if seeded_standing:
+        report["seeded_standing"] = True
     return report
 
 

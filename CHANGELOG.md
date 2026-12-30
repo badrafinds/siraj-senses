@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Seeded standing** (run #97): partner standing could be
+  pre-seeded -- 20 solo appearances made a sockpuppet read
+  "established" (weight 0.913) at zero risk. Presence is cheap
+  talk; costly signalling (Zahavi 1975, Spence 1973) says a
+  signal only separates types when faking it costs more than
+  earning it. `seeded_standing=True` (default off = partner
+  standing exactly, needs `partner_standing`) weights each
+  independent prior session by substance: distinct-modality
+  corroboration 1.0, a contradicted session 0.5 (survived
+  scrutiny is evidence; contradiction caps that session even
+  beside a corroboration), solo/untested presence 0.25, with
+  the standing formula unchanged on the weighted count.
+  Solo-seeded partners now weigh 0.75, bank 0.9025 and stall
+  instead of clearing at 1.0987; seeding the same weight
+  costs 4x the sessions (20 solo = 5 corroborated);
+  corroborated history pays in full and the 1/3 floor keeps a
+  genuinely new partner progressing. Entries report
+  `seeded_standing_banked` + `seeded_standing_weights`; wired
+  through journal.credibility + senses_credibility.
+  Example 96. Tests 968 -> 975.
 
 ## 0.12.0 — 2026-12-30
 - **Unified share gate** (`share_check` / `senses_share_check` /
