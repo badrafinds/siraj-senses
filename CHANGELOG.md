@@ -1,5 +1,24 @@
 # Changelog
 ## Unreleased
+- **Partner standing** (run #95): partner-diversity could be
+  defeated by rotating fresh sockpuppet partners -- each new
+  label paid the full first-session rate (cheap identities are
+  the Sybil hole, Douceur 2002; graph reputation weights
+  endorsements by the endorser's own standing).
+  `partner_standing=True` (default off = diversity exactly,
+  needs `partner_diversity`) also multiplies each partner
+  slice by `(independent + 1) / (independent + 3)`, where
+  independent is the partner's journal sessions before that
+  session excluding co-presence with the candidate: a fresh
+  label corroborates at 1/3 (floored, never zero -- three
+  rotating sockpuppets bank 0.4105 vs diversity 1.2314 and
+  stall), established partners (20 independent sessions,
+  weight 0.913) bank 1.1244 and clear it, and history earned
+  beside the candidate or after the fact launders nothing.
+  Entries report `partner_standing_banked` +
+  `partner_standing_weights`; wired through
+  journal.credibility + senses_credibility. Example 93.
+  Tests 940 -> 947.
 - **Escrow content gate** (run #94): escrowed drain forgave any
   trivial turn the next genuine turn redeemed, including a
   correction. `soft_probe_escrow_content_gate=True` (default

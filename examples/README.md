@@ -120,6 +120,7 @@ missing and what it would unlock instead of faking a result
 - [90_escrowed_drain.py](90_escrowed_drain.py) — escrowed drain: backchannel forgiven decayed, sustained padding forfeits
 - [91_partner_diversity.py](91_partner_diversity.py) — partner-diversity forgiveness: one accomplice stalls at half, varied partners clear it
 - [92_escrow_content_gate.py](92_escrow_content_gate.py) — escrow content gate: continuer full, correction none, filler half, unknown full
+- [93_partner_standing.py](93_partner_standing.py) — partner standing: novelty is not independence, fresh sockpuppets corroborate at 1/3, established partners clear it
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 940 tests, 47 MCP tools, 92 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 947 tests, 47 MCP tools, 93 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -195,6 +195,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/90_escrowed_drain.py](examples/90_escrowed_drain.py) — escrowed drain: a trivial turn's drained probe receipts are held for exactly one evaluated turn; a genuine next turn (backchannel forgiven) gets them back decayed, a trivial next turn forfeits them, so alternating genuine/trivial costs only decay while sustained padding still eats the ledger
 - [examples/91_partner_diversity.py](examples/91_partner_diversity.py) — partner-diversity forgiveness: banked unique proof weighted by corroborating-partner history (repeats decay x0.5, a new partner pays full, one partner caps at half), so a relabel + one weak accomplice stalls at half forgiveness however many sessions it farms, while varied genuine probation clears it
 - [examples/92_escrow_content_gate.py](examples/92_escrow_content_gate.py) — escrow content gate: the trivial turn's own text prices its escrow by lookup only — pure continuers (mm-hmm, uh-huh) escrow in full and cross at 0.252, corrections (uh-uh, nuh-uh, mm-mm, no) drain permanently and stall at 0.216, hesitation fillers (uh, um) escrow at half, ambiguous yeah/okay/right and anything unrecognised escrow in full as unknown; gate reported per draining turn, off is escrow exactly
+- [examples/93_partner_standing.py](examples/93_partner_standing.py) — partner standing: novelty is not independence — rotating fresh sockpuppet partners each corroborate at 1/3 rate (bank 0.4105 vs diversity 1.2314, stalls), established partners with independent prior journal history approach full rate and clear it (1.1244); standing is read as-of the session, co-presence beside the candidate and future history earn none, off is diversity exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -368,7 +369,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-940 tests, 47 MCP tools, 92 examples.
+947 tests, 47 MCP tools, 93 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

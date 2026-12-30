@@ -663,7 +663,12 @@ def tool_schemas():
          "partner_diversity=true (needs forgiveness) weights "
          "banked credit by corroborating-partner history so "
          "one accomplice cannot farm it (repeats x0.5, one "
-         "partner caps at half). "
+         "partner caps at half); "
+         "partner_standing=true (needs diversity) also "
+         "prices each partner by its own independent prior "
+         "journal history (fresh label 1/3, established "
+         "approaches full), so rotating sockpuppets cannot "
+         "farm the diversity rate. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1539,12 +1544,18 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "partner_diversity must be "
                                         "true or false"}
+                    standing = args.get("partner_standing", False)
+                    if not isinstance(standing, bool):
+                        return {"error": "bad_request",
+                                "hint": "partner_standing must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
                         whitewash_guard=whitewash,
                         inheritance_forgiveness=forgive,
-                        partner_diversity=diverse)
+                        partner_diversity=diverse,
+                        partner_standing=standing)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

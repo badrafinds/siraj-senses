@@ -109,6 +109,24 @@ however many sessions it runs. Partner identity is the
 corroborating source label, not the modality. Reported as
 ``partner_diversity_banked`` + ``forgiveness_partners`` beside the
 raw ``unique_proof_banked``, so the discount is auditable.
+
+``partner_standing=True`` (needs ``partner_diversity``): novelty
+is not independence -- rotating fresh sockpuppet partners defeats
+the diversity cap, because each new label pays the full
+first-session rate (cheap identities are the Sybil hole: Douceur
+2002; graph reputation answers it by weighting endorsements by
+the endorser's own standing, EigenTrust-style). With the dial
+on, each partner slice is also multiplied by the partner's
+standing weight ``(independent + 1) / (independent + 3)``, where
+``independent`` is the partner's journal sessions *before* that
+session that did not include the candidate -- standing earned
+beside the candidate, or after the fact, launders nothing. A
+brand-new partner corroborates at 1/3 rate (floored, never
+zero: a genuinely new partner in a young journal still makes
+progress), an established one approaches full rate, and repeat
+decay plus the per-partner cap stay. Reported as
+``partner_standing_banked`` + ``partner_standing_weights``
+(last weight per partner) beside the diversity bank.
 """
 import time
 
@@ -121,6 +139,7 @@ WHITEWASH_INHERIT = 0.5       # fraction of penalty inherited
 FORGIVENESS_FULL = 1.0        # banked unique credit clearing it
 PARTNER_REPEAT_DECAY = 0.5    # repeat-partner session weight
 PARTNER_CAP = 0.5             # max forgiveness from one partner
+# standing weight (n+1)/(n+3): fresh partner 1/3, established -> 1
 
 
 def credibility_discount(agreements, conflicts, prior=PRIOR):
@@ -210,7 +229,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               unique_proof=False,
                               whitewash_guard=False,
                               inheritance_forgiveness=False,
-                              partner_diversity=False):
+                              partner_diversity=False,
+                              partner_standing=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -233,6 +253,11 @@ def credibility_from_sessions(sessions, outcomes=(),
     if partner_diversity and not inheritance_forgiveness:
         raise ValueError("partner_diversity needs "
                          "inheritance_forgiveness")
+    if not isinstance(partner_standing, bool):
+        raise ValueError("partner_standing must be a bool")
+    if partner_standing and not partner_diversity:
+        raise ValueError("partner_standing needs "
+                         "partner_diversity")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -253,7 +278,9 @@ def credibility_from_sessions(sessions, outcomes=(),
             "conf_sum": 0.0, "conf_count": 0,
             "verified_outcomes": 0, "unique_credit": 0.0,
             "partner_sessions": {}, "partner_paid": {},
-            "diverse_credit": 0.0})
+            "diverse_credit": 0.0, "co_sessions": {},
+            "standing_paid": {}, "standing_credit": 0.0,
+            "standing_weights": {}})
 
     for events in sessions:
         if not events:
@@ -269,6 +296,10 @@ def credibility_from_sessions(sessions, outcomes=(),
             t["conf_sum"] += e.confidence
             t["conf_count"] += 1
         seen_sources = {e.source for e in events}
+        # Standing is read as-of this session: snapshot prior
+        # session counts before this session increments them.
+        prior_sessions = {s: slot(s)["sessions"]
+                          for s in seen_sources}
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -376,7 +407,27 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["partner_paid"][partner] = (
                     t["partner_paid"].get(partner, 0.0) + paid)
                 t["diverse_credit"] += paid
+                # Standing twin: price the same slice by the
+                # partner's independent prior history (sessions
+                # before this one, excluding co-presence with
+                # this source). Fresh label = 1/3, never zero.
+                independent = max(
+                    0, prior_sessions.get(partner, 0)
+                    - t["co_sessions"].get(partner, 0))
+                weight = (independent + 1) / (independent + 3)
+                t["standing_weights"][partner] = weight
+                s_room = PARTNER_CAP - t["standing_paid"].get(
+                    partner, 0.0)
+                s_paid = max(0.0, min(weighted * weight, s_room))
+                t["standing_paid"][partner] = (
+                    t["standing_paid"].get(partner, 0.0) + s_paid)
+                t["standing_credit"] += s_paid
                 t["partner_sessions"][partner] = repeats + 1
+
+        for source in seen_sources:
+            co = slot(source)["co_sessions"]
+            for other in seen_sources - {source}:
+                co[other] = co.get(other, 0) + 1
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -425,7 +476,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     continue  # relabel gains nothing; own record
                 forgiven = 0.0
                 if inheritance_forgiveness:
-                    banked = (ct["diverse_credit"]
+                    banked = (ct["standing_credit"]
+                              if partner_standing
+                              else ct["diverse_credit"]
                               if partner_diversity
                               else ct["unique_credit"])
                     forgiven = min(
@@ -452,6 +505,13 @@ def credibility_from_sessions(sessions, outcomes=(),
                             ct["diverse_credit"], 4)
                         cand["forgiveness_partners"] = len(
                             ct["partner_sessions"])
+                        if partner_standing:
+                            cand["partner_standing_banked"] = \
+                                round(ct["standing_credit"], 4)
+                            cand["partner_standing_weights"] = {
+                                p: round(w, 4) for p, w in
+                                sorted(ct["standing_weights"]
+                                       .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -470,6 +530,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["inheritance_forgiveness"] = True
     if partner_diversity:
         report["partner_diversity"] = True
+    if partner_standing:
+        report["partner_standing"] = True
     return report
 
 
