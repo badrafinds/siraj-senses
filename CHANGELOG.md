@@ -1,5 +1,18 @@
 # Changelog
 ## Unreleased
+- **Executable proof table** (run #86): the first-screen gate
+  proved each README proof row *has* a check; now CI runs the
+  checks. `siraj_senses.proof` extracts the backticked commands
+  from the proof table and classifies each against a fixed
+  allowlist -- `cli demo|doctor|tools` run now with no shell
+  (exit code, and for tools the printed count against the row's
+  claim, must agree), the unittest command is reported as
+  suite-verified rather than executed inside itself, and
+  anything else (shell metacharacters, extra flags, other
+  programs) is rejected, so a new proof command extends the
+  allowlist in review instead of being smuggled in prose.
+  Mutation-checked: inflating the claimed tool count by one
+  fails verification. Example 84. Tests 877 -> 884.
 - **No reputation without unique proof** (run #85): default
   journal credibility paid every agreeing source the full claim
   score, so an echo pair banked 9.8 agreements each over 10

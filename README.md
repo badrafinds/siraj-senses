@@ -19,9 +19,9 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 877 tests, 47 MCP tools, 83 examples. | `python3 -m unittest discover -s tests`, the `tools` command below, [examples/](examples/) |
+| 884 tests, 47 MCP tools, 84 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
-| A missing model returns an install hint. It never invents a result. | `doctor`, then any sense command without its extra installed |
+| A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
 | Every upstream was source-scanned before listing. | [docs/AUDIT.md](docs/AUDIT.md) |
 
@@ -185,6 +185,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/81_probe_workload_credit.py](examples/81_probe_workload_credit.py) — workload-validated probe credit: probe-success halving scales with exercised probe-turn duration (request-volume floor), a trivial turn below quarter workload earns no credit and stays on probe, full workload is the old halving exactly; partial credit cuts the ordinary cause-tagged component only
 - [examples/82_cumulative_probe_receipts.py](examples/82_cumulative_probe_receipts.py) — cumulative probe receipts: below-floor workload fractions sum in a decayed per-speaker ledger (CUSUM-style), credit paid once the sum crosses the quarter floor, stale receipts decay away, a re-open voids the ledger
 - [examples/83_unique_proof_reputation.py](examples/83_unique_proof_reputation.py) — no reputation without unique proof: agreement credit paid only in leave-one-sense-out unique credit (shared pool earns nothing), conflict debit split by Shapley share, echo pairs cannot farm trust
+- [examples/84_executable_proof_table.py](examples/84_executable_proof_table.py) — executable proof table: the README proof-row commands are extracted, allowlisted and actually run in CI (demo/doctor/tools exit 0, tools count matches its row, the suite command reported as suite-verified, shell smuggling rejected)
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -358,6 +359,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-877 tests, 47 MCP tools, 83 examples.
+884 tests, 47 MCP tools, 84 examples.
 
 If this is useful to your agent, a star helps other builders find it.
