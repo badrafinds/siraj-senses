@@ -164,6 +164,29 @@ earned beside the candidate is excluded as-of the session,
 exactly as seeded standing. Reported as
 ``witness_diversity_banked`` + ``witness_diversity_weights``
 beside the seeded bank.
+
+``correlation_ceiling=True`` (needs ``witness_diversity``):
+distinct labels can still be one witness wearing many hats --
+a bloc of witnesses that always shows up together, agreeing,
+is correlated however many labels it splits into, and Kish's
+design effect caps its effective size at ``1/rho`` no matter
+how many labels are recruited. With the dial on, each
+source's witness-pair correlation is estimated from the
+journal itself: for every pair of its corroborating
+witnesses, the Jaccard overlap of the corroborated sessions
+they witnessed (always together = 1, never together = 0),
+shrunk toward 0 by ``union / (union + 2)`` so a young
+journal prices as today. Corroborated substance is then
+scaled by ``n_eff / n`` with ``n_eff = n / (1 + (n-1)rho)``
+over the distinct-witness count ``n``, floored at the solo
+rate per corroborated session so a genuine rig still
+progresses; contradicted and solo substance pass through.
+Rho comes only from witnessed co-presence, never from
+labels or modality alone (two OCR engines can be genuinely
+independent). Reported as ``correlation_ceiling_banked`` +
+``correlation_ceiling_weights`` + ``correlation_ceiling_rho``
++ ``correlation_ceiling_n_eff`` beside the witness bank, so
+the ceiling is auditable, never silent.
 """
 import time
 
@@ -180,6 +203,7 @@ SUBSTANCE_CONTRADICTED = 0.5  # survived scrutiny
 SUBSTANCE_UNTESTED = 0.25     # solo / untested presence
 WITNESS_REPEAT_DECAY = 0.5    # repeat-witness substance weight
 WITNESS_FLOOR = 0.25          # decayed witness slice floor (solo rate)
+CORRELATION_SHRINK = 2.0      # rho shrink: union/(union+this)
 PARTNER_CAP = 0.5             # max forgiveness from one partner
 # standing weight (n+1)/(n+3): fresh partner 1/3, established -> 1
 
@@ -266,6 +290,36 @@ def _whitewash_axes(candidate, predecessor):
     return axes
 
 
+def _correlation_stats(t):
+    """(rho_bar, n_eff, total) for one source's witness bloc.
+
+    Rho is the mean shrunk Jaccard overlap of witness pairs'
+    corroborated-session sets; total is other substance plus
+    corroborated substance scaled by n_eff/n, floored at the
+    solo rate per corroborated session.
+    """
+    witnesses = t["corr_witness_sessions"]
+    n = len(witnesses)
+    other = t["corr_other_sum"]
+    corr = t["corr_corr_sum"]
+    if n < 2:
+        return 0.0, float(n), other + corr
+    sets = list(witnesses.values())
+    rhos = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            union = len(sets[i] | sets[j])
+            if union:
+                rhos.append(len(sets[i] & sets[j]) / union
+                            * union / (union
+                                       + CORRELATION_SHRINK))
+    rho = sum(rhos) / len(rhos) if rhos else 0.0
+    n_eff = n / (1.0 + (n - 1) * rho)
+    total = max(other + SUBSTANCE_UNTESTED * t["corr_sessions"],
+                other + corr * n_eff / n)
+    return rho, n_eff, min(other + corr, total)
+
+
 def credibility_from_sessions(sessions, outcomes=(),
                               half_life_days=30.0, now=None,
                               unique_proof=False,
@@ -274,7 +328,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               partner_diversity=False,
                               partner_standing=False,
                               seeded_standing=False,
-                              witness_diversity=False):
+                              witness_diversity=False,
+                              correlation_ceiling=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -312,6 +367,11 @@ def credibility_from_sessions(sessions, outcomes=(),
     if witness_diversity and not seeded_standing:
         raise ValueError("witness_diversity needs "
                          "seeded_standing")
+    if not isinstance(correlation_ceiling, bool):
+        raise ValueError("correlation_ceiling must be a bool")
+    if correlation_ceiling and not witness_diversity:
+        raise ValueError("correlation_ceiling needs "
+                         "witness_diversity")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -341,9 +401,14 @@ def credibility_from_sessions(sessions, outcomes=(),
             "witness_paid": {}, "witness_credit": 0.0,
             "witness_weights": {}, "witness_counts": {},
             "witness_substance_total": 0.0,
-            "co_witness_substance": {}})
+            "co_witness_substance": {},
+            "corr_paid": {}, "corr_credit": 0.0,
+            "corr_weights": {}, "corr_rho": {},
+            "corr_n_eff": {}, "corr_witness_sessions": {},
+            "corr_corr_sum": 0.0, "corr_other_sum": 0.0,
+            "corr_sessions": 0, "co_corr": {}})
 
-    for events in sessions:
+    for session_idx, events in enumerate(sessions):
         if not events:
             continue
         by_id = {e.id: e for e in events}
@@ -371,6 +436,10 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_co_witness = {
             s: dict(slot(s)["co_witness_substance"])
             for s in seen_sources}
+        prior_corr = {s: _correlation_stats(slot(s))
+                      for s in seen_sources}
+        prior_co_corr = {s: dict(slot(s)["co_corr"])
+                         for s in seen_sources}
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -570,6 +639,28 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["witness_paid"][partner] = (
                     t["witness_paid"].get(partner, 0.0) + wit_paid)
                 t["witness_credit"] += wit_paid
+                # Correlation twin: same slice, but the
+                # partner's corroborated substance is capped
+                # by its witnesses' effective count -- a bloc
+                # that always agrees together is one witness.
+                corr_rho, corr_n_eff, corr_total = \
+                    prior_corr.get(partner, (0.0, 0.0, 0.0))
+                corr_independent = max(
+                    0.0, corr_total
+                    - prior_co_corr.get(partner, {}).get(
+                        source, 0.0))
+                corr_weight = ((corr_independent + 1)
+                               / (corr_independent + 3))
+                t["corr_weights"][partner] = corr_weight
+                t["corr_rho"][partner] = corr_rho
+                t["corr_n_eff"][partner] = corr_n_eff
+                corr_room = PARTNER_CAP - t["corr_paid"].get(
+                    partner, 0.0)
+                corr_paid = max(
+                    0.0, min(weighted * corr_weight, corr_room))
+                t["corr_paid"][partner] = (
+                    t["corr_paid"].get(partner, 0.0) + corr_paid)
+                t["corr_credit"] += corr_paid
                 t["partner_sessions"][partner] = repeats + 1
 
         for source in seen_sources:
@@ -581,15 +672,30 @@ def credibility_from_sessions(sessions, outcomes=(),
                 for w in witnesses[source]:
                     t["witness_counts"][w] = \
                         t["witness_counts"].get(w, 0) + 1
+            if substance[source] == SUBSTANCE_CORROBORATED \
+                    and witnesses[source]:
+                t["corr_corr_sum"] += witness_substance[source]
+                t["corr_sessions"] += 1
+                for w in witnesses[source]:
+                    t["corr_witness_sessions"].setdefault(
+                        w, set()).add(session_idx)
+            else:
+                t["corr_other_sum"] += witness_substance[source]
+            corr_delta = max(
+                0.0, _correlation_stats(t)[2]
+                - prior_corr.get(source, (0.0, 0.0, 0.0))[2])
             co = t["co_sessions"]
             co_sub = t["co_substance"]
             co_wit = t["co_witness_substance"]
+            co_corr = t["co_corr"]
             for other in seen_sources - {source}:
                 co[other] = co.get(other, 0) + 1
                 co_sub[other] = (co_sub.get(other, 0.0)
                                  + substance[source])
                 co_wit[other] = (co_wit.get(other, 0.0)
                                  + witness_substance[source])
+                co_corr[other] = (co_corr.get(other, 0.0)
+                                  + corr_delta)
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -638,7 +744,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     continue  # relabel gains nothing; own record
                 forgiven = 0.0
                 if inheritance_forgiveness:
-                    banked = (ct["witness_credit"]
+                    banked = (ct["corr_credit"]
+                              if correlation_ceiling
+                              else ct["witness_credit"]
                               if witness_diversity
                               else ct["seeded_credit"]
                               if seeded_standing
@@ -694,6 +802,25 @@ def credibility_from_sessions(sessions, outcomes=(),
                                         for p, w in sorted(
                                             ct["witness_weights"]
                                             .items())}
+                                    if correlation_ceiling:
+                                        cand["correlation_ceiling_banked"] = \
+                                            round(ct["corr_credit"],
+                                                  4)
+                                        cand["correlation_ceiling_weights"] = {
+                                            p: round(w, 4)
+                                            for p, w in sorted(
+                                                ct["corr_weights"]
+                                                .items())}
+                                        cand["correlation_ceiling_rho"] = {
+                                            p: round(w, 4)
+                                            for p, w in sorted(
+                                                ct["corr_rho"]
+                                                .items())}
+                                        cand["correlation_ceiling_n_eff"] = {
+                                            p: round(w, 4)
+                                            for p, w in sorted(
+                                                ct["corr_n_eff"]
+                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -718,6 +845,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["seeded_standing"] = True
     if witness_diversity:
         report["witness_diversity"] = True
+    if correlation_ceiling:
+        report["correlation_ceiling"] = True
     return report
 
 

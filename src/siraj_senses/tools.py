@@ -699,7 +699,13 @@ def tool_schemas():
          "beside a witness full, repeats x0.5 floored at "
          "the solo rate, split across witnesses) so a "
          "sockpuppet pair corroborating each other cannot "
-         "manufacture full substance. "
+         "manufacture full substance; "
+         "correlation_ceiling=true (needs witness) caps a "
+         "partner's corroborated substance by its witnesses' "
+         "effective count n/(1+(n-1)rho), rho from witness "
+         "co-presence in the journal, so a bloc that always "
+         "agrees together is one witness however many labels "
+         "it splits into. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1608,6 +1614,12 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "witness_diversity must "
                                         "be true or false"}
+                    ceiling = args.get(
+                        "correlation_ceiling", False)
+                    if not isinstance(ceiling, bool):
+                        return {"error": "bad_request",
+                                "hint": "correlation_ceiling must "
+                                        "be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1616,7 +1628,8 @@ def dispatch(name, args=None, senses=None):
                         partner_diversity=diverse,
                         partner_standing=standing,
                         seeded_standing=seeded,
-                        witness_diversity=witness)
+                        witness_diversity=witness,
+                        correlation_ceiling=ceiling)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

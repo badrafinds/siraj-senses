@@ -1,5 +1,27 @@
 # Changelog
 ## Unreleased
+- **Correlation ceiling** (run #101): witness diversity decays
+  repeats of one label, but distinct labels that always show
+  up together, agreeing, are one witness wearing many hats --
+  Kish's design effect caps a correlated bloc's effective
+  size at 1/rho however many labels it recruits.
+  `correlation_ceiling=True` (default off = witness
+  diversity exactly, needs it) estimates each source's
+  witness-pair correlation from the journal itself (Jaccard
+  overlap of witnessed corroborated sessions, shrunk toward
+  0 by union/(union+2) so a young journal prices as today)
+  and scales corroborated substance by n_eff/n,
+  n_eff = n/(1+(n-1)rho), floored at the solo rate per
+  corroborated session; contradicted/solo substance pass
+  through, rho never comes from labels or modality alone.
+  Bloc x4 weighs 0.5238 (rho 0.6667, n_eff 1.2 of 2 labels,
+  vs witness 0.6); bloc x20 hits the ceiling (rho 0.9091,
+  n_eff 1.0476, floored weight 0.75); varied and alternating
+  witnesses price at rho 0 and pay full. Entries report
+  `correlation_ceiling_banked` + `correlation_ceiling_weights`
+  + `correlation_ceiling_rho` + `correlation_ceiling_n_eff`;
+  wired through journal.credibility + senses_credibility.
+  Example 100. Tests 997 -> 1004.
 - **Repair escalation memory** (run #100): repair grades were
   priced per turn in isolation, but a second initiator after an
   unanswered first says the trouble survived a repair attempt --
