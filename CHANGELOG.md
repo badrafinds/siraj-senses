@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Repair grading** (run #98): the correction charge was
+  binary, but repair initiators are graded by specificity --
+  Dingemanse et al.: open huh?, restricted who?/when?,
+  restricted offer, ~92% of initiations cross-linguistically.
+  `soft_probe_repair_grading=True` (default off = correction
+  charge exactly, needs it) charges an open-class initiator
+  during an open probe a third of the correction charge
+  (0.021 -- huh? may be hearing trouble, floor stays small),
+  category-specific two thirds (0.042, it locates the slot),
+  correction the full 0.062. Open/category escrow at half
+  like fillers and stall at 0.234; continuers and ambiguous
+  yeah/okay charge nothing and cross at 0.252. Lookup only,
+  never inferred intent; entries report
+  `bank_probe_repair_grade`; wired through next_context +
+  senses_context_carry. Example 97. Tests 975 -> 982.
 - **Seeded standing** (run #97): partner standing could be
   pre-seeded -- 20 solo appearances made a sockpuppet read
   "established" (weight 0.913) at zero risk. Presence is cheap

@@ -408,6 +408,9 @@ _ESCROW_CONTINUER = {"mhmm", "mm-hmm", "mm-hm", "mhm",
 _ESCROW_CORRECTION = {"uh-uh", "nuh-uh", "mm-mm", "no",
                       "uh uh", "nuh uh", "mm mm"}
 _ESCROW_FILLER = {"uh", "um", "er", "erm"}
+_REPAIR_OPEN = {"huh", "what", "pardon", "sorry", "eh"}
+_REPAIR_CATEGORY = {"who", "where", "when", "which",
+                    "why", "how", "which one"}
 
 
 def _escrow_gate(text):
@@ -431,6 +434,26 @@ def _escrow_gate(text):
     if t in _ESCROW_FILLER:
         return "filler"
     return "unknown"
+
+
+def _repair_grade(text):
+    """Grade a repair initiator by specificity, lookup only.
+
+    Open-class initiators (huh?, what?, pardon?) flag
+    trouble without locating it; category-specific ones
+    (who? where? when? which one?) locate a slot;
+    corrections (uh-uh, no) reject the tail outright.
+    Anything else is not a graded repair initiator.
+    """
+    t = " ".join(str(text or "").strip().lower()
+                 .strip(".,!?;:").split())
+    if t in _REPAIR_OPEN:
+        return "open"
+    if t in _REPAIR_CATEGORY:
+        return "category"
+    if t in _ESCROW_CORRECTION:
+        return "correction"
+    return None
 
 
 def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
@@ -462,7 +485,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_drain=False,
                        soft_probe_escrow=False,
                        soft_probe_escrow_content_gate=False,
-                       soft_probe_correction_charge=False):
+                       soft_probe_correction_charge=False,
+                       soft_probe_repair_grading=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -950,6 +974,30 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     turns. It prices a classified correction, so it
     needs ``soft_probe_escrow_content_gate``; alone
     it raises.
+    Repair grading
+    (``soft_probe_repair_grading``, default off =
+    correction charge above exactly): repair
+    initiators are graded by specificity
+    (Dingemanse et al.: open huh?, restricted
+    who?/when?, restricted offer -- ~92% of
+    initiations cross-linguistically). With the dial
+    on, an open-class initiator during an open probe
+    charges a third of the correction charge
+    (0.0208 -- huh? may be hearing trouble, so the
+    floor stays small), a category-specific one two
+    thirds (0.0417, it locates the trouble slot),
+    a correction the full 0.0625. Open/category
+    turns escrow at half like fillers (they signal
+    trouble, they do not reject); continuers,
+    fillers and ambiguous yeah/okay/right charge
+    nothing -- grading is lookup-only on the trivial
+    text, never inferred intent. Entries report
+    ``bank_probe_repair_grade`` on charging turns
+    beside the amount in
+    ``bank_probe_correction_charge``. It grades a
+    charge, so it needs
+    ``soft_probe_correction_charge``; alone it
+    raises.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -1142,6 +1190,14 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_correction_charge needs "
             "soft_probe_escrow_content_gate")
+    if not isinstance(soft_probe_repair_grading, bool):
+        raise ValueError(
+            "soft_probe_repair_grading must be a bool")
+    if (soft_probe_repair_grading
+            and not soft_probe_correction_charge):
+        raise ValueError(
+            "soft_probe_repair_grading needs "
+            "soft_probe_correction_charge")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1314,6 +1370,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_escrow_gate": None,
                          "bank_probe_correction_charge":
                              None,
+                         "bank_probe_repair_grade": None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1505,6 +1562,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_escrow_gate": None,
                          "bank_probe_correction_charge":
                              None,
+                         "bank_probe_repair_grade": None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1815,21 +1873,42 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                                 "filler":
                                             held_amt = \
                                                 drained / 2.0
+                                        elif (
+                                            soft_probe_repair_grading
+                                            and _repair_grade(own)
+                                            in ("open",
+                                                "category")):
+                                            held_amt = \
+                                                drained / 2.0
                                     if held_amt > 0:
                                         probe_escrow[spk] = (
                                             held_amt, start)
+                            repair_grade = (
+                                _repair_grade(own)
+                                if soft_probe_repair_grading
+                                else ("correction"
+                                      if _escrow_gate(own)
+                                      == "correction"
+                                      else None))
                             if (soft_probe_correction_charge
                                     and workload
                                     <= soft_probe_allowance
-                                    and _escrow_gate(own)
-                                    == "correction"):
+                                    and repair_grade
+                                    is not None):
                                 # Other-initiated repair
                                 # during an open probe:
                                 # charged after any
                                 # halving below, so this
                                 # turn's receipt cannot
                                 # erase it in one step.
-                                correction_charge = 0.0625
+                                correction_charge = (
+                                    0.0625 * {"open": 1 / 3,
+                                              "category": 2 / 3,
+                                              "correction": 1.0}
+                                    [repair_grade])
+                                plan[index][
+                                    "bank_probe_repair_grade"] = \
+                                    repair_grade
                             escrow_held = (
                                 probe_escrow.get(
                                     spk, (0.0, start))[0]
@@ -1963,7 +2042,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_probe_drain=False,
                  soft_probe_escrow=False,
                  soft_probe_escrow_content_gate=False,
-                 soft_probe_correction_charge=False):
+                 soft_probe_correction_charge=False,
+                       soft_probe_repair_grading=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -2022,7 +2102,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_escrow_content_gate=
         soft_probe_escrow_content_gate,
         soft_probe_correction_charge=
-        soft_probe_correction_charge)[-1]
+        soft_probe_correction_charge,
+        soft_probe_repair_grading=
+        soft_probe_repair_grading)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

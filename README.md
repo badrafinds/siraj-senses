@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 975 tests, 48 MCP tools, 96 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 982 tests, 48 MCP tools, 97 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -200,6 +200,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/94_correction_charge.py](examples/94_correction_charge.py) — correction charge: a correction (uh-uh) during an open probe is other-initiated repair, positive evidence the probed tail is wrong, not silence — it adds 0.0625 (a quarter of the 0.25 cap) to the probe component of the flap score on top of losing its escrow, repeated corrections stack to the cap (actual added reported per turn), continuers/fillers/unknown and corrections outside an open probe charge nothing, genuine turns after a correction still earn credit; off is the escrow content gate exactly
 - [examples/95_share_check.py](examples/95_share_check.py) — share check: one gate for any file — magic bytes route to the matching census (image/audio/video/ZIP/TAR/SQLite/font/7z/RAR/ISO/ELF/PE/Mach-O/Debian/document), every share_gate normalised to one verdict, a lying extension (ELF named .jpg) escalates, unknown is never clean, text is share-with-note; `share-check --brief dist/*` exits 1 when anything is not clean
 - [examples/96_seeded_standing.py](examples/96_seeded_standing.py) — seeded standing: presence is not substance — a partner pre-seeded with 20 solo appearances reads "established" (0.913) under partner standing and clears probation (1.0987); substance-weighted (distinct-modality corroboration 1.0, contradicted 0.5, solo/untested 0.25) it weighs 0.75, banks 0.9025 and stalls, seeding the same weight costs 4x the sessions, corroborated history pays in full, the 1/3 floor stays; off is partner standing exactly
+- [examples/97_repair_grading.py](examples/97_repair_grading.py) — repair grading: huh? is not who? is not uh-uh — repair initiators graded by specificity (Dingemanse et al. open/restricted/correction, ~92% of initiations cross-linguistically); during an open probe open-class charges a third of the correction charge (0.021, escrow half, stalls 0.234), category-specific two thirds (0.042), correction full (0.062, stalls 0.216), continuers and ambiguous yeah/okay charge nothing and cross at 0.252; lookup only, off is the correction charge exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -373,7 +374,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-975 tests, 48 MCP tools, 96 examples.
+982 tests, 48 MCP tools, 97 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 
