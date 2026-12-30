@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1012 tests, 48 MCP tools, 101 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1019 tests, 48 MCP tools, 102 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -206,6 +206,8 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/100_correlation_ceiling.py](examples/100_correlation_ceiling.py) — correlation ceiling: many labels, one witness — witness-pair correlation estimated from the journal (Jaccard overlap of witnessed corroborated sessions, shrunk toward 0 on thin evidence), corroborated substance scaled by n_eff/n with n_eff = n/(1+(n-1)rho) (Kish's design effect, ceiling 1/rho), floored at the solo rate; a bloc always agreeing together x4 weighs 0.5238 (rho 0.6667, n_eff 1.2 of 2 labels), x20 hits the ceiling (rho 0.9091, n_eff 1.0476, floored 0.75), varied/alternating witnesses price at rho 0 and pay full; off is witness diversity exactly
 - [examples/101_repair_trajectory.py](examples/101_repair_trajectory.py) — repair trajectory slope: who? -> huh? is not huh? -> who? — a repair streak has a direction, not just a length: rising specificity (huh? -> who?, cooperative narrowing) keeps the escalation multiplier (0.062 at x1.5), falling (who? -> huh?, trouble widening past the located slot) jumps one step to x2 (0.042 vs 0.031 escalation-only), flat unchanged, a correction on either side pins x2; slope is grade-rank lookup only, never below the escalation price, continuer preserves the last grade, genuine turn clears it; off is repair escalation exactly
 
+- [examples/102_dissent_proven.py](examples/102_dissent_proven.py) — dissent-proven independence: a bloc that sometimes splits has proven it can err differently — correlation_ceiling read only agreement co-presence, but disagreement (Kuncheva & Whitaker 2003) is the diversity evidence; each witness pair's rho is discounted by agree/(agree+dissent) from journaled conflicts between the witnesses: bloc x4 never splitting keeps rho 0.6667 / weight 0.5238 exactly, 4 splits earn rho 0.3333, n_eff 1.5, weight 0.5556, 12 splits rho 0.1667 / 0.5758, never above witness-diversity 0.6, relief never retroactive, staged splits debit both sides; off is the correlation ceiling exactly
+
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
 
@@ -378,7 +380,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1012 tests, 48 MCP tools, 101 examples.
+1019 tests, 48 MCP tools, 102 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

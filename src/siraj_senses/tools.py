@@ -707,7 +707,13 @@ def tool_schemas():
          "effective count n/(1+(n-1)rho), rho from witness "
          "co-presence in the journal, so a bloc that always "
          "agrees together is one witness however many labels "
-         "it splits into. "
+         "it splits into; "
+         "dissent_proven_independence=true (needs ceiling) "
+         "discounts each witness pair's rho by "
+         "agree/(agree+dissent) from journaled conflicts "
+         "between the witnesses, so a bloc that sometimes "
+         "splits earns back effective witnesses while a bloc "
+         "that never splits keeps the ceiling exactly. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1626,6 +1632,13 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "correlation_ceiling must "
                                         "be true or false"}
+                    dissent = args.get(
+                        "dissent_proven_independence", False)
+                    if not isinstance(dissent, bool):
+                        return {"error": "bad_request",
+                                "hint": "dissent_proven_"
+                                        "independence must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1635,7 +1648,8 @@ def dispatch(name, args=None, senses=None):
                         partner_standing=standing,
                         seeded_standing=seeded,
                         witness_diversity=witness,
-                        correlation_ceiling=ceiling)
+                        correlation_ceiling=ceiling,
+                        dissent_proven_independence=dissent)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

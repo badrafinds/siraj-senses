@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Dissent-proven independence** (run #103): the correlation
+  ceiling read only agreement co-presence, but a witness pair
+  that has publicly disagreed has proven it can err
+  differently -- disagreement, not separate attendance, is
+  the diversity evidence (Kuncheva & Whitaker 2003; Yule's Q
+  near zero for independent errors, +1 for a bloc).
+  `dissent_proven_independence=True` (default off =
+  correlation ceiling exactly, needs it) discounts each
+  witness pair's rho by agree/(agree+dissent), dissent from
+  journaled conflict co-occurrences between the witnesses.
+  Bloc x4 never splitting keeps rho 0.6667 / weight 0.5238
+  to the digit; 4 splits earn rho 0.3333, n_eff 1.5, weight
+  0.5556; 12 splits rho 0.1667, weight 0.5758 -- discount-only,
+  never above witness-diversity 0.6, relief priced as-of and
+  never retroactive, staged splits debit both sides'
+  conflict tally. Entries report `dissent_proven_banked` +
+  weights/rho/n_eff/dissent; wired through journal.credibility
+  + senses_credibility. Example 102. Tests 1012 -> 1019.
 - **Repair trajectory slope** (run #102): escalation priced
   streak length only, but a repair sequence has a direction --
   huh? -> who? (rising specificity) is cooperative narrowing,

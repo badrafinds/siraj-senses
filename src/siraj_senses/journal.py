@@ -128,7 +128,8 @@ class EventJournal:
                     partner_standing=False,
                     seeded_standing=False,
                     witness_diversity=False,
-                    correlation_ceiling=False):
+                    correlation_ceiling=False,
+                    dissent_proven_independence=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -145,7 +146,8 @@ class EventJournal:
             partner_standing=partner_standing,
             seeded_standing=seeded_standing,
             witness_diversity=witness_diversity,
-            correlation_ceiling=correlation_ceiling)
+            correlation_ceiling=correlation_ceiling,
+            dissent_proven_independence=dissent_proven_independence)
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

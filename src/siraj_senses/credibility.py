@@ -187,6 +187,29 @@ independent). Reported as ``correlation_ceiling_banked`` +
 ``correlation_ceiling_weights`` + ``correlation_ceiling_rho``
 + ``correlation_ceiling_n_eff`` beside the witness bank, so
 the ceiling is auditable, never silent.
+
+``dissent_proven_independence=True`` (needs
+``correlation_ceiling``): rho above reads only agreement
+co-presence, but a witness pair that has publicly disagreed
+has proven it can err differently -- in Kuncheva &
+Whitaker's (2003) diversity taxonomy the disagreement and
+double-fault measures, not mere separate attendance, are the
+evidence members complement each other (Yule's Q is near
+zero for independent errors, +1 for a bloc). With the dial
+on, each witness pair's rho is discounted by
+``agree / (agree + dissent)``, where agree is their shared
+corroborated-witness sessions and dissent their journaled
+conflict co-occurrences (both sources in one conflict).
+A bloc that sometimes splits earns back effective
+witnesses; a bloc that never splits keeps the ceiling
+exactly. Discount-only (rho_adj never exceeds rho), and
+staged dissent is not free: both sides take real conflict
+debit and contradicted substance for every staged split.
+Reported as ``dissent_proven_banked`` +
+``dissent_proven_weights`` + ``dissent_proven_rho`` +
+``dissent_proven_n_eff`` + ``dissent_proven_dissent``
+(total journaled dissent across the partner's witness
+pairs) beside the ceiling bank, so the relief is auditable.
 """
 import time
 
@@ -290,13 +313,16 @@ def _whitewash_axes(candidate, predecessor):
     return axes
 
 
-def _correlation_stats(t):
+def _correlation_stats(t, dissent_pairs=None):
     """(rho_bar, n_eff, total) for one source's witness bloc.
 
     Rho is the mean shrunk Jaccard overlap of witness pairs'
     corroborated-session sets; total is other substance plus
     corroborated substance scaled by n_eff/n, floored at the
-    solo rate per corroborated session.
+    solo rate per corroborated session. With ``dissent_pairs``
+    ({frozenset({a, b}): conflict-session set}), each pair's
+    rho is discounted by agree/(agree+dissent) -- public
+    disagreement is proven independence, discount-only.
     """
     witnesses = t["corr_witness_sessions"]
     n = len(witnesses)
@@ -304,15 +330,22 @@ def _correlation_stats(t):
     corr = t["corr_corr_sum"]
     if n < 2:
         return 0.0, float(n), other + corr
+    names = list(witnesses)
     sets = list(witnesses.values())
     rhos = []
     for i in range(n):
         for j in range(i + 1, n):
             union = len(sets[i] | sets[j])
             if union:
-                rhos.append(len(sets[i] & sets[j]) / union
-                            * union / (union
-                                       + CORRELATION_SHRINK))
+                agree = len(sets[i] & sets[j])
+                rho = (agree / union
+                       * union / (union + CORRELATION_SHRINK))
+                if dissent_pairs is not None:
+                    dissent = len(dissent_pairs.get(
+                        frozenset((names[i], names[j])), ()))
+                    if dissent:
+                        rho *= agree / (agree + dissent)
+                rhos.append(rho)
     rho = sum(rhos) / len(rhos) if rhos else 0.0
     n_eff = n / (1.0 + (n - 1) * rho)
     total = max(other + SUBSTANCE_UNTESTED * t["corr_sessions"],
@@ -329,7 +362,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               partner_standing=False,
                               seeded_standing=False,
                               witness_diversity=False,
-                              correlation_ceiling=False):
+                              correlation_ceiling=False,
+                              dissent_proven_independence=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -372,6 +406,12 @@ def credibility_from_sessions(sessions, outcomes=(),
     if correlation_ceiling and not witness_diversity:
         raise ValueError("correlation_ceiling needs "
                          "witness_diversity")
+    if not isinstance(dissent_proven_independence, bool):
+        raise ValueError("dissent_proven_independence must "
+                         "be a bool")
+    if dissent_proven_independence and not correlation_ceiling:
+        raise ValueError("dissent_proven_independence needs "
+                         "correlation_ceiling")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -383,6 +423,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         now = max(stamps) if stamps else time.time()
     from .fusion import fuse, shapley_sense_credit  # late import
     totals = {}
+    dissent_pairs = {}  # frozenset({a,b}) -> conflict sessions
 
     def slot(source):
         return totals.setdefault(source, {
@@ -406,7 +447,11 @@ def credibility_from_sessions(sessions, outcomes=(),
             "corr_weights": {}, "corr_rho": {},
             "corr_n_eff": {}, "corr_witness_sessions": {},
             "corr_corr_sum": 0.0, "corr_other_sum": 0.0,
-            "corr_sessions": 0, "co_corr": {}})
+            "corr_sessions": 0, "co_corr": {},
+            "dissent_paid": {}, "dissent_credit": 0.0,
+            "dissent_weights": {}, "dissent_rho": {},
+            "dissent_n_eff": {}, "dissent_counts": {},
+            "co_dissent": {}})
 
     for session_idx, events in enumerate(sessions):
         if not events:
@@ -440,6 +485,18 @@ def credibility_from_sessions(sessions, outcomes=(),
                       for s in seen_sources}
         prior_co_corr = {s: dict(slot(s)["co_corr"])
                          for s in seen_sources}
+        prior_dissent = {s: _correlation_stats(
+            slot(s), dissent_pairs) for s in seen_sources}
+        prior_co_dissent = {s: dict(slot(s)["co_dissent"])
+                            for s in seen_sources}
+        prior_dissent_counts = {
+            s: sum(len(dissent_pairs.get(
+                frozenset((a, b)), ()))
+                for i, a in enumerate(
+                    slot(s)["corr_witness_sessions"])
+                for b in list(
+                    slot(s)["corr_witness_sessions"])[i + 1:])
+            for s in seen_sources}
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -661,8 +718,44 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["corr_paid"][partner] = (
                     t["corr_paid"].get(partner, 0.0) + corr_paid)
                 t["corr_credit"] += corr_paid
+                # Dissent twin: same slice, but the partner's
+                # witness-pair rho is discounted by journaled
+                # disagreement between the witnesses -- a bloc
+                # that sometimes splits has proven it can err
+                # differently. Discount-only vs the ceiling.
+                dis_rho, dis_n_eff, dis_total = \
+                    prior_dissent.get(partner, (0.0, 0.0, 0.0))
+                dis_independent = max(
+                    0.0, dis_total
+                    - prior_co_dissent.get(partner, {}).get(
+                        source, 0.0))
+                dis_weight = ((dis_independent + 1)
+                              / (dis_independent + 3))
+                t["dissent_weights"][partner] = dis_weight
+                t["dissent_rho"][partner] = dis_rho
+                t["dissent_n_eff"][partner] = dis_n_eff
+                t["dissent_counts"][partner] = \
+                    prior_dissent_counts.get(partner, 0)
+                dis_room = PARTNER_CAP - t["dissent_paid"].get(
+                    partner, 0.0)
+                dis_paid = max(
+                    0.0, min(weighted * dis_weight, dis_room))
+                t["dissent_paid"][partner] = (
+                    t["dissent_paid"].get(partner, 0.0) + dis_paid)
+                t["dissent_credit"] += dis_paid
                 t["partner_sessions"][partner] = repeats + 1
 
+        # Journaled dissent: every pair of sources sharing a
+        # conflict this session. Recorded after pricing, so
+        # relief is as-of later sessions, never retroactive.
+        for conflict in fused["conflicts"]:
+            parties = sorted({by_id[i].source
+                              for i in conflict["events"]
+                              if i in by_id})
+            for i, a in enumerate(parties):
+                for b in parties[i + 1:]:
+                    dissent_pairs.setdefault(
+                        frozenset((a, b)), set()).add(session_idx)
         for source in seen_sources:
             t = slot(source)
             t["substance_total"] += substance[source]
@@ -684,10 +777,14 @@ def credibility_from_sessions(sessions, outcomes=(),
             corr_delta = max(
                 0.0, _correlation_stats(t)[2]
                 - prior_corr.get(source, (0.0, 0.0, 0.0))[2])
+            dissent_delta = max(
+                0.0, _correlation_stats(t, dissent_pairs)[2]
+                - prior_dissent.get(source, (0.0, 0.0, 0.0))[2])
             co = t["co_sessions"]
             co_sub = t["co_substance"]
             co_wit = t["co_witness_substance"]
             co_corr = t["co_corr"]
+            co_dissent = t["co_dissent"]
             for other in seen_sources - {source}:
                 co[other] = co.get(other, 0) + 1
                 co_sub[other] = (co_sub.get(other, 0.0)
@@ -696,6 +793,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                                  + witness_substance[source])
                 co_corr[other] = (co_corr.get(other, 0.0)
                                   + corr_delta)
+                co_dissent[other] = (co_dissent.get(other, 0.0)
+                                     + dissent_delta)
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -744,7 +843,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     continue  # relabel gains nothing; own record
                 forgiven = 0.0
                 if inheritance_forgiveness:
-                    banked = (ct["corr_credit"]
+                    banked = (ct["dissent_credit"]
+                              if dissent_proven_independence
+                              else ct["corr_credit"]
                               if correlation_ceiling
                               else ct["witness_credit"]
                               if witness_diversity
@@ -821,6 +922,29 @@ def credibility_from_sessions(sessions, outcomes=(),
                                             for p, w in sorted(
                                                 ct["corr_n_eff"]
                                                 .items())}
+                                        if dissent_proven_independence:
+                                            cand["dissent_proven_banked"] = \
+                                                round(ct["dissent_credit"],
+                                                      4)
+                                            cand["dissent_proven_weights"] = {
+                                                p: round(w, 4)
+                                                for p, w in sorted(
+                                                    ct["dissent_weights"]
+                                                    .items())}
+                                            cand["dissent_proven_rho"] = {
+                                                p: round(w, 4)
+                                                for p, w in sorted(
+                                                    ct["dissent_rho"]
+                                                    .items())}
+                                            cand["dissent_proven_n_eff"] = {
+                                                p: round(w, 4)
+                                                for p, w in sorted(
+                                                    ct["dissent_n_eff"]
+                                                    .items())}
+                                            cand["dissent_proven_dissent"] = {
+                                                p: w for p, w in sorted(
+                                                    ct["dissent_counts"]
+                                                    .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -847,6 +971,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["witness_diversity"] = True
     if correlation_ceiling:
         report["correlation_ceiling"] = True
+    if dissent_proven_independence:
+        report["dissent_proven_independence"] = True
     return report
 
 
