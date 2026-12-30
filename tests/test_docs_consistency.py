@@ -87,6 +87,31 @@ class DocsConsistency(unittest.TestCase):
                          citation_version.group(1),
                          "CITATION.cff version is stale")
 
+    def test_server_json_versions_agree(self):
+        # Maintenance 2026-12-30: server.json (the MCP Registry
+        # draft) carries the version twice -- top level and
+        # inside packages[0] -- and neither was guarded, so a
+        # bump could publish a registry entry pointing at a
+        # release that does not exist. Guard both, plus the
+        # identity fields the registry keys on.
+        import json
+        server = json.loads(
+            (ROOT / "server.json").read_text(encoding="utf-8"))
+        init = (ROOT / "src" / "siraj_senses" / "__init__.py").read_text(
+            encoding="utf-8")
+        version = re.search(r'__version__\s*=\s*"([^"]+)"',
+                            init).group(1)
+        self.assertEqual(version, server["version"],
+                         "server.json version is stale")
+        self.assertEqual(1, len(server["packages"]))
+        self.assertEqual(version, server["packages"][0]["version"],
+                         "server.json package version is stale")
+        self.assertEqual("io.github.badrafinds/siraj-senses",
+                         server["name"])
+        self.assertEqual(
+            "https://github.com/badrafinds/siraj-senses",
+            server["repository"]["url"])
+
     def test_readme_headline_counts_match_reality(self):
         # Maintenance 2026-12-28: the README headline counts are
         # the first numbers a stranger checks; guard all three

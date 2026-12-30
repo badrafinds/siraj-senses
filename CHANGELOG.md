@@ -1,5 +1,12 @@
 # Changelog
 ## Unreleased
+- **Maintenance** (2026-12-30): `server.json` version guard --
+  the MCP Registry draft carries the version twice (top level
+  and `packages[0]`) and neither was checked, so a bump could
+  publish a registry entry pointing at a release that does
+  not exist. Docs-consistency now guards both against
+  `__version__`, plus the registry name/repository identity.
+  Tests 1004 -> 1005.
 - **Correlation ceiling** (run #101): witness diversity decays
   repeats of one label, but distinct labels that always show
   up together, agreeing, are one witness wearing many hats --
