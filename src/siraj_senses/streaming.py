@@ -426,7 +426,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_flap_keep_priced=False,
                        soft_flap_two_half_life=False,
                        soft_flap_cause_tagged=False,
-                       soft_probe_workload=False):
+                       soft_probe_workload=False,
+                       soft_probe_cumulative=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -778,6 +779,26 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     the evaluated probe turn. It prices the probe
     halving, so it needs ``soft_probe_credit``; alone it
     raises.
+    Cumulative probe receipts (``soft_probe_cumulative``,
+    default off = exactly the rule above): the quarter
+    floor is a cliff -- repeated 0.24-workload solid
+    turns earn nothing forever while one 0.25 turn
+    earns, though the repeated turns exercised more.
+    With the dial on, workload fractions of consecutive
+    solid probe turns sum in a per-speaker ledger,
+    decayed at half-life ``speaker_return_max_gap_s``/2
+    between turns (CUSUM-style: small persistent
+    evidence accumulates, stale evidence does not).
+    Credit is paid, scaled to the decayed sum capped
+    at 1.0, once the sum crosses the quarter floor; a
+    sum at or above 1.0 is a full receipt and may cut
+    the probe component under cause-tagging. A probe
+    re-open or poisoned turn voids the ledger, so
+    receipts cannot bank rehabilitation across a fresh
+    offence. Entries report ``bank_probe_receipts``
+    (the decayed sum) on evaluated probe turns. It
+    accumulates workload fractions, so it needs
+    ``soft_probe_workload``; alone it raises.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -918,6 +939,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_workload needs "
             "soft_probe_credit")
+    if not isinstance(soft_probe_cumulative, bool):
+        raise ValueError(
+            "soft_probe_cumulative must be a bool")
+    if soft_probe_cumulative and not soft_probe_workload:
+        raise ValueError(
+            "soft_probe_cumulative needs "
+            "soft_probe_workload")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1042,6 +1070,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     flap = {}  # speaker -> {score, at} route-flap damping state
     pending = {}  # speaker -> (start, tenure extra at issue)
     probe = set()  # speakers on a half-open probe
+    probe_receipts = {}  # speaker -> (decayed sum, at)
     reopened = set()  # probe failed: next restore demotes
     flap_charged = {}  # speaker -> charge time, this round
     flap_pending = {}  # speaker -> first (free) flip time
@@ -1078,6 +1107,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_started": False,
                          "bank_probe_workload": None,
                          "bank_probe_credit": None,
+                         "bank_probe_receipts": None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1260,6 +1290,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                              bank_probe_started,
                          "bank_probe_workload": None,
                          "bank_probe_credit": None,
+                         "bank_probe_receipts": None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1419,6 +1450,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         # re-open -- score to cap, next
                         # restore demotes regardless.
                         probe.discard(spk)
+                        probe_receipts.pop(spk, None)
                         reopened.add(spk)
                         flap_pending.pop(spk, None)
                         if soft_flap_cause_tagged:
@@ -1493,6 +1525,32 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                         credit = (workload
                                   if workload >= 0.25
                                   else 0.0)
+                        if soft_probe_cumulative:
+                            prior_sum, prior_at = \
+                                probe_receipts.get(
+                                    spk, (0.0, start))
+                            half = \
+                                speaker_return_max_gap_s \
+                                / 2.0
+                            decayed = (
+                                prior_sum * (0.5 ** (
+                                    max(0.0, start
+                                        - prior_at)
+                                    / half))
+                                if half > 0 else 0.0)
+                            total = decayed + workload
+                            credit = (min(1.0, total)
+                                      if total >= 0.25
+                                      else 0.0)
+                            if credit > 0:
+                                probe_receipts.pop(
+                                    spk, None)
+                            else:
+                                probe_receipts[spk] = (
+                                    total, start)
+                            plan[index][
+                                "bank_probe_receipts"] = \
+                                round(total, 3)
                         plan[index][
                             "bank_probe_workload"] = \
                             round(workload, 3)
@@ -1551,6 +1609,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                 flap_pending.pop(spk, None)
                 pending.pop(spk, None)
                 probe.discard(spk)
+                probe_receipts.pop(spk, None)
                 reopened.discard(spk)
         prev = {**item, "start": start, "end": end,
                 "_reanchoring": reanchoring, "_fragile": fragile,
@@ -1581,7 +1640,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_flap_keep_priced=False,
                  soft_flap_two_half_life=False,
                  soft_flap_cause_tagged=False,
-                 soft_probe_workload=False):
+                 soft_probe_workload=False,
+                 soft_probe_cumulative=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1630,7 +1690,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_flap_cause_tagged=
         soft_flap_cause_tagged,
         soft_probe_workload=
-        soft_probe_workload)[-1]
+        soft_probe_workload,
+        soft_probe_cumulative=
+        soft_probe_cumulative)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **Cumulative probe receipts** (run #84): the quarter-
+  workload floor was a cliff -- repeated 0.15-workload
+  solid probe turns earned nothing forever while one
+  0.25 turn earned, though the repeated turns exercised
+  more. `soft_probe_cumulative=True` (needs
+  `soft_probe_workload`; default off is the cliff
+  exactly) sums workload fractions in a per-speaker
+  ledger decayed at half-life return-window/2
+  (CUSUM-style: small persistent evidence accumulates,
+  stale evidence does not), pays credit scaled to the
+  decayed sum capped at 1.0 once it crosses the floor,
+  and voids the ledger on a probe re-open or poisoned
+  turn. Entries report `bank_probe_receipts`. Example
+  82. Tests 865 -> 871.
 - **Warnings-as-errors CI** (maintenance): the suite emitted
   one `UserWarning: Duplicate name: 'a.txt'` on every run --
   the duplicate-entry fixture in `test_document_facts` writing

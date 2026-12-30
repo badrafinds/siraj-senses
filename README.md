@@ -19,7 +19,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 865 tests, 47 MCP tools, 81 examples. | `python3 -m unittest discover -s tests`, the `tools` command below, [examples/](examples/) |
+| 871 tests, 47 MCP tools, 82 examples. | `python3 -m unittest discover -s tests`, the `tools` command below, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -183,6 +183,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/79_cause_tagged_flap.py](examples/79_cause_tagged_flap.py) — cause-tagged flap components: ordinary flips decay at half-life window/2, the probe-reopen component (a verified offence, not label noise) at half-life window; probe-success halving cuts ordinary first, sum capped at 0.25 with the cause mix preserved; off is the old score exactly
 - [examples/80_unique_credit_ledger.py](examples/80_unique_credit_ledger.py) — unique-credit / shared-pool ledger: Shapley splits the score fairly but hides unique proof, so sense_credit also carries leave-one-sense-out unique_credit per sense and the shared_pool of redundant overlap no single sense owns (pool-dominant flagged: robustness if senses are independent, echo if not); score and routing unchanged
 - [examples/81_probe_workload_credit.py](examples/81_probe_workload_credit.py) — workload-validated probe credit: probe-success halving scales with exercised probe-turn duration (request-volume floor), a trivial turn below quarter workload earns no credit and stays on probe, full workload is the old halving exactly; partial credit cuts the ordinary cause-tagged component only
+- [examples/82_cumulative_probe_receipts.py](examples/82_cumulative_probe_receipts.py) — cumulative probe receipts: below-floor workload fractions sum in a decayed per-speaker ledger (CUSUM-style), credit paid once the sum crosses the quarter floor, stale receipts decay away, a re-open voids the ledger
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -356,6 +357,6 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-865 tests, 47 MCP tools, 81 examples.
+871 tests, 47 MCP tools, 82 examples.
 
 If this is useful to your agent, a star helps other builders find it.

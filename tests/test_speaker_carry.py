@@ -1968,5 +1968,126 @@ class WorkloadValidatedProbeCredit(unittest.TestCase):
                          5)
 
 
+class CumulativeProbeReceipts(unittest.TestCase):
+    # soft_probe_cumulative: below-floor workload
+    # fractions sum in a decayed ledger; credit paid
+    # once the sum crosses the quarter floor.
+    def hist(self, durs, gap=2.0):
+        h = [{"start": 0, "end": 2, "speaker": "A",
+              "decision": "accept",
+              "boundary_flip_s": 0.4, "text": "old"},
+             {"start": 2.3, "end": 4, "speaker": "B",
+              "decision": "accept", "text": "B"},
+             {"start": 28, "end": 30, "speaker": "A",
+              "decision": "accept",
+              "boundary_flip_s": 0.14, "text": "weak"},
+             {"start": 30.3, "end": 32, "speaker": "B",
+              "decision": "accept", "text": "B again"}]
+        t = 32.3
+        for dur in durs:
+            h.append({"start": t, "end": t + dur,
+                      "speaker": "A",
+                      "decision": "accept",
+                      "boundary_flip_s": 0.61,
+                      "text": "A returns"})
+            t += dur + gap
+            h.append({"start": t, "end": t + 1.7,
+                      "speaker": "B",
+                      "decision": "accept",
+                      "text": "B"})
+            t += 2.0
+        return h
+
+    def kw(self, **extra):
+        return {"soft_flap_penalty": 0.25,
+                "soft_reuse_split": True,
+                "soft_probe_credit": True,
+                "soft_probe_workload": True, **extra}
+
+    def judged(self, plan):
+        return [(e["bank_probe_credit"],
+                 e["bank_probe_receipts"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_small_turns_add_up(self):
+        # Two 0.15 turns: cliff earns nothing twice;
+        # cumulative pays the decayed sum on the second.
+        off = context_carry_plan(
+            self.hist([0.15, 0.15]), **self.kw())
+        self.assertEqual(self.judged(off),
+                         [(0.0, None), (0.0, None)])
+        on = context_carry_plan(
+            self.hist([0.15, 0.15]),
+            **self.kw(soft_probe_cumulative=True))
+        got = self.judged(on)
+        self.assertEqual(got[0], (0.0, 0.15))
+        self.assertGreater(got[1][0], 0.25)
+        self.assertEqual(got[1][0], got[1][1])
+
+    def test_stale_receipts_decay_away(self):
+        # Same turns 60 s apart: half-life is window/2
+        # (15 s), so the first receipt is nearly gone
+        # and the sum stays below the floor.
+        on = context_carry_plan(
+            self.hist([0.15, 0.15], gap=60.0),
+            **self.kw(soft_probe_cumulative=True))
+        got = self.judged(on)
+        self.assertEqual(got[1][0], 0.0)
+        self.assertLess(got[1][1], 0.25)
+
+    def test_sum_caps_at_full_receipt(self):
+        # 0.15 banked, then a 0.9 turn: sum over 1.0,
+        # credit capped at the full halving.
+        on = context_carry_plan(
+            self.hist([0.15, 0.9]),
+            **self.kw(soft_probe_cumulative=True))
+        got = self.judged(on)
+        self.assertGreater(got[1][1], 1.0)
+        self.assertEqual(got[1][0], 1.0)
+
+    def test_single_turn_unchanged(self):
+        # One above-floor turn earns its workload
+        # exactly, receipts reporting the same sum.
+        on = context_carry_plan(
+            self.hist([0.5]),
+            **self.kw(soft_probe_cumulative=True))
+        self.assertEqual(self.judged(on), [(0.5, 0.5)])
+
+    def test_alone_and_invalid_raise(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_cumulative=True)
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_flap_penalty=0.25,
+                soft_reuse_split=True,
+                soft_probe_credit=True,
+                soft_probe_cumulative=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist([0.15, 0.15])
+        entry = next_context(
+            hist[:4], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_probe_cumulative=True))
+        self.assertTrue(entry["bank_probe_started"])
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertGreater(
+            judged[1]["bank_probe_credit"], 0.25)
+
+
 if __name__ == "__main__":
     unittest.main()

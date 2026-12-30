@@ -488,6 +488,8 @@ def tool_schemas():
                          "soft_flap_cause_tagged":
                              {"type": "boolean"},
                          "soft_probe_workload":
+                             {"type": "boolean"},
+                         "soft_probe_cumulative":
                              {"type": "boolean"}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1432,6 +1434,9 @@ def dispatch(name, args=None, senses=None):
                         False)),
                     soft_probe_workload=bool(args.get(
                         "soft_probe_workload",
+                        False)),
+                    soft_probe_cumulative=bool(args.get(
+                        "soft_probe_cumulative",
                         False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
