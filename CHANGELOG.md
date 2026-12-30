@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Inheritance forgiveness** (run #91): the whitewash guard's
+  inherited penalty was static until a verified outcome exempted
+  the candidate outright -- a genuinely fixed relabel paid the
+  full probation however well it performed. Probation systems
+  let the newcomer earn out under scrutiny (slow to gain, fast
+  to lose), so `inheritance_forgiveness=True` (default off =
+  static penalty exactly, needs `whitewash_guard`) banks the
+  candidate's own leave-one-sense-out unique credit per session
+  (capped, decayed, tracked with or without `unique_proof`)
+  and forgives the inherited penalty linearly: 1.0 banked
+  clears it. Two genuine sessions bank 0.8304 and lift
+  new-ocr 0.9318 -> 0.9884; echo sessions beside a 0.99 partner
+  agree MORE yet bank 0.0166 and stay at 0.9329 -- the fee is
+  paid in proof, not volume. Fully forgiven keeps its own
+  discount, standing `inheritance_forgiven`, still reported;
+  forgiveness never boosts past the candidate's own record.
+  Wired through journal.credibility + senses_credibility
+  (+validation). Example 89. Tests 912 -> 919.
 - **Draining allowance** (run #90): allowance-discounted
   receipts made a trivial turn add exactly zero, but banked
   genuine receipts survived it -- padding genuine turns with

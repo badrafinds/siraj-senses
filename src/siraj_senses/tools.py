@@ -652,7 +652,10 @@ def tool_schemas():
          "nothing) and debits conflicts by Shapley share. "
          "whitewash_guard=true fingerprints sources so a "
          "relabelled discounted source inherits half its "
-         "penalty instead of a clean 1.0. "
+         "penalty instead of a clean 1.0; "
+         "inheritance_forgiveness=true (needs the guard) "
+         "lets banked unique-proof credit forgive that "
+         "penalty linearly, echo forgives nothing. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1511,10 +1514,17 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "whitewash_guard must be "
                                         "true or false"}
+                    forgive = args.get(
+                        "inheritance_forgiveness", False)
+                    if not isinstance(forgive, bool):
+                        return {"error": "bad_request",
+                                "hint": "inheritance_forgiveness "
+                                        "must be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
-                        whitewash_guard=whitewash)
+                        whitewash_guard=whitewash,
+                        inheritance_forgiveness=forgive)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

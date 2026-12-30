@@ -72,6 +72,24 @@ discount. The inheritance is reported
 silent. A genuinely swapped-in better model (different
 confidence/label pattern), a label that ran concurrently with
 the predecessor, or one with verified ground truth starts clean.
+
+``inheritance_forgiveness=True`` (probation paid in proof, needs
+``whitewash_guard``): a static inherited penalty punishes a
+genuinely fixed relabel until a verified outcome exempts it
+outright -- probation systems instead let the newcomer earn its
+way out under extra scrutiny (slow to gain, fast to lose). With
+the dial on, the candidate's own leave-one-sense-out unique
+credit is banked per session (capped, decayed, tracked whether
+or not ``unique_proof`` pays agreements that way) and forgives
+the inherited penalty linearly: 1.0 banked unique credit clears
+it, half clears half. Echo agreement forgives almost nothing --
+beside a near-certain partner the candidate uniquely proves
+~0, however often they agree -- so the fee is paid in proof,
+not time or volume. Forgiveness is reported
+(``unique_proof_banked`` + ``inheritance_forgiven``), a fully
+forgiven candidate keeps its own discount with standing
+``inheritance_forgiven``, and forgiveness never raises a
+discount above the candidate's own record.
 """
 import time
 
@@ -81,6 +99,7 @@ REFUTED_WEIGHT = 2.0  # caught wrong costs 2x being right
 SESSION_CAP = 1.0     # max credit/debit per source per session
 WHITEWASH_WINDOW_DAYS = 30.0  # relabel must follow within this
 WHITEWASH_INHERIT = 0.5       # fraction of penalty inherited
+FORGIVENESS_FULL = 1.0        # banked unique credit clearing it
 
 
 def credibility_discount(agreements, conflicts, prior=PRIOR):
@@ -168,7 +187,8 @@ def _whitewash_axes(candidate, predecessor):
 def credibility_from_sessions(sessions, outcomes=(),
                               half_life_days=30.0, now=None,
                               unique_proof=False,
-                              whitewash_guard=False):
+                              whitewash_guard=False,
+                              inheritance_forgiveness=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -181,6 +201,11 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError("unique_proof must be a bool")
     if not isinstance(whitewash_guard, bool):
         raise ValueError("whitewash_guard must be a bool")
+    if not isinstance(inheritance_forgiveness, bool):
+        raise ValueError("inheritance_forgiveness must be a bool")
+    if inheritance_forgiveness and not whitewash_guard:
+        raise ValueError("inheritance_forgiveness needs "
+                         "whitewash_guard")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     outcomes = list(outcomes)
@@ -197,7 +222,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "outcomes": 0, "last_seen": None, "first_seen": None,
             "modalities": set(), "labels": set(), "partners": set(),
             "conf_sum": 0.0, "conf_count": 0,
-            "verified_outcomes": 0})
+            "verified_outcomes": 0, "unique_credit": 0.0})
 
     for events in sessions:
         if not events:
@@ -215,8 +240,9 @@ def credibility_from_sessions(sessions, outcomes=(),
         seen_sources = {e.source for e in events}
         for source in seen_sources:
             slot(source)["sessions"] += 1
-        fused = fuse(events, sense_credit=unique_proof)
-        credit, debit = {}, {}
+        fused = fuse(events, sense_credit=unique_proof
+                     or inheritance_forgiveness)
+        credit, debit, unique_bank = {}, {}, {}
         for claim in fused["corroboration"]:
             support = [by_id[i] for i in claim["events"] if i in by_id]
             sources = {e.source for e in support}
@@ -225,9 +251,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 continue  # self-agreement earns nothing
             ts = max(e.ts for e in support)
             decay = _decay(ts, now, half_life_days)
-            if unique_proof:
-                # Only unique proof pays; the shared pool (score
-                # no single sense owns) earns nobody anything.
+            if unique_proof or inheritance_forgiveness:
+                # Unique proof per source: pays agreements under
+                # unique_proof, and banks toward forgiveness
+                # either way. The shared pool earns neither.
                 by_modality = {}
                 for e in support:
                     by_modality.setdefault(
@@ -238,9 +265,14 @@ def credibility_from_sessions(sessions, outcomes=(),
                     if holders:
                         share = decay * amount / len(holders)
                         for source in holders:
-                            credit[source] = (credit.get(source, 0.0)
-                                              + share)
-            else:
+                            unique_bank[source] = (
+                                unique_bank.get(source, 0.0)
+                                + share)
+                            if unique_proof:
+                                credit[source] = (
+                                    credit.get(source, 0.0)
+                                    + share)
+            if not unique_proof:
                 weight = decay * claim["score"]
                 for source in sources:
                     credit[source] = credit.get(source, 0.0) + weight
@@ -283,6 +315,9 @@ def credibility_from_sessions(sessions, outcomes=(),
             slot(source)["agreements"] += min(SESSION_CAP, amount)
         for source, amount in debit.items():
             slot(source)["conflicts"] += min(SESSION_CAP, amount)
+        for source, amount in unique_bank.items():
+            slot(source)["unique_credit"] += min(SESSION_CAP,
+                                                  amount)
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -329,16 +364,34 @@ def credibility_from_sessions(sessions, outcomes=(),
                     * (1.0 - pred["discount"]), 4)
                 if inherited >= cand["discount"]:
                     continue  # relabel gains nothing; own record
+                forgiven = 0.0
+                if inheritance_forgiveness:
+                    forgiven = min(
+                        1.0, ct["unique_credit"]
+                        / FORGIVENESS_FULL)
+                    inherited = round(
+                        1.0 - (1.0 - inherited)
+                        * (1.0 - forgiven), 4)
                 key = (inherited, pred["source"])
                 if best is None or key < best[0]:
-                    best = (key, pred["source"], axes, inherited)
+                    best = (key, pred["source"], axes, inherited,
+                            forgiven)
             if best is not None:
                 cand["discount_before_inheritance"] = \
                     cand["discount"]
-                cand["discount"] = best[3]
+                cand["discount"] = min(cand["discount"], best[3])
                 cand["inherited_discount_from"] = best[1]
                 cand["fingerprint_axes"] = best[2]
-                cand["standing"] = "inherited_discount"
+                if inheritance_forgiveness:
+                    cand["unique_proof_banked"] = round(
+                        ct["unique_credit"], 4)
+                    cand["inheritance_forgiven"] = round(best[4], 4)
+                cand["standing"] = (
+                    "inheritance_forgiven" if best[4] >= 1.0
+                    else "inherited_discount"
+                    if cand["discount"]
+                    < cand["discount_before_inheritance"]
+                    else cand["standing"])
         sources.sort(key=lambda s: (s["discount"], s["source"]))
     report = {"sources": sources,
             "discounts": {s["source"]: s["discount"] for s in sources},
@@ -347,6 +400,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["unique_proof"] = True
     if whitewash_guard:
         report["whitewash_guard"] = True
+    if inheritance_forgiveness:
+        report["inheritance_forgiveness"] = True
     return report
 
 

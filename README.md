@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 912 tests, 47 MCP tools, 88 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 919 tests, 47 MCP tools, 89 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -191,6 +191,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/86_allowance_discounted_receipts.py](examples/86_allowance_discounted_receipts.py) — allowance-discounted receipts: CUSUM reference value k on cumulative probe receipts, turns at or below k add exactly zero so slicing cannot farm the quarter floor, genuine turns still accumulate, a full turn stays worth exactly 1.0
 - [examples/87_whitewash_guard.py](examples/87_whitewash_guard.py) — whitewashing fingerprint: a discounted source relabelled under a new name inherits half its penalty when the journal fingerprint matches (modality + confidence/labels/conflict partners), reported as inherited_discount_from; a different model, concurrent label or verified ground truth starts clean
 - [examples/88_draining_allowance.py](examples/88_draining_allowance.py) — draining allowance: true CUSUM recursion on probe receipts, sub-allowance turns drain banked receipts (signed increment, ledger floored at 0) so padding genuine turns with trivial ones costs receipts, not just time; one trivial turn can never void a near-full ledger
+- [examples/89_inheritance_forgiveness.py](examples/89_inheritance_forgiveness.py) — inheritance forgiveness: a relabelled source that inherited half its predecessor's penalty earns its way out with banked leave-one-sense-out unique proof (1.0 banked clears it linearly); echo agreement beside a near-certain partner forgives ~nothing, so probation is paid in proof, not volume
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -364,7 +365,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-912 tests, 47 MCP tools, 88 examples.
+919 tests, 47 MCP tools, 89 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 
