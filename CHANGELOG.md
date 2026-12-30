@@ -1,5 +1,28 @@
 # Changelog
 ## Unreleased
+
+## 0.12.0 — 2026-12-30
+- **Unified share gate** (`share_check` / `senses_share_check` /
+  `share-check` CLI): every container mirror answered "may I share
+  this?" behind its own command, so the caller had to know the
+  format before asking -- backwards, since the dangerous files are
+  the ones whose name lies. Now one entry point sniffs the magic
+  bytes (never the extension), routes to the matching zero-model
+  census (image/audio/video/ZIP/TAR/SQLite/font/7z/RAR/ISO/ELF/
+  PE/Mach-O/Debian/document; OOXML/APK/JAR ZIP subtypes and
+  MP4-family audio brands classified by content), and normalises
+  every mirror's `share_gate` into one verdict: `clean_to_share`,
+  `share_with_note`, `inspect_before_sharing`,
+  `do_not_share_as_is`, `unknown_inspect_first`. A lying extension
+  (ELF named photo.jpg) escalates to at least inspect and is named
+  in `reasons`; unknown and empty files are never clean; plain
+  text is share-with-note because the census cannot judge content;
+  severe document issues (macros, zip-bomb shape, launch actions)
+  are do-not-share. `share-check --brief dist/*` prints one line
+  per file and exits 1 when anything is not clean/share-with-note,
+  so the gate drops into CI. Full presence-only census nested in
+  `facts`; nothing extracted, executed or decoded. Example 95.
+  Tests 954 -> 968, MCP tools 47 -> 48.
 - **Correction charge** (run #96): a correction during an open
   probe only lost its escrow (run #94), treating positive
   evidence the probed tail is wrong the same as silence.

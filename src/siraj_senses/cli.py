@@ -85,6 +85,9 @@ def main(argv=None):
     db.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
+    sc = sub.add_parser("share-check", help="one share gate for any file: sniff magic (never extension), route to the matching census, one verdict; exit 0 only when every file is clean/share-with-note")
+    sc.add_argument("files", nargs="+")
+    sc.add_argument("--brief", action="store_true", help="one line per file: verdict, detected format, reasons (no nested census)")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
     vd.add_argument("file"); vd.add_argument("--db"); vd.add_argument("--session")
     st = sub.add_parser("stream", help="streaming ears: replay a WAV as live PCM, utterances print as they close")
@@ -289,6 +292,34 @@ def main(argv=None):
         out = dispatch("senses_document_facts", {"document_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
+    if a.cmd == "share-check":
+        from .sharecheck import share_check
+        worst = 0
+        results = []
+        for path in a.files:
+            try:
+                out = share_check(path)
+            except FileNotFoundError:
+                out = {"path": path, "verdict": "unknown_inspect_first",
+                       "detected_format": None,
+                       "reasons": ["file_not_found"]}
+            if out["verdict"] not in ("clean_to_share",
+                                      "share_with_note"):
+                worst = 1
+            results.append(out)
+            if a.brief:
+                print(f"{out['verdict']:24} "
+                      f"{str(out.get('detected_format')):12} {path}"
+                      + (f"  [{', '.join(out['reasons'])}]"
+                         if out["reasons"] else ""))
+        if not a.brief:
+            _print(results[0] if len(results) == 1 else
+                   {"files": results,
+                    "summary": {v: sum(1 for r in results
+                                        if r["verdict"] == v)
+                                for v in sorted(
+                                    {r["verdict"] for r in results})}})
+        return worst
     if a.cmd == "vad":
         from .tools import dispatch
         args = {"audio_path": a.file}

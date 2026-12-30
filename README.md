@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 954 tests, 47 MCP tools, 94 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 968 tests, 48 MCP tools, 95 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -86,6 +86,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli pe app.exe       # zero-model PE: bui
 PYTHONPATH=src python3 -m siraj_senses.cli macho ./app       # zero-model Mach-O: load-command witness census + share_gate (LC_UUID dSYM join, rpath classes, signature team/entitlements, fat-slice divergence, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli elf ./prog        # zero-model ELF: builder-identity census + share_gate (DWARF home paths, .comment compiler, build-id, RPATH, Go buildinfo, overlay, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli deb mypkg.deb       # zero-model .deb: three-inventory witness census + share_gate (ar stamps, maintainer identity, script home paths/fetches, changelog authors, md5sums/conffiles/data divergence, presence-only)
+PYTHONPATH=src python3 -m siraj_senses.cli share-check --brief dist/*  # one gate, any file: sniff magic, route to the right census, one verdict; exit 1 if anything is not clean
 PYTHONPATH=src python3 -m siraj_senses.cli document contract.pdf  # container facts + parse-ready verdict before any parser
 PYTHONPATH=src python3 -m siraj_senses.cli vad call.wav       # voice windows (Silero ONNX, else stdlib energy VAD)
 PYTHONPATH=src python3 -m siraj_senses.cli stream call.wav --transcribe  # live ears: utterances print as they close, Whisper per utterance
@@ -197,6 +198,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/92_escrow_content_gate.py](examples/92_escrow_content_gate.py) — escrow content gate: the trivial turn's own text prices its escrow by lookup only — pure continuers (mm-hmm, uh-huh) escrow in full and cross at 0.252, corrections (uh-uh, nuh-uh, mm-mm, no) drain permanently and stall at 0.216, hesitation fillers (uh, um) escrow at half, ambiguous yeah/okay/right and anything unrecognised escrow in full as unknown; gate reported per draining turn, off is escrow exactly
 - [examples/93_partner_standing.py](examples/93_partner_standing.py) — partner standing: novelty is not independence — rotating fresh sockpuppet partners each corroborate at 1/3 rate (bank 0.4105 vs diversity 1.2314, stalls), established partners with independent prior journal history approach full rate and clear it (1.1244); standing is read as-of the session, co-presence beside the candidate and future history earn none, off is diversity exactly
 - [examples/94_correction_charge.py](examples/94_correction_charge.py) — correction charge: a correction (uh-uh) during an open probe is other-initiated repair, positive evidence the probed tail is wrong, not silence — it adds 0.0625 (a quarter of the 0.25 cap) to the probe component of the flap score on top of losing its escrow, repeated corrections stack to the cap (actual added reported per turn), continuers/fillers/unknown and corrections outside an open probe charge nothing, genuine turns after a correction still earn credit; off is the escrow content gate exactly
+- [examples/95_share_check.py](examples/95_share_check.py) — share check: one gate for any file — magic bytes route to the matching census (image/audio/video/ZIP/TAR/SQLite/font/7z/RAR/ISO/ELF/PE/Mach-O/Debian/document), every share_gate normalised to one verdict, a lying extension (ELF named .jpg) escalates, unknown is never clean, text is share-with-note; `share-check --brief dist/*` exits 1 when anything is not clean
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -328,7 +330,7 @@ flowchart LR
 
 ## Status
 
-v0.11.0 — zero-model eyes, ears and documents: image/audio/document facts before any model runs, honest degradation on every sense (stdlib image facts: EXIF display dimensions, animation frames, progressive JPEG; look() degrades per-sense with named install hints), and streaming ears (live PCM -> utterances as they close,
+v0.12.0 — one share gate for any file (`share-check`: magic-byte routing to every container census, lying extensions escalate, unknown is never clean), plus zero-model eyes, ears and documents: image/audio/document facts before any model runs, honest degradation on every sense (stdlib image facts: EXIF display dimensions, animation frames, progressive JPEG; look() degrades per-sense with named install hints), and streaming ears (live PCM -> utterances as they close,
 Whisper per utterance, chunk-size independent), corroboration + conflict
 fusion, fusion core, registry, safety gates, CLI, localhost API,
 SQLite event journal + replay, MCP tool schema/dispatch served over a
@@ -370,7 +372,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-954 tests, 47 MCP tools, 94 examples.
+968 tests, 48 MCP tools, 95 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

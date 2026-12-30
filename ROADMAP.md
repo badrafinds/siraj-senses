@@ -23,6 +23,11 @@
       + gated (2026-12-26, v0.5.0)
 - [x] Document events into journal/fusion sessions (read -> fuse ->
       replay) (2026-12-26, v0.6.0)
+- [x] Unified share gate: share-check sniffs magic, routes to
+      every container census, one verdict, lying extension
+      escalates, unknown never clean (2026-12-30, v0.12.0)
+- [ ] RPM package mirror (build host/packager/changelog census,
+      the .deb sibling for Fedora/RHEL)
 - [ ] PyPI publish (pip install siraj-senses)
 - [x] Zero-model eyes: stdlib image facts (EXIF display size,
       animation, progressive) + per-sense look() degradation

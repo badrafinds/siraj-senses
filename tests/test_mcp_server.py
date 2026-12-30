@@ -29,7 +29,7 @@ class McpHandle(unittest.TestCase):
     def test_tools_list_matches_schemas(self):
         tools = handle(req("tools/list"))["result"]["tools"]
         self.assertEqual({t["name"] for t in tools},
-            {"senses_look", "senses_image_facts", "senses_strip_image", "senses_audio_facts", "senses_strip_audio","senses_video_facts","senses_strip_video","senses_archive_facts","senses_strip_archive","senses_tar_facts","senses_strip_tar","senses_sqlite_facts","senses_strip_sqlite","senses_font_facts","senses_strip_font","senses_sevenzip_facts","senses_strip_sevenzip","senses_rar_facts","senses_strip_rar","senses_iso_facts","senses_strip_iso","senses_elf_facts","senses_strip_elf","senses_pe_facts","senses_strip_pe","senses_macho_facts","senses_strip_macho","senses_deb_facts","senses_strip_deb","senses_context_carry","senses_document_facts", "senses_listen", "senses_speak", "senses_voices",
+            {"senses_look", "senses_image_facts", "senses_strip_image", "senses_audio_facts", "senses_strip_audio","senses_video_facts","senses_strip_video","senses_archive_facts","senses_strip_archive","senses_tar_facts","senses_strip_tar","senses_sqlite_facts","senses_strip_sqlite","senses_font_facts","senses_strip_font","senses_sevenzip_facts","senses_strip_sevenzip","senses_rar_facts","senses_strip_rar","senses_iso_facts","senses_strip_iso","senses_elf_facts","senses_strip_elf","senses_pe_facts","senses_strip_pe","senses_macho_facts","senses_strip_macho","senses_deb_facts","senses_strip_deb","senses_share_check","senses_context_carry","senses_document_facts", "senses_listen", "senses_speak", "senses_voices",
              "senses_fuse", "senses_turn_check", "senses_doctor", "senses_credibility", "senses_record_outcome", "senses_reconcile", "senses_readback", "senses_identifier_check", "senses_identifier_readback", "senses_replay", "senses_read_document","senses_vad","senses_stream_listen"})
         for t in tools:
             self.assertEqual(t["inputSchema"]["type"], "object")
@@ -122,7 +122,7 @@ class McpStdio(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stderr)
         replies = [json.loads(l) for l in p.stdout.splitlines()]
         self.assertEqual([r["id"] for r in replies], [1, 2])
-        self.assertEqual(len(replies[1]["result"]["tools"]), 47)
+        self.assertEqual(len(replies[1]["result"]["tools"]), 48)
 
 if __name__ == "__main__":
     unittest.main()

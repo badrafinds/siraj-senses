@@ -422,6 +422,20 @@ def tool_schemas():
           "required": ["package_path", "output_path"],
           "properties": {"package_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_share_check", "description":
+         "One share gate for ANY file: sniff the magic bytes "
+         "(never the extension), route to the matching zero-model "
+         "census (image/audio/video/ZIP/TAR/SQLite/font/7z/RAR/"
+         "ISO/ELF/PE/Mach-O/Debian/document), and normalise its "
+         "share_gate into one verdict: clean_to_share, "
+         "share_with_note, inspect_before_sharing, "
+         "do_not_share_as_is, or unknown_inspect_first (unknown "
+         "is never clean). A lying extension (photo.jpg that is "
+         "really an ELF) escalates and is named. Reasons are "
+         "presence-only leak kinds; full census nested in facts. "
+         "Nothing extracted, executed or decoded.",
+         "inputSchema": {"type": "object", "required": ["file_path"],
+          "properties": {"file_path": {"type": "string"}}}},
         {"name": "senses_context_carry", "description":
          "Trust-gated ASR context carry plan, zero models: given "
          "ordered past utterances (start/end/text, optional "
@@ -1403,6 +1417,12 @@ def dispatch(name, args=None, senses=None):
                 return {"error": "package_not_found", "hint": str(e)}
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_share_check":
+            from .sharecheck import share_check
+            try:
+                return share_check(args["file_path"])
+            except FileNotFoundError as e:
+                return {"error": "file_not_found", "hint": str(e)}
         if name == "senses_context_carry":
             from .streaming import context_carry_plan
             try:
