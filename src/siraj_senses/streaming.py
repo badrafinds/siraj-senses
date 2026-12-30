@@ -427,7 +427,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_flap_two_half_life=False,
                        soft_flap_cause_tagged=False,
                        soft_probe_workload=False,
-                       soft_probe_cumulative=False):
+                       soft_probe_cumulative=False,
+                       soft_probe_allowance=0.0):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -799,6 +800,29 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     (the decayed sum) on evaluated probe turns. It
     accumulates workload fractions, so it needs
     ``soft_probe_workload``; alone it raises.
+    Allowance-discounted receipts
+    (``soft_probe_allowance``, default 0.0 = exactly
+    the cumulative rule above): a plain sum is
+    farmable by slicing -- 25 rapid 0.01-workload
+    turns cross the quarter floor though each
+    exercised almost nothing. CUSUM's reference
+    value k is the fix: an observation adds evidence
+    only by the amount it exceeds the allowance.
+    Each receipt here adds
+    max(0, workload - k) / (1 - k), so a turn at or
+    below k contributes exactly zero even in bulk,
+    genuine 0.15 turns still accumulate (0.105 each
+    at k=0.05), and the normalisation keeps a
+    full-workload turn worth exactly 1.0 -- the
+    anti-slicing tax never prices a real receipt,
+    and there is no jump at the quarter floor.
+    k must stay below the quarter floor, else the
+    allowance would swallow the very turns the
+    ledger exists to accumulate. Entries report
+    ``bank_probe_receipt_added`` (the discounted
+    increment) on evaluated probe turns. It
+    discounts cumulative receipts, so it needs
+    ``soft_probe_cumulative``; alone it raises.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -946,6 +970,18 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_cumulative needs "
             "soft_probe_workload")
+    if (isinstance(soft_probe_allowance, bool)
+            or not isinstance(soft_probe_allowance,
+                              (int, float))):
+        raise ValueError(
+            "soft_probe_allowance must be a number")
+    if not 0.0 <= soft_probe_allowance < 0.25:
+        raise ValueError(
+            "soft_probe_allowance must be in [0, 0.25)")
+    if soft_probe_allowance and not soft_probe_cumulative:
+        raise ValueError(
+            "soft_probe_allowance needs "
+            "soft_probe_cumulative")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1108,6 +1144,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_workload": None,
                          "bank_probe_credit": None,
                          "bank_probe_receipts": None,
+                         "bank_probe_receipt_added": None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
                          "bank_age_s": None,
@@ -1291,6 +1328,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_workload": None,
                          "bank_probe_credit": None,
                          "bank_probe_receipts": None,
+                         "bank_probe_receipt_added": None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
                              bank_stored_ratio, 3),
@@ -1538,7 +1576,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         - prior_at)
                                     / half))
                                 if half > 0 else 0.0)
-                            total = decayed + workload
+                            added = (max(
+                                0.0, workload
+                                - soft_probe_allowance)
+                                / (1.0
+                                   - soft_probe_allowance))
+                            total = decayed + added
                             credit = (min(1.0, total)
                                       if total >= 0.25
                                       else 0.0)
@@ -1551,6 +1594,9 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                             plan[index][
                                 "bank_probe_receipts"] = \
                                 round(total, 3)
+                            plan[index][
+                                "bank_probe_receipt_added"] = \
+                                round(added, 3)
                         plan[index][
                             "bank_probe_workload"] = \
                             round(workload, 3)
@@ -1641,7 +1687,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_flap_two_half_life=False,
                  soft_flap_cause_tagged=False,
                  soft_probe_workload=False,
-                 soft_probe_cumulative=False):
+                 soft_probe_cumulative=False,
+                 soft_probe_allowance=0.0):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -1692,7 +1739,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_workload=
         soft_probe_workload,
         soft_probe_cumulative=
-        soft_probe_cumulative)[-1]
+        soft_probe_cumulative,
+        soft_probe_allowance=
+        soft_probe_allowance)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

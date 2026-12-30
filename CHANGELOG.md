@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Allowance-discounted receipts** (run #88): cumulative probe
+  receipts summed workload fractions, so twelve 0.05-workload
+  turns crossed the quarter floor though each exercised almost
+  nothing -- the floor was farmable by slicing. CUSUM's
+  reference value k is the fix, and `soft_probe_allowance`
+  (default 0.0 = plain cumulative sum exactly, validated
+  [0, 0.25), needs `soft_probe_cumulative`) applies it: each
+  receipt adds max(0, workload-k)/(1-k), so a turn at or below
+  k contributes exactly zero even in bulk, genuine 0.15 turns
+  still accumulate (0.105 each at k=0.05, three cross where
+  two no longer do), and the normalisation keeps a
+  full-workload turn worth exactly 1.0 with no jump at the
+  quarter floor. Entries report `bank_probe_receipt_added`;
+  wired through next_context + senses_context_carry (+schema).
+  Example 86. Tests 891 -> 897.
 - **Registry handshake rehearsal** (run #87): the MCP Registry
   listing waits on PyPI, but its failure modes do not. A draft
   `server.json` (schema 2025-12-11, `io.github.badrafinds/

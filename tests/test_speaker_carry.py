@@ -2089,5 +2089,118 @@ class CumulativeProbeReceipts(unittest.TestCase):
             judged[1]["bank_probe_credit"], 0.25)
 
 
+class AllowanceDiscountedReceipts(unittest.TestCase):
+    def setUp(self):
+        base = CumulativeProbeReceipts()
+        self.hist = base.hist
+        self.kw = base.kw
+    # soft_probe_allowance: CUSUM reference value k
+    # on cumulative receipts -- turns at or below k
+    # add exactly zero, so slicing cannot farm the
+    # quarter floor; normalisation keeps a full
+    # turn worth exactly 1.0.
+    def judged3(self, plan):
+        return [(e["bank_probe_credit"],
+                 e["bank_probe_receipts"],
+                 e["bank_probe_receipt_added"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_slicing_cannot_farm_floor(self):
+        # Twelve 0.05 turns cross the floor by plain
+        # sum (credit on the 11th); at k=0.05 each
+        # adds exactly zero and nothing ever pays.
+        plain = context_carry_plan(
+            self.hist([0.05] * 12),
+            **self.kw(soft_probe_cumulative=True))
+        self.assertGreater(
+            max(c for c, _, _ in self.judged3(plain)),
+            0.25)
+        taxed = context_carry_plan(
+            self.hist([0.05] * 12),
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05))
+        got = self.judged3(taxed)
+        self.assertEqual(len(got), 12)
+        self.assertTrue(all(
+            row == (0.0, 0.0, 0.0) for row in got))
+
+    def test_genuine_turns_still_accumulate(self):
+        # 0.15 turns add (0.15-0.05)/0.95 = 0.105
+        # each: two no longer cross, three do.
+        on = context_carry_plan(
+            self.hist([0.15, 0.15, 0.15]),
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05))
+        got = self.judged3(on)
+        self.assertEqual(got[0], (0.0, 0.105, 0.105))
+        self.assertEqual(got[1][0], 0.0)
+        self.assertGreater(got[2][0], 0.25)
+        self.assertEqual(got[2][0], got[2][1])
+
+    def test_full_turn_worth_exactly_one(self):
+        # Normalisation: the anti-slicing tax never
+        # prices a real receipt, and no jump at the
+        # quarter floor (0.5 -> 0.45/0.95).
+        full = context_carry_plan(
+            self.hist([1.0]),
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05))
+        self.assertEqual(self.judged3(full),
+                         [(1.0, 1.0, 1.0)])
+        half = context_carry_plan(
+            self.hist([0.5]),
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05))
+        self.assertEqual(self.judged3(half),
+                         [(0.474, 0.474, 0.474)])
+
+    def test_default_zero_is_cumulative_exactly(self):
+        on = context_carry_plan(
+            self.hist([0.15, 0.15]),
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.0))
+        self.assertEqual(self.judged3(on),
+                         [(0.0, 0.15, 0.15),
+                          (0.274, 0.274, 0.15)])
+
+    def test_alone_and_invalid_raise(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], soft_probe_allowance=0.05)
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [], **self.kw(
+                    soft_probe_allowance=0.05))
+        for bad in (True, "0.05", None, -0.01,
+                    0.25, 1):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=bad))
+
+    def test_next_context_and_dispatch_dial(self):
+        hist = self.hist([0.05] * 12)
+        entry = next_context(
+            hist[:4], 32.3, next_speaker="A",
+            next_boundary_flip_s=0.61,
+            **self.kw(soft_probe_cumulative=True,
+                      soft_probe_allowance=0.05))
+        self.assertTrue(entry["bank_probe_started"])
+        out = dispatch("senses_context_carry", {
+            "history": hist, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertTrue(all(
+            e["bank_probe_credit"] == 0.0
+            for e in judged))
+
+
 if __name__ == "__main__":
     unittest.main()

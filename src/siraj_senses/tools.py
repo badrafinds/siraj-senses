@@ -490,7 +490,11 @@ def tool_schemas():
                          "soft_probe_workload":
                              {"type": "boolean"},
                          "soft_probe_cumulative":
-                             {"type": "boolean"}}}},
+                             {"type": "boolean"},
+                         "soft_probe_allowance":
+                             {"type": "number",
+                              "minimum": 0,
+                              "exclusiveMaximum": 0.25}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
          "parser runs: format from magic/container (never the "
@@ -1440,7 +1444,10 @@ def dispatch(name, args=None, senses=None):
                         False)),
                     soft_probe_cumulative=bool(args.get(
                         "soft_probe_cumulative",
-                        False)))}
+                        False)),
+                    soft_probe_allowance=float(args.get(
+                        "soft_probe_allowance",
+                        0.0)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
         if name == "senses_document_facts":

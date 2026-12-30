@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 891 tests, 47 MCP tools, 85 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 897 tests, 47 MCP tools, 86 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -188,6 +188,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/83_unique_proof_reputation.py](examples/83_unique_proof_reputation.py) — no reputation without unique proof: agreement credit paid only in leave-one-sense-out unique credit (shared pool earns nothing), conflict debit split by Shapley share, echo pairs cannot farm trust
 - [examples/84_executable_proof_table.py](examples/84_executable_proof_table.py) — executable proof table: the README proof-row commands are extracted, allowlisted and actually run in CI (demo/doctor/tools exit 0, tools count matches its row, the suite command reported as suite-verified, shell smuggling rejected)
 - [examples/85_registry_handshake.py](examples/85_registry_handshake.py) — registry handshake rehearsal: draft server.json locked to the package, indexer initialize+tools/list proven, published: false
+- [examples/86_allowance_discounted_receipts.py](examples/86_allowance_discounted_receipts.py) — allowance-discounted receipts: CUSUM reference value k on cumulative probe receipts, turns at or below k add exactly zero so slicing cannot farm the quarter floor, genuine turns still accumulate, a full turn stays worth exactly 1.0
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -361,7 +362,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-891 tests, 47 MCP tools, 85 examples.
+897 tests, 47 MCP tools, 86 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 
