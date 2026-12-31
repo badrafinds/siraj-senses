@@ -320,3 +320,94 @@ def share_check(path):
             "share_gate": gate, "reasons": reasons, "facts": facts,
             "basis": "magic-byte routing to the family's zero-model "
                      "presence-only census; extension never trusted"}
+
+
+def share_check_tree(root, max_files=1000):
+    """Share-check a whole directory tree: one verdict for the folder.
+
+    The single-file gate answers "may I send this file?"; people
+    share folders. Walking is sorted and deterministic, symlinks are
+    never followed (a link inside a shared folder can point outside
+    it, so each one is named and escalates), hidden files are
+    included because sharing a folder shares them too, and hitting
+    ``max_files`` truncates honestly: an unscanned remainder can
+    never leave the folder "clean". Per-file entries are brief
+    (verdict/format/reasons, no nested census) so a big tree stays
+    readable; run ``share_check`` on a flagged file for its census.
+    """
+    if not isinstance(max_files, int) or isinstance(max_files, bool) \
+            or max_files < 1:
+        raise ValueError("max_files must be a positive integer")
+    if os.path.islink(root):
+        raise ValueError("root is a symlink; pass the real directory")
+    if not os.path.isdir(root):
+        raise NotADirectoryError(str(root))
+    entries, truncated = [], False
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames.sort()
+        # Symlinked dirs: os.walk lists but (followlinks=False) does
+        # not descend; name each as an entry instead of ignoring it.
+        for name in list(dirnames):
+            full = os.path.join(dirpath, name)
+            if os.path.islink(full):
+                if len(entries) >= max_files:
+                    truncated = True
+                    break
+                entries.append({
+                    "path": os.path.relpath(full, root),
+                    "verdict": "inspect_before_sharing",
+                    "detected_format": None, "bytes": None,
+                    "reasons": ["symlink_not_followed"]})
+                dirnames.remove(name)
+        for name in sorted(filenames):
+            if len(entries) >= max_files:
+                truncated = True
+                break
+            full = os.path.join(dirpath, name)
+            rel = os.path.relpath(full, root)
+            if os.path.islink(full):
+                entries.append({
+                    "path": rel, "verdict": "inspect_before_sharing",
+                    "detected_format": None, "bytes": None,
+                    "reasons": ["symlink_not_followed"]})
+                continue
+            try:
+                out = share_check(full)
+            except OSError:
+                entries.append({
+                    "path": rel, "verdict": "unknown_inspect_first",
+                    "detected_format": None, "bytes": None,
+                    "reasons": ["file_unreadable"]})
+                continue
+            reasons = list(out["reasons"])
+            if any(part.startswith(".")
+                   for part in rel.split(os.sep)):
+                reasons.append("hidden_path_shared_too")
+            entries.append({
+                "path": rel, "verdict": out["verdict"],
+                "detected_format": out["detected_format"],
+                "bytes": out["bytes"], "reasons": reasons})
+        if truncated:
+            break
+    summary = {}
+    for e in entries:
+        summary[e["verdict"]] = summary.get(e["verdict"], 0) + 1
+    if not entries:
+        verdict, reasons = "share_with_note", ["empty_directory"]
+    else:
+        verdict = max((e["verdict"] for e in entries),
+                      key=lambda v: _VERDICT_RANK[v])
+        reasons = []
+    if truncated:
+        reasons.append("scan_truncated_at_max_files")
+        if _VERDICT_RANK[verdict] < _VERDICT_RANK[
+                "inspect_before_sharing"]:
+            verdict = "inspect_before_sharing"
+    return {"root": str(root), "verdict": verdict,
+            "files_scanned": len(entries), "truncated": truncated,
+            "max_files": max_files, "summary": summary,
+            "reasons": reasons, "files": entries,
+            "basis": "every file magic-sniffed by share_check; "
+                     "symlinks named, never followed; hidden files "
+                     "included; truncation never leaves a folder "
+                     "clean"}

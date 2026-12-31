@@ -433,9 +433,16 @@ def tool_schemas():
          "is never clean). A lying extension (photo.jpg that is "
          "really an ELF) escalates and is named. Reasons are "
          "presence-only leak kinds; full census nested in facts. "
-         "Nothing extracted, executed or decoded.",
+         "Nothing extracted, executed or decoded. With "
+         "recursive=true and a directory file_path, scans the "
+         "whole tree (symlinks named, never followed; hidden "
+         "files included; max_files truncation escalates, never "
+         "clean) and returns one folder verdict with brief "
+         "per-file entries.",
          "inputSchema": {"type": "object", "required": ["file_path"],
-          "properties": {"file_path": {"type": "string"}}}},
+          "properties": {"file_path": {"type": "string"},
+                         "recursive": {"type": "boolean"},
+                         "max_files": {"type": "integer"}}}},
         {"name": "senses_context_carry", "description":
          "Trust-gated ASR context carry plan, zero models: given "
          "ordered past utterances (start/end/text, optional "
@@ -1531,11 +1538,18 @@ def dispatch(name, args=None, senses=None):
             except ValueError as e:
                 return {"error": "cannot_strip", "hint": str(e)}
         if name == "senses_share_check":
-            from .sharecheck import share_check
+            from .sharecheck import share_check, share_check_tree
             try:
+                if args.get("recursive"):
+                    return share_check_tree(
+                        args["file_path"],
+                        max_files=int(args.get("max_files", 1000)))
                 return share_check(args["file_path"])
             except FileNotFoundError as e:
                 return {"error": "file_not_found", "hint": str(e)}
+            except (NotADirectoryError, ValueError) as e:
+                return {"error": "cannot_share_check_tree",
+                        "hint": str(e)}
         if name == "senses_context_carry":
             from .streaming import context_carry_plan
             try:

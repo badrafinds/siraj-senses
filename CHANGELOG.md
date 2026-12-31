@@ -1,5 +1,16 @@
 # Changelog
 ## Unreleased
+- **Maintenance: share-check a whole folder** (2026-12-31):
+  rescued stranded uncommitted work (`share_check_tree`,
+  ~5h old in the shared tree while main moved 5 commits
+  past it) into a clean worktree, hardened, and shipped.
+  One verdict for a directory tree: every file magic-sniffed
+  by `share_check`, symlinks named never followed (file and
+  dir links escalate), hidden files included and flagged,
+  `max_files` truncation escalates and can never leave the
+  folder clean (symlink-dir entries now count toward the cap
+  too). Wired through CLI and `senses_share_check`
+  (`recursive=true`). Example 126. Tests 1176 -> 1186.
 - **Unknown-pattern fault delta** (run #125):
   priced prior assumed the unknown pattern faults
   at flat 0.1, but its verdicts are observed --

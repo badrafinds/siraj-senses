@@ -1,3 +1,4 @@
+import os
 import argparse, json, sys
 from .events import SenseEvent, Modality
 from .fusion import fuse
@@ -88,6 +89,8 @@ def main(argv=None):
     sc = sub.add_parser("share-check", help="one share gate for any file: sniff magic (never extension), route to the matching census, one verdict; exit 0 only when every file is clean/share-with-note")
     sc.add_argument("files", nargs="+")
     sc.add_argument("--brief", action="store_true", help="one line per file: verdict, detected format, reasons (no nested census)")
+    sc.add_argument("--recursive", action="store_true", help="directory arguments are scanned as trees: one verdict for the folder, symlinks named never followed, hidden files included")
+    sc.add_argument("--max-files", type=int, default=1000, help="tree scan cap (default 1000); truncation escalates, never clean")
     vd = sub.add_parser("vad", help="voice-activity windows in a WAV (Silero ONNX or stdlib energy fallback)")
     vd.add_argument("file"); vd.add_argument("--db"); vd.add_argument("--session")
     st = sub.add_parser("stream", help="streaming ears: replay a WAV as live PCM, utterances print as they close")
@@ -293,12 +296,21 @@ def main(argv=None):
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "share-check":
-        from .sharecheck import share_check
+        from .sharecheck import share_check, share_check_tree
         worst = 0
         results = []
         for path in a.files:
             try:
-                out = share_check(path)
+                if a.recursive and os.path.isdir(path):
+                    out = share_check_tree(path,
+                                           max_files=a.max_files)
+                elif os.path.isdir(path):
+                    out = {"path": path,
+                           "verdict": "unknown_inspect_first",
+                           "detected_format": None,
+                           "reasons": ["is_directory_use_recursive"]}
+                else:
+                    out = share_check(path)
             except FileNotFoundError:
                 out = {"path": path, "verdict": "unknown_inspect_first",
                        "detected_format": None,
@@ -307,7 +319,16 @@ def main(argv=None):
                                       "share_with_note"):
                 worst = 1
             results.append(out)
-            if a.brief:
+            if a.brief and "files_scanned" in out:
+                print(f"{out['verdict']:24} "
+                      f"{out['files_scanned']} files  {path}  "
+                      f"{out['summary']}")
+                for f in out["files"]:
+                    if f["verdict"] not in ("clean_to_share",
+                                            "share_with_note"):
+                        print(f"  {f['verdict']:24} {f['path']}"
+                              f"  [{', '.join(f['reasons'])}]")
+            elif a.brief:
                 print(f"{out['verdict']:24} "
                       f"{str(out.get('detected_format')):12} {path}"
                       + (f"  [{', '.join(out['reasons'])}]"
