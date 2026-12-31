@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Known-exposure shrink weight** (run #122):
+  exposed counts unknown-difficulty events that say
+  nothing about band separation, so a pair thick in
+  unknown but thin in known earned shrink relief it
+  never earned. `known_exposure_shrink_weight=True`
+  (default off = shrunk-pooled exactly, needs it):
+  pooled_shrunk = (ov_n x pooled + 2 x 0.1) /
+  (ov_n + 2), ov_n the known-difficulty count,
+  floored at split, capped at stratified. Low-fault
+  + 63 pair-only clean events: exposure-weighted
+  shrunk 0.003 -> t 0.02 floor, n_info 2.3166;
+  known-weighted shrunk 0.0224, t 0.0224, n_info
+  2.2305, sep_eff 0.5272 (ov_n 7 reported beside
+  shrunk); 7-pad graded 0.0257; all-known fixtures
+  match shrunk-pooled exactly; identical/no-known
+  unchanged. Wired through journal.credibility +
+  senses_credibility. Example 121. Tests 1148 ->
+  1155.
 - **Shrunk-pooled threshold** (run #121): pooled_rate
   from few exposed events is noisy, so a lucky-quiet
   thin journal earned full low-fault relief at face

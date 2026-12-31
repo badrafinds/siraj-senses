@@ -781,6 +781,10 @@ def tool_schemas():
          "relative) shrinks pooled toward the 0.1 prior "
          "by exposure (k=2 pseudo-exposures) so thin "
          "lucky-quiet journals earn relief gradually. "
+         "known_exposure_shrink_weight=true (needs "
+         "shrunk) weights that shrink by known-"
+         "difficulty exposure only, so unknown-"
+         "difficulty padding cannot buy relief. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1816,6 +1820,14 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "shrunk_pooled_"
                                         "threshold must be "
                                         "true or false"}
+                    known_exp = args.get(
+                        "known_exposure_shrink_weight",
+                        False)
+                    if not isinstance(known_exp, bool):
+                        return {"error": "bad_request",
+                                "hint": "known_exposure_"
+                                        "shrink_weight must "
+                                        "be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1843,7 +1855,9 @@ def dispatch(name, args=None, senses=None):
                             rate_var),
                         pooled_relative_mass_threshold=(
                             pooled_rel),
-                        shrunk_pooled_threshold=shrunk)
+                        shrunk_pooled_threshold=shrunk,
+                        known_exposure_shrink_weight=(
+                            known_exp))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
