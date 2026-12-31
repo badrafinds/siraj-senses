@@ -1,5 +1,30 @@
 # Changelog
 ## Unreleased
+- **Difficulty-stratified baseline** (run #109): pooled
+  base rates mix easy and hard shared events -- pooled
+  rates are weighted averages over case mix (Simpson's
+  paradox), so a pair refuted often on hard events carried
+  an inflated pooled expectation that forgave double
+  faults on easy events, where nobody else failed.
+  `difficulty_stratified_baseline=True` (default off =
+  pooled baseline exactly, needs it) sums expected
+  coincidence per difficulty band: fraction of OTHER
+  exposed sources refuted at that timestamp
+  (leave-pair-out, so a pair cannot label its own fault
+  hard; easy <1/3, hard >=1/3), each band shrunk
+  exposed/(exposed+2); bands with <2 exposed events and
+  unknown-difficulty events contribute the pooled
+  per-event rate. Double faults on easy events (single
+  faults on hard): expected 1.3333 vs 1.6 pooled, rho
+  0.3636 vs 0.3509, taxed harder; every refutation on
+  hard events: expected 1.5 vs 0.9 pooled, rho 0.3556 vs
+  0.3865, forgiven; flaky pair full relief within bands
+  (expected 2.0, rho 0.3333); faults-only falls back to
+  pooled exactly. Entries report
+  `difficulty_stratified_banked` / `_weights` / `_rho` /
+  `_n_eff` / `_expected` / `_bands`; wired through
+  journal.credibility + senses_credibility.
+  Example 108. Tests 1057 -> 1064.
 - **Rarity-weighted overlap** (run #108): overlap
   settlement counted candidate tokens equally, but a
   common repeat could be chance while a rare repeat

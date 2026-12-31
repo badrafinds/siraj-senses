@@ -255,6 +255,27 @@ nearly in full. Never more relief than dissent-proven,
 never less than clawback. Reported as
 ``expected_coincidence_banked`` + ``_weights`` + ``_rho``
 + ``_n_eff`` + ``_expected`` beside the clawback bank.
+
+``difficulty_stratified_baseline=True`` (needs
+``expected_coincidence_baseline``): the pooled baseline mixes
+easy and hard shared events, and pooled rates are weighted
+averages over case mix (Simpson's paradox: an association
+inside subgroups can weaken or reverse once pooled). A pair
+refuted often on hard events carries an inflated pooled base
+rate that then forgives double faults on easy events, where
+nobody else failed. Stratify shared events by difficulty --
+the fraction of OTHER exposed sources refuted at that
+timestamp (leave-pair-out, so a pair cannot label its own
+fault hard; easy < 1/3, hard >= 1/3) -- and sum per-band
+expected coincidence, each band shrunk exposed/(exposed+2).
+A band with < 2 exposed events, and events with no other
+exposed source (difficulty unknown), contribute the pooled
+per-event rate instead of a band estimate. Only faults above
+the stratified expected claw back. Never more relief than
+dissent-proven, never less than clawback. Reported as
+``difficulty_stratified_banked`` + ``_weights`` + ``_rho`` +
+``_n_eff`` + ``_expected`` + ``_bands`` (easy/hard/unknown
+expected, summing to the total) beside the baseline bank.
 """
 import time
 
@@ -418,7 +439,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               correlation_ceiling=False,
                               dissent_proven_independence=False,
                               double_fault_clawback=False,
-                              expected_coincidence_baseline=False):
+                              expected_coincidence_baseline=False,
+                              difficulty_stratified_baseline=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -479,6 +501,13 @@ def credibility_from_sessions(sessions, outcomes=(),
             not double_fault_clawback:
         raise ValueError("expected_coincidence_baseline "
                          "needs double_fault_clawback")
+    if not isinstance(difficulty_stratified_baseline, bool):
+        raise ValueError("difficulty_stratified_baseline "
+                         "must be a bool")
+    if difficulty_stratified_baseline and \
+            not expected_coincidence_baseline:
+        raise ValueError("difficulty_stratified_baseline "
+                         "needs expected_coincidence_baseline")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -551,7 +580,11 @@ def credibility_from_sessions(sessions, outcomes=(),
             "exp_paid": {}, "exp_credit": 0.0,
             "exp_weights": {}, "exp_rho": {},
             "exp_n_eff": {}, "exp_counts": {},
-            "co_exp": {}})
+            "co_exp": {},
+            "strat_paid": {}, "strat_credit": 0.0,
+            "strat_weights": {}, "strat_rho": {},
+            "strat_n_eff": {}, "strat_counts": {},
+            "strat_bands": {}, "co_strat": {}})
 
     for session_idx, events in enumerate(sessions):
         if not events:
@@ -623,18 +656,36 @@ def credibility_from_sessions(sessions, outcomes=(),
         # only faults above the shrunk base-rate expectation
         # claw back dissent credit.
         pair_stats = {}
+        band_stats = {}  # pair -> band -> [exposed, ref_a, ref_b]
         for ts, ev in outcome_events:
             if ts > session_start:
                 break
             ordered = sorted(ev)
             for i, a in enumerate(ordered):
                 for b in ordered[i + 1:]:
-                    st = pair_stats.setdefault(
-                        frozenset((a, b)), [0, 0, 0])
+                    pair = frozenset((a, b))
+                    st = pair_stats.setdefault(pair, [0, 0, 0])
                     st[0] += 1
                     st[1] += 1 if ev[a] else 0
                     st[2] += 1 if ev[b] else 0
+                    # Difficulty is leave-pair-out: the pair's
+                    # own verdicts never label its event hard.
+                    others = [x for x in ordered
+                              if x != a and x != b]
+                    if not others:
+                        band = "unknown"
+                    elif (sum(1 for x in others if ev[x])
+                            / len(others)) < 1.0 / 3.0:
+                        band = "easy"
+                    else:
+                        band = "hard"
+                    bst = band_stats.setdefault(
+                        pair, {}).setdefault(band, [0, 0, 0])
+                    bst[0] += 1
+                    bst[1] += 1 if ev[a] else 0
+                    bst[2] += 1 if ev[b] else 0
         excess_counts, expected_counts = {}, {}
+        strat_excess, strat_expected, strat_bands = {}, {}, {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -642,6 +693,23 @@ def credibility_from_sessions(sessions, outcomes=(),
             expected_counts[pair] = expected
             excess_counts[pair] = max(
                 0.0, fault_counts.get(pair, 0) - expected)
+            # Stratified: per-band expected, shrunk per band;
+            # thin bands (<2 exposed) and unknown difficulty
+            # contribute the pooled per-event rate.
+            pooled_rate = expected / exposed if exposed else 0.0
+            bands = {"easy": 0.0, "hard": 0.0, "unknown": 0.0}
+            for band, (b_exp, b_a, b_b) in \
+                    band_stats.get(pair, {}).items():
+                if band == "unknown" or b_exp < 2:
+                    bands[band] += pooled_rate * b_exp
+                else:
+                    bands[band] += (b_a * b_b / b_exp
+                                    * b_exp / (b_exp + 2.0))
+            strat_bands[pair] = bands
+            strat_expected[pair] = sum(bands.values())
+            strat_excess[pair] = max(
+                0.0, fault_counts.get(pair, 0)
+                - strat_expected[pair])
         prior_exp = {s: _correlation_stats(
             slot(s), dissent_pairs, excess_counts)
             for s in seen_sources}
@@ -654,6 +722,26 @@ def credibility_from_sessions(sessions, outcomes=(),
                    for b in list(
                        slot(s)["corr_witness_sessions"])[i + 1:])
             for s in seen_sources}
+        prior_strat = {s: _correlation_stats(
+            slot(s), dissent_pairs, strat_excess)
+            for s in seen_sources}
+        prior_co_strat = {s: dict(slot(s)["co_strat"])
+                          for s in seen_sources}
+        prior_strat_counts = {}
+        prior_strat_bands = {}
+        for s in seen_sources:
+            witnesses_s = list(
+                slot(s)["corr_witness_sessions"])
+            pairs_s = [frozenset((a, b)) for i, a in
+                       enumerate(witnesses_s)
+                       for b in witnesses_s[i + 1:]]
+            prior_strat_counts[s] = sum(
+                strat_expected.get(pair, 0.0)
+                for pair in pairs_s)
+            prior_strat_bands[s] = {
+                band: sum(strat_bands.get(pair, {}).get(
+                    band, 0.0) for pair in pairs_s)
+                for band in ("easy", "hard", "unknown")}
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -950,6 +1038,36 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["exp_paid"][partner] = (
                     t["exp_paid"].get(partner, 0.0) + exp_paid)
                 t["exp_credit"] += exp_paid
+                # Stratified twin: same slice, but expected
+                # coincidence is summed per difficulty band,
+                # so hard-event base rates cannot forgive
+                # easy-event double faults.
+                strat_rho, strat_n_eff, strat_total = \
+                    prior_strat.get(partner, (0.0, 0.0, 0.0))
+                strat_independent = max(
+                    0.0, strat_total
+                    - prior_co_strat.get(partner, {}).get(
+                        source, 0.0))
+                strat_weight = ((strat_independent + 1)
+                                / (strat_independent + 3))
+                t["strat_weights"][partner] = strat_weight
+                t["strat_rho"][partner] = strat_rho
+                t["strat_n_eff"][partner] = strat_n_eff
+                t["strat_counts"][partner] = \
+                    prior_strat_counts.get(partner, 0.0)
+                t["strat_bands"][partner] = \
+                    prior_strat_bands.get(
+                        partner, {"easy": 0.0, "hard": 0.0,
+                                  "unknown": 0.0})
+                strat_room = PARTNER_CAP - t["strat_paid"].get(
+                    partner, 0.0)
+                strat_paid = max(
+                    0.0, min(weighted * strat_weight,
+                             strat_room))
+                t["strat_paid"][partner] = (
+                    t["strat_paid"].get(partner, 0.0)
+                    + strat_paid)
+                t["strat_credit"] += strat_paid
                 t["partner_sessions"][partner] = repeats + 1
 
         # Journaled dissent: every pair of sources sharing a
@@ -995,6 +1113,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 0.0, _correlation_stats(
                     t, dissent_pairs, excess_counts)[2]
                 - prior_exp.get(source, (0.0, 0.0, 0.0))[2])
+            strat_delta = max(
+                0.0, _correlation_stats(
+                    t, dissent_pairs, strat_excess)[2]
+                - prior_strat.get(source, (0.0, 0.0, 0.0))[2])
             co = t["co_sessions"]
             co_sub = t["co_substance"]
             co_wit = t["co_witness_substance"]
@@ -1002,6 +1124,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             co_dissent = t["co_dissent"]
             co_claw = t["co_claw"]
             co_exp = t["co_exp"]
+            co_strat = t["co_strat"]
             for other in seen_sources - {source}:
                 co[other] = co.get(other, 0) + 1
                 co_sub[other] = (co_sub.get(other, 0.0)
@@ -1016,6 +1139,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                                   + claw_delta)
                 co_exp[other] = (co_exp.get(other, 0.0)
                                  + exp_delta)
+                co_strat[other] = (co_strat.get(other, 0.0)
+                                   + strat_delta)
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -1064,7 +1189,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     continue  # relabel gains nothing; own record
                 forgiven = 0.0
                 if inheritance_forgiveness:
-                    banked = (ct["exp_credit"]
+                    banked = (ct["strat_credit"]
+                              if difficulty_stratified_baseline
+                              else ct["exp_credit"]
                               if expected_coincidence_baseline
                               else ct["claw_credit"]
                               if double_fault_clawback
@@ -1216,6 +1343,36 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                         for p, w in sorted(
                                                             ct["exp_counts"]
                                                             .items())}
+                                                    if difficulty_stratified_baseline:
+                                                        cand["difficulty_stratified_banked"] = \
+                                                            round(ct["strat_credit"], 4)
+                                                        cand["difficulty_stratified_weights"] = {
+                                                            p: round(w, 4)
+                                                            for p, w in sorted(
+                                                                ct["strat_weights"]
+                                                                .items())}
+                                                        cand["difficulty_stratified_rho"] = {
+                                                            p: round(w, 4)
+                                                            for p, w in sorted(
+                                                                ct["strat_rho"]
+                                                                .items())}
+                                                        cand["difficulty_stratified_n_eff"] = {
+                                                            p: round(w, 4)
+                                                            for p, w in sorted(
+                                                                ct["strat_n_eff"]
+                                                                .items())}
+                                                        cand["difficulty_stratified_expected"] = {
+                                                            p: round(w, 4)
+                                                            for p, w in sorted(
+                                                                ct["strat_counts"]
+                                                                .items())}
+                                                        cand["difficulty_stratified_bands"] = {
+                                                            p: {band: round(v, 4)
+                                                                for band, v in
+                                                                sorted(bands.items())}
+                                                            for p, bands in sorted(
+                                                                ct["strat_bands"]
+                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -1248,6 +1405,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["double_fault_clawback"] = True
     if expected_coincidence_baseline:
         report["expected_coincidence_baseline"] = True
+    if difficulty_stratified_baseline:
+        report["difficulty_stratified_baseline"] = True
     return report
 
 

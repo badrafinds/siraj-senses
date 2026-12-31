@@ -732,6 +732,12 @@ def tool_schemas():
          "the pair's base-rate expected coincidence "
          "over shared verified events, so flaky "
          "independence is not taxed for arithmetic. "
+         "difficulty_stratified_baseline=true (needs "
+         "baseline) sums expected coincidence per "
+         "difficulty band (fraction of other exposed "
+         "sources refuted, leave-pair-out), so hard-"
+         "event base rates cannot forgive easy-event "
+         "double faults. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1684,6 +1690,14 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "expected_"
                                         "coincidence_baseline "
                                         "must be true or false"}
+                    stratified = args.get(
+                        "difficulty_stratified_baseline",
+                        False)
+                    if not isinstance(stratified, bool):
+                        return {"error": "bad_request",
+                                "hint": "difficulty_"
+                                        "stratified_baseline "
+                                        "must be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1696,7 +1710,9 @@ def dispatch(name, args=None, senses=None):
                         correlation_ceiling=ceiling,
                         dissent_proven_independence=dissent,
                         double_fault_clawback=clawback,
-                        expected_coincidence_baseline=baseline)
+                        expected_coincidence_baseline=baseline,
+                        difficulty_stratified_baseline=(
+                            stratified))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

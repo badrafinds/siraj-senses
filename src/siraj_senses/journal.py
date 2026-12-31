@@ -131,7 +131,8 @@ class EventJournal:
                     correlation_ceiling=False,
                     dissent_proven_independence=False,
                     double_fault_clawback=False,
-                    expected_coincidence_baseline=False):
+                    expected_coincidence_baseline=False,
+                    difficulty_stratified_baseline=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -152,7 +153,9 @@ class EventJournal:
             dissent_proven_independence=dissent_proven_independence,
             double_fault_clawback=double_fault_clawback,
             expected_coincidence_baseline=(
-                expected_coincidence_baseline))
+                expected_coincidence_baseline),
+            difficulty_stratified_baseline=(
+                difficulty_stratified_baseline))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):
