@@ -391,6 +391,24 @@ unchanged; no known events untouched. Reported as
 ``overlap_separation_effective`` +
 ``overlap_separation_n_h`` beside sep; off is
 separation exactly.
+
+``rate_variance_priced_separation=True`` (needs
+``evidence_weighted_separation``): sep_eff prices how
+many events back the bands, not how much fault mass
+they carry -- sep=1 from rates 0.01 vs 0 (almost no
+faults anywhere) shrinks exactly like 0.5 vs 0 today.
+Fisher information for a Bernoulli rate is 1/(p(1-p)):
+absolute precision is high near 0, but relative error
+sqrt((1-p)/(np)) explodes there, so a relative gap
+built on near-zero rates is weak evidence however many
+events saw almost nothing. Price it: rate mass
+m = r_easy + r_hard, n_info = n_h x m/(m+0.1), and
+sep_eff = sep x n_info/(n_info+2) when on. Current
+fixtures (mass ~0.1-0.4) move partway; near-zero-mass
+sep=1 collapses toward pooled. Identical bands sep 0
+unchanged; no known events untouched. Reported as
+``overlap_separation_n_info`` beside n_h (effective sep
+already reflects it); off is evidence exactly.
 """
 import math
 import time
@@ -562,7 +580,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               kish_deflated_band_shrink=False,
                               band_overlap_blend=False,
                               separation_weighted_overlap=False,
-                              evidence_weighted_separation=False):
+                              evidence_weighted_separation=False,
+                              rate_variance_priced_separation=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -670,6 +689,13 @@ def credibility_from_sessions(sessions, outcomes=(),
             not separation_weighted_overlap:
         raise ValueError("evidence_weighted_separation needs "
                          "separation_weighted_overlap")
+    if not isinstance(rate_variance_priced_separation, bool):
+        raise ValueError("rate_variance_priced_separation "
+                         "must be a bool")
+    if rate_variance_priced_separation and \
+            not evidence_weighted_separation:
+        raise ValueError("rate_variance_priced_separation "
+                         "needs evidence_weighted_separation")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -772,6 +798,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation": {},
             "overlap_separation_effective": {},
             "overlap_separation_n_h": {},
+            "overlap_separation_n_info": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -932,6 +959,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_pooled_expected = {}
         overlap_separation, overlap_blend_weight = {}, {}
         overlap_sep_eff, overlap_sep_n_h = {}, {}
+        overlap_sep_n_info = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1054,7 +1082,19 @@ def credibility_from_sessions(sessions, outcomes=(),
             else:
                 n_h = 0.0
             overlap_sep_n_h[pair] = n_h
-            sep_eff = sep * n_h / (n_h + 2.0)
+            # Rate-variance pricing: relative gaps on
+            # near-zero rate mass are weak evidence
+            # (relative SE explodes as p -> 0), so the
+            # evidence count scales by m/(m+0.1).
+            mass = sum(rates.values()) \
+                if len(rates) == 2 else 0.0
+            n_info = n_h * mass / (mass + 0.1) \
+                if mass > 0 else 0.0
+            overlap_sep_n_info[pair] = n_info
+            n_used = (n_info
+                      if rate_variance_priced_separation
+                      else n_h)
+            sep_eff = sep * n_used / (n_used + 2.0)
             overlap_sep_eff[pair] = sep_eff
             if separation_weighted_overlap and ov_n:
                 used_sep = (sep_eff
@@ -1129,6 +1169,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_separation = {}
         prior_overlap_sep_eff = {}
         prior_overlap_sep_n_h = {}
+        prior_overlap_sep_n_info = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1212,6 +1253,11 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if sep_n else 0.0)
             prior_overlap_sep_n_h[s] = (
                 sum(overlap_sep_n_h.get(pair, 0.0)
+                    * soft_overlap.get(pair, [0.0, 0])[1]
+                    for pair in pairs_s) / sep_n
+                if sep_n else 0.0)
+            prior_overlap_sep_n_info[s] = (
+                sum(overlap_sep_n_info.get(pair, 0.0)
                     * soft_overlap.get(pair, [0.0, 0])[1]
                     for pair in pairs_s) / sep_n
                 if sep_n else 0.0)
@@ -1662,6 +1708,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     prior_overlap_sep_eff.get(partner, 0.0)
                 t["overlap_separation_n_h"][partner] = \
                     prior_overlap_sep_n_h.get(partner, 0.0)
+                t["overlap_separation_n_info"][partner] = \
+                    prior_overlap_sep_n_info.get(partner,
+                                                 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
                 overlap_room = PARTNER_CAP - t[
@@ -2196,6 +2245,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                     for p, w in sorted(
                                                                                         ct["overlap_separation_n_h"]
                                                                                         .items())}
+                                                                                if rate_variance_priced_separation:
+                                                                                    cand["overlap_separation_n_info"] = {
+                                                                                        p: round(w, 4)
+                                                                                        for p, w in sorted(
+                                                                                            ct["overlap_separation_n_info"]
+                                                                                            .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2242,6 +2297,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["separation_weighted_overlap"] = True
     if evidence_weighted_separation:
         report["evidence_weighted_separation"] = True
+    if rate_variance_priced_separation:
+        report["rate_variance_priced_separation"] = True
     return report
 
 

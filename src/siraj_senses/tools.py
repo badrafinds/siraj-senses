@@ -770,6 +770,10 @@ def tool_schemas():
          "separation) shrinks sep by n_h/(n_h+2), n_h "
          "the harmonic mean of kish band n_eff, so thin "
          "bands cannot fake full separation on luck. "
+         "rate_variance_priced_separation=true (needs "
+         "evidence) scales n_h by rate mass m/(m+0.1) "
+         "so sep=1 on near-zero rates collapses toward "
+         "pooled. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1782,6 +1786,14 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "evidence_weighted_"
                                         "separation must be true "
                                         "or false"}
+                    rate_var = args.get(
+                        "rate_variance_priced_"
+                        "separation", False)
+                    if not isinstance(rate_var, bool):
+                        return {"error": "bad_request",
+                                "hint": "rate_variance_priced_"
+                                        "separation must be true "
+                                        "or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1804,7 +1816,9 @@ def dispatch(name, args=None, senses=None):
                         separation_weighted_overlap=(
                             separation),
                         evidence_weighted_separation=(
-                            evidence))
+                            evidence),
+                        rate_variance_priced_separation=(
+                            rate_var))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

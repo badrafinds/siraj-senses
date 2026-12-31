@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Rate-variance-priced separation** (run #119): sep_eff
+  priced event count, not fault mass -- sep=1 from rates
+  0.01 vs 0 shrank exactly like 0.5 vs 0 (Fisher
+  information 1/(p(1-p)): relative error explodes as
+  p -> 0). `rate_variance_priced_separation=True`
+  (default off = evidence exactly, needs it): n_info =
+  n_h x m/(m+0.1), m = r_easy + r_hard, sep_eff = sep x
+  n_info/(n_info+2), floored at split, capped at
+  stratified. Separated crisp rates 0 vs 0.375 -> n_info
+  3.1579 sep_eff 0.6122 w 0.3878 raw 1.2673 (floor holds
+  1.5); borderline n_info 0.6854 sep_eff 0.1102 w 0.9449
+  raw 0.4014 floored 0.425; spread sep 0.603 -> 0.3309
+  w 0.7518 expected 1.596 -> 1.5965 toward pooled 1.6;
+  identical/all-borderline/no-known unchanged. n_info
+  reported beside n_h. Wired through journal.credibility
+  + senses_credibility. Example 118. Tests 1127 -> 1134.
 - **Evidence-weighted separation** (run #118): sep from thin
   bands is noisy -- one band clean by luck fakes sep=1 and
   fully protects kish from the pooled blend (empirical-Bayes
