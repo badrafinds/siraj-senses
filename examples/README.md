@@ -147,6 +147,7 @@ missing and what it would unlock instead of faking a result
 - [117_evidence_separation.py](117_evidence_separation.py) — Evidence-weighted separation: sep_eff = sep×n_h/(n_h+2), n_h harmonic kish band n_eff; separated crisp sep 1 → 0.6667 raw 1.3, spread 0.603 → 0.3717 → 1.596
 - [118_rate_variance_separation.py](118_rate_variance_separation.py) — Rate-variance-priced separation: n_info = n_h×m/(m+0.1), m band rate mass; separated crisp sep 1 → 0.6122 raw 1.2673, spread 0.603 → 0.3309 → 1.5965
 - [119_pooled_relative_mass.py](119_pooled_relative_mass.py) — Pooled-relative mass threshold: t = min(0.1, max(0.02, pooled_rate)); low-fault t 0.02 n_info 2.3166 sep_eff 0.5367, borderline t 0.05, normal capped 0.1 unchanged
+- [120_shrunk_pooled.py](120_shrunk_pooled.py) — Shrunk-pooled threshold: pooled_shrunk = (exposed×pooled+0.2)/(exposed+2); thin low-fault shrunk 0.0346 n_info 1.8739 sep_eff 0.4837, borderline 0.06, normal capped 0.1 unchanged
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

@@ -777,6 +777,10 @@ def tool_schemas():
          "(needs rate-variance) adapts that 0.1 to the "
          "pair's pooled rate, capped/floored, so low-"
          "fault journals are not priced weak forever. "
+         "shrunk_pooled_threshold=true (needs pooled-"
+         "relative) shrinks pooled toward the 0.1 prior "
+         "by exposure (k=2 pseudo-exposures) so thin "
+         "lucky-quiet journals earn relief gradually. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1805,6 +1809,13 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "pooled_relative_mass_"
                                         "threshold must be true "
                                         "or false"}
+                    shrunk = args.get(
+                        "shrunk_pooled_threshold", False)
+                    if not isinstance(shrunk, bool):
+                        return {"error": "bad_request",
+                                "hint": "shrunk_pooled_"
+                                        "threshold must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1831,7 +1842,8 @@ def dispatch(name, args=None, senses=None):
                         rate_variance_priced_separation=(
                             rate_var),
                         pooled_relative_mass_threshold=(
-                            pooled_rel))
+                            pooled_rel),
+                        shrunk_pooled_threshold=shrunk)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Shrunk-pooled threshold** (run #121): pooled_rate
+  from few exposed events is noisy, so a lucky-quiet
+  thin journal earned full low-fault relief at face
+  value (beta-binomial shrinkage: prior strength is
+  pseudo-trials). `shrunk_pooled_threshold=True`
+  (default off = pooled-relative exactly, needs it):
+  pooled_shrunk = (exposed x pooled + 2 x 0.1) /
+  (exposed + 2), t = min(0.1, max(0.02,
+  pooled_shrunk)), floored at split, capped at
+  stratified. Thin low-fault pooled 0.0159/7 exposed
+  -> shrunk 0.0346, n_info 2.3166 -> 1.8739,
+  sep_eff 0.5367 -> 0.4837, w 0.5163, raw 0.138
+  (floor holds; absolute gave 1.0084/0.3352);
+  borderline pooled 0.05 -> shrunk 0.06, n_info
+  0.8965; thick low-fault x10 t 0.0311 (relief grows
+  with exposure); hard/spread shrunk 0.11/0.18
+  capped 0.1 unchanged; identical/no-known
+  unchanged. Shrunk pooled reported beside threshold.
+  Wired through journal.credibility +
+  senses_credibility. Example 120. Tests 1141 ->
+  1148.
 - **Pooled-relative mass threshold** (run #120): the 0.1
   mass threshold is absolute, so a genuinely low-fault
   journal prices every separation weak forever even when
