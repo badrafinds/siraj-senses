@@ -1,5 +1,18 @@
 # Changelog
 ## Unreleased
+- **Prior-sensitivity sign shadow** (run #130):
+  mid-p w is secretly a uniform-prior posterior.
+  `prior_sensitivity_sign_shadow=True` (default off =
+  mid-p exactly, needs it) prices by the min over a
+  symmetric Beta(a, a) prior class a in {0.5 Jeffreys,
+  1 uniform, 2 sceptical} (robust Bayes), m >= 3 floor
+  so b=1,c=0 still w 0 priced 0.0264. b=3,c=0 w
+  0.7812 vs mid-p 0.875, prior gap 0.1525 reported,
+  priced 0.0814; b=7,c=0 w 0.9785 priced 0.1982;
+  b=2,c=1 w 0.3125; alternating/joint/clean/all-known
+  exact; monotone in b holding c. Wired through
+  journal.credibility + senses_credibility.
+  Example 130. Tests 1218 -> 1226.
 - **Mid-p sign-evidence shadow** (run #129):
   exact sign p charges the full mass at the
   observed split, so w is conservative at small m.

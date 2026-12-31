@@ -576,6 +576,23 @@ b=3,c=0 w 0.875 (exact 0.75), b=7,c=0 w 0.9922,
 b=c w 0 exact. Reported as
 ``overlap_separation_mid_p_sign_evidence`` beside sign
 evidence; off is exact-sign-evidence exactly.
+
+``prior_sensitivity_sign_shadow=True`` (needs
+``mid_p_sign_evidence_shadow``): mid-p w is secretly a
+prior choice -- uniform Beta(1,1) posterior evidence
+2P(theta > 1/2) - 1, theta ~ Beta(1 + hi, 1 + lo),
+equals mid-p w exactly. Robust Bayes prices over a
+prior class instead of one nominal prior: symmetric
+Beta(a, a) for a in {0.5 Jeffreys, 1 uniform, 2
+sceptical}, w_robust = min over the class (the
+sceptical end), m >= 3 floor stays so one pair still
+proves nothing. Small-m evidence that only exists
+under a friendly prior is discounted: b=3,c=0 w
+0.9337/0.875/0.7812 priced by 0.7812, b=7,c=0
+0.9785, b=c w 0 exact. The class spread is reported
+as ``overlap_separation_prior_gap`` beside
+``overlap_separation_prior_sensitivity_sign_evidence``;
+off is mid-p exactly.
 """
 import math
 import time
@@ -596,6 +613,45 @@ WITNESS_FLOOR = 0.25          # decayed witness slice floor (solo rate)
 CORRELATION_SHRINK = 2.0      # rho shrink: union/(union+this)
 PARTNER_CAP = 0.5             # max forgiveness from one partner
 # standing weight (n+1)/(n+3): fresh partner 1/3, established -> 1
+
+
+def _beta_cdf_half(a, b):
+    """Regularized incomplete beta I_0.5(a, b) via the
+    continued fraction (Numerical Recipes betacf); stable
+    for the large a/b a long journal produces."""
+    x = 0.5
+    bt = math.exp(math.lgamma(a + b) - math.lgamma(a)
+                  - math.lgamma(b) + a * math.log(x)
+                  + b * math.log(1.0 - x))
+    def betacf(aa, bb):
+        qab, qap, qam = aa + bb, aa + 1.0, aa - 1.0
+        c = 1.0
+        d = 1.0 - qab * x / qap
+        if abs(d) < 1e-300:
+            d = 1e-300
+        d = 1.0 / d
+        h = d
+        for m in range(1, 201):
+            m2 = 2 * m
+            for coef in (m * (bb - m) * x
+                         / ((qam + m2) * (aa + m2)),
+                         -(aa + m) * (qab + m) * x
+                         / ((aa + m2) * (qap + m2))):
+                d = 1.0 + coef * d
+                if abs(d) < 1e-300:
+                    d = 1e-300
+                c = 1.0 + coef / c
+                if abs(c) < 1e-300:
+                    c = 1e-300
+                d = 1.0 / d
+                step = d * c
+                h *= step
+            if abs(step - 1.0) < 3e-14:
+                break
+        return h
+    if x < (a + 1.0) / (a + b + 2.0):
+        return bt * betacf(a, b) / a
+    return 1.0 - bt * betacf(b, a) / b
 
 
 def credibility_discount(agreements, conflicts, prior=PRIOR):
@@ -758,7 +814,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               one_sided_unknown_shadow=False,
                               discordant_asymmetry_shadow=False,
                               exact_sign_evidence_shadow=False,
-                              mid_p_sign_evidence_shadow=False):
+                              mid_p_sign_evidence_shadow=False,
+                              prior_sensitivity_sign_shadow=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -952,6 +1009,15 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError("mid_p_sign_evidence_shadow "
                          "needs "
                          "exact_sign_evidence_shadow")
+    if not isinstance(prior_sensitivity_sign_shadow,
+                      bool):
+        raise ValueError("prior_sensitivity_sign_shadow "
+                         "must be a bool")
+    if prior_sensitivity_sign_shadow and \
+            not mid_p_sign_evidence_shadow:
+        raise ValueError("prior_sensitivity_sign_shadow "
+                         "needs "
+                         "mid_p_sign_evidence_shadow")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1066,6 +1132,8 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_discordant_asymmetry": {},
             "overlap_separation_sign_evidence": {},
             "overlap_separation_mid_p_sign_evidence": {},
+            "overlap_separation_prior_sensitivity_sign_evidence": {},
+            "overlap_separation_prior_gap": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1245,6 +1313,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_asymmetry = {}
         overlap_sep_sign_evidence = {}
         overlap_sep_mid_p_sign_evidence = {}
+        overlap_sep_prior_sensitivity = {}
+        overlap_sep_prior_gap = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1474,11 +1544,32 @@ def credibility_from_sessions(sessions, outcomes=(),
                     1.0, 2.0 * (below + 0.5 * at_k))
             overlap_sep_mid_p_sign_evidence[pair] = \
                 mid_p_sign_evidence
+            # Prior-sensitivity sign evidence: price by
+            # the min over symmetric Beta(a, a) priors,
+            # a in {0.5, 1, 2}; m >= 3 floor keeps the
+            # mid-p w below, gap is the class spread.
+            prior_sensitivity = mid_p_sign_evidence
+            prior_gap = 0.0
+            if discordant >= 3:
+                hi = max(solo_a, solo_b)
+                lo = min(solo_a, solo_b)
+                class_w = [
+                    2.0 * (1.0 - _beta_cdf_half(
+                        a + hi, a + lo)) - 1.0
+                    for a in (0.5, 1.0, 2.0)]
+                prior_sensitivity = max(
+                    0.0, min(class_w))
+                prior_gap = max(class_w) - min(class_w)
+            overlap_sep_prior_sensitivity[pair] = \
+                prior_sensitivity
+            overlap_sep_prior_gap[pair] = prior_gap
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
                     * asymmetry
-                    * (mid_p_sign_evidence
+                    * (prior_sensitivity
+                       if prior_sensitivity_sign_shadow
+                       else mid_p_sign_evidence
                        if mid_p_sign_evidence_shadow
                        else sign_evidence
                        if exact_sign_evidence_shadow
@@ -1610,6 +1701,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_asymmetry = {}
         prior_overlap_sep_sign_evidence = {}
         prior_overlap_sep_mid_p_sign_evidence = {}
+        prior_overlap_sep_prior_sensitivity = {}
+        prior_overlap_sep_prior_gap = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1762,6 +1855,18 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_mid_p_sign_evidence[s] = (
                 sum(overlap_sep_mid_p_sign_evidence.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_prior_sensitivity[s] = (
+                sum(overlap_sep_prior_sensitivity.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_prior_gap[s] = (
+                sum(overlap_sep_prior_gap.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2259,6 +2364,14 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_mid_p_sign_evidence"][
                     partner] = \
                     prior_overlap_sep_mid_p_sign_evidence.get(
+                        partner, 0.0)
+                t["overlap_separation_prior_sensitivity_sign_evidence"][
+                    partner] = \
+                    prior_overlap_sep_prior_sensitivity.get(
+                        partner, 0.0)
+                t["overlap_separation_prior_gap"][
+                    partner] = \
+                    prior_overlap_sep_prior_gap.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -2865,6 +2978,17 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_mid_p_sign_evidence"]
                                                                                                 .items())}
+                                                                                    if prior_sensitivity_sign_shadow:
+                                                                                        cand["overlap_separation_prior_sensitivity_sign_evidence"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_prior_sensitivity_sign_evidence"]
+                                                                                                .items())}
+                                                                                        cand["overlap_separation_prior_gap"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_prior_gap"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2933,6 +3057,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["exact_sign_evidence_shadow"] = True
     if mid_p_sign_evidence_shadow:
         report["mid_p_sign_evidence_shadow"] = True
+    if prior_sensitivity_sign_shadow:
+        report["prior_sensitivity_sign_shadow"] = True
     return report
 
 

@@ -156,6 +156,7 @@ missing and what it would unlock instead of faking a result
 - [127_discordant_asymmetry.py](127_discordant_asymmetry.py) — discordant asymmetry shadow: exact unknown 2×2 solo split scaled by |b−c|/(b+c); alternating b=c=4 shadow 0 priced 0.1141, pure 7/0 exact, mixed 6/1 priced 0.127
 - [128_exact_sign_evidence.py](128_exact_sign_evidence.py) — exact sign-evidence shadow: solo term scaled by 1 − exact two-sided sign p over discordant pairs; b=1,c=0 w 0, b=7,c=0 w 0.9844 priced 0.1993, same-asymmetry splits separated by scale
 - [129_mid_p_sign_evidence.py](129_mid_p_sign_evidence.py) — mid-p sign-evidence shadow: half the observed split mass (Lancaster), m≥3 floor; b=1,c=0 w 0, b=3,c=0 w 0.875, b=7,c=0 w 0.9922 priced 0.2009
+- [130_prior_sensitivity_sign.py](130_prior_sensitivity_sign.py) — prior-sensitivity sign shadow: min over Beta(a,a) prior class a∈{0.5,1,2}, gap reported, m≥3 floor; b=1,c=0 w 0, b=3,c=0 w 0.7812 gap 0.1525, b=7,c=0 w 0.9785 priced 0.1982
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the

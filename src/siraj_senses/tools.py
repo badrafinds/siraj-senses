@@ -826,6 +826,13 @@ def tool_schemas():
          "m>=3 floor), so small discordant counts "
          "are less conservative but one pair still "
          "proves nothing. "
+         "prior_sensitivity_sign_shadow=true (needs "
+         "mid_p_sign_evidence) prices that evidence "
+         "by the min over symmetric Beta(a,a) priors "
+         "a in {0.5, 1, 2} (robust Bayes prior class), "
+         "so small-count evidence that only exists "
+         "under a friendly prior is discounted and "
+         "the prior gap is reported beside it. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1935,6 +1942,15 @@ def dispatch(name, args=None, senses=None):
                                         "evidence_shadow "
                                         "must be true or "
                                         "false"}
+                    prior_sens = args.get(
+                        "prior_sensitivity_sign_"
+                        "shadow", False)
+                    if not isinstance(prior_sens, bool):
+                        return {"error": "bad_request",
+                                "hint": "prior_sensitivity_"
+                                        "sign_shadow "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1977,7 +1993,9 @@ def dispatch(name, args=None, senses=None):
                         exact_sign_evidence_shadow=(
                             sign_ev),
                         mid_p_sign_evidence_shadow=(
-                            mid_p))
+                            mid_p),
+                        prior_sensitivity_sign_shadow=(
+                            prior_sens))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
