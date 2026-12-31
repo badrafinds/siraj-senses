@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Rarity-weighted overlap** (run #108): overlap
+  settlement counted candidate tokens equally, but a
+  common repeat could be chance while a rare repeat
+  cannot (IDF insight: rare terms are discriminative).
+  `soft_probe_repair_offer_overlap_rarity=True` (default
+  off = overlap exactly, needs it) weights each candidate
+  token w = 1/(1+count in prior turns only), capped at
+  half the candidate weight, settlement splits by f_w.
+  Car common in prior turns and repeated: f_w 0.091,
+  collects 0.019; rare red repeated: f_w 0.455, collects
+  0.011; young history f_w = f; one rare token capped at
+  f_w 0.5; full confirms, zero expires uncharged.
+  Entries report
+  `bank_probe_repair_offer_overlap_weighted` beside f;
+  wired through next_context + senses_context_carry.
+  Example 107. Tests 1050 -> 1057.
 - **Private security reporting** (maintenance 2026-12-31):
   SUPPORT.md told reporters not to open a public issue and to
   follow SECURITY.md, but SECURITY.md itself said to report via

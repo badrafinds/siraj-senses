@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1050 tests, 48 MCP tools, 106 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1057 tests, 48 MCP tools, 107 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -211,6 +211,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/104_double_fault.py](examples/104_double_fault.py) — double-fault clawback: dissent relief is escrowed against shared failure — each journaled double fault (both witnesses refuted by verified outcomes at the same timestamp; Knight & Leveson 1986: independent versions fail together far more than independence predicts) claws back one dissent credit before the rho discount, so theatrical splits that still fail together earn nothing: bloc x4 + 4 splits keep rho 0.3333 / weight 0.5556 with 0 faults, 2 faults rho 0.4444 / 0.5439, 4 faults restore the ceiling 0.6667 / 0.5238 exactly, never above it, as-of only; off is dissent-proven exactly
 - [examples/105_offer_overlap.py](examples/105_offer_overlap.py) — candidate-overlap weighted settlement: acceptance is graded, not binary (Roque & Traum 2008, degrees of grounding) — a genuine uptake turn repeating 1 of 2 candidate tokens forfeits half the offer escrow and collects the unconfirmed half (0.01) on that turn, 1 of 3 collects 0.014, 2 of 3 collects 0.007; full overlap confirms and zero overlap expires uncharged exactly as the binary ledger (no evidence is not failed evidence), next-initiator collection unchanged; exact tokens, stopwords excluded, off is the offer ledger exactly
 - [examples/106_expected_coincidence.py](examples/106_expected_coincidence.py) — expected-coincidence baseline: only excess shared failure proves correlation — clawback charged every double fault, but coincidence is expected under independence at the pair's own base rates (Eckhardt & Lee 1985: coincident errors from input-difficulty variation); `expected_coincidence_baseline=True` charges only faults above expected = refuted_a x refuted_b / exposed over shared verified events, shrunk exposed/(exposed+2): bloc x4 + 4 splits + 2 double faults in 8 shared events, a flaky pair (each refuted 4/8, expected 1.6) keeps rho 0.3509 near full relief, a reliable pair (expected 0.4) pays rho 0.4167, clawback charged both 0.4444, thin exposure shrinks expected toward 0, as-of only; off is clawback exactly
+- [examples/107_offer_overlap_rarity.py](examples/107_offer_overlap_rarity.py) — rarity-weighted overlap: a rare repeat proves more — repeating a common candidate token could be chance, repeating a rare one cannot (IDF insight); `soft_probe_repair_offer_overlap_rarity=True` weights candidate tokens w = 1/(1+count in prior turns), capped at half the candidate weight, settlement splits by f_w: car common in prior turns and repeated collects 0.019 (f_w 0.091 vs f 1/3), rare red repeated collects 0.011 (f_w 0.455), young history f_w = f exactly, full confirms and zero expires uncharged; off is plain overlap exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -384,7 +385,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1050 tests, 48 MCP tools, 106 examples.
+1057 tests, 48 MCP tools, 107 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

@@ -3389,5 +3389,177 @@ class RepairEscalation(unittest.TestCase):
             (0.01, "partial", 0.5))
 
 
+class OfferOverlapRarity(unittest.TestCase):
+    # soft_probe_repair_offer_overlap_rarity: repeating
+    # a rare candidate token is stronger acceptance
+    # evidence than repeating a common one (IDF insight).
+    def setUp(self):
+        base = CumulativeProbeReceipts()
+        self.hist = base.hist
+        self.kw = base.kw
+
+    def run_rarity(self, texts, seed=None, rarity=True):
+        h = self.hist([d for d, _ in texts])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, (_, text) in zip(a_idx, texts):
+            h[i]["text"] = text
+        if seed:
+            h[0]["text"] = seed
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=True,
+                soft_probe_correction_charge=True,
+                soft_probe_repair_grading=True,
+                soft_probe_repair_escalation=True,
+                soft_probe_repair_trajectory=True,
+                soft_probe_repair_offer=True,
+                soft_probe_repair_offer_overlap=True,
+                soft_probe_repair_offer_overlap_rarity=rarity))
+        return [(e["bank_probe_correction_charge"],
+                 e["bank_probe_repair_offer_settlement"],
+                 e["bank_probe_repair_offer_overlap"],
+                 e["bank_probe_repair_offer_overlap_weighted"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    CAR_SEED = " ".join(f"car number{i} parked"
+                        for i in range(8))
+
+    def test_common_repeat_collects_more(self):
+        got = self.run_rarity(
+            [(0.15, "A returns"),
+             (0.0, "you mean the big red car?"),
+             (0.15, "yes the car is here now please")],
+            seed=self.CAR_SEED)
+        # car is common in prior turns: f 1/3 but f_w
+        # 0.091, so most of the escrow is collected.
+        self.assertEqual(
+            got[2], (0.019, "partial", 0.333, 0.091))
+
+    def test_rare_repeat_collects_less(self):
+        got = self.run_rarity(
+            [(0.15, "A returns"),
+             (0.0, "you mean the big red car?"),
+             (0.15, "yes the red is here now please")],
+            seed=self.CAR_SEED)
+        self.assertEqual(
+            got[2], (0.011, "partial", 0.333, 0.455))
+
+    def test_young_history_is_uniform(self):
+        got = self.run_rarity(
+            [(0.15, "A returns"),
+             (0.0, "you mean the big red car?"),
+             (0.15, "yes the car is here now please")])
+        self.assertEqual(
+            got[2], (0.014, "partial", 0.333, 0.333))
+
+    def test_rare_token_capped_at_half(self):
+        seed = " ".join(f"big red item{i}"
+                        for i in range(8))
+        got = self.run_rarity(
+            [(0.15, "A returns"),
+             (0.0, "you mean zephyrine big red?"),
+             (0.15, "yes zephyrine is here now please")],
+            seed=seed)
+        # One rare repeat never confirms more than half.
+        self.assertEqual(
+            got[2], (0.01, "partial", 0.333, 0.5))
+
+    def test_full_zero_and_off_unchanged(self):
+        full = self.run_rarity(
+            [(0.15, "A returns"),
+             (0.0, "you mean the big red car?"),
+             (0.15, "yes the big red car is here")],
+            seed=self.CAR_SEED)
+        self.assertEqual(
+            full[2], (None, "confirmed", 1.0, 1.0))
+        none = self.run_rarity(
+            [(0.15, "A returns"),
+             (0.0, "you mean the big red car?"),
+             (0.15, "completely different words "
+                    "entirely")],
+            seed=self.CAR_SEED)
+        self.assertEqual(
+            none[2], (None, "expired", 0.0, 0.0))
+        off = self.run_rarity(
+            [(0.15, "A returns"),
+             (0.0, "you mean the big red car?"),
+             (0.15, "yes the car is here now please")],
+            seed=self.CAR_SEED, rarity=False)
+        self.assertEqual(
+            off[2], (0.014, "partial", 0.333, None))
+
+    def test_two_token_candidate_stays_half(self):
+        got = self.run_rarity(
+            [(0.15, "A returns"),
+             (0.0, "you mean the red car?"),
+             (0.15, "yes the red is here now please")],
+            seed=self.CAR_SEED)
+        # Cap at half the candidate weight equalises a
+        # two-token candidate: f_w = f = 0.5.
+        self.assertEqual(
+            got[2], (0.01, "partial", 0.5, 0.5))
+
+    def test_rarity_alone_invalid_and_dispatch(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [],
+                soft_probe_repair_offer_overlap_rarity=True)
+        for bad in (1, "yes", None):
+            with self.assertRaises(ValueError):
+                context_carry_plan(
+                    [], **self.kw(
+                        soft_probe_cumulative=True,
+                        soft_probe_allowance=0.05,
+                        soft_probe_drain=True,
+                        soft_probe_escrow=True,
+                        soft_probe_escrow_content_gate=True,
+                        soft_probe_correction_charge=True,
+                        soft_probe_repair_grading=True,
+                        soft_probe_repair_escalation=True,
+                        soft_probe_repair_trajectory=True,
+                        soft_probe_repair_offer=True,
+                        soft_probe_repair_offer_overlap=True,
+                        soft_probe_repair_offer_overlap_rarity=bad))
+        h = self.hist([0.15, 0.0, 0.15])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, text in zip(
+                a_idx, ["A returns",
+                        "you mean the big red car?",
+                        "yes the car is here now please"]):
+            h[i]["text"] = text
+        h[0]["text"] = self.CAR_SEED
+        out = dispatch("senses_context_carry", {
+            "history": h, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True,
+            "soft_probe_escrow_content_gate": True,
+            "soft_probe_correction_charge": True,
+            "soft_probe_repair_grading": True,
+            "soft_probe_repair_escalation": True,
+            "soft_probe_repair_trajectory": True,
+            "soft_probe_repair_offer": True,
+            "soft_probe_repair_offer_overlap": True,
+            "soft_probe_repair_offer_overlap_rarity": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            (judged[2]["bank_probe_correction_charge"],
+             judged[2][
+                 "bank_probe_repair_offer_overlap_weighted"]),
+            (0.019, 0.091))
+
+
 if __name__ == "__main__":
     unittest.main()
