@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1134 tests, 48 MCP tools, 118 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1141 tests, 48 MCP tools, 119 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -223,6 +223,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/116_separation_overlap.py](examples/116_separation_overlap.py) — Separation-weighted overlap: identical crisp bands are theatre — `separation_weighted_overlap=True` (needs overlap) blends with w = 1−(1−o)×sep, sep = |r_easy−r_hard|/(r_easy+r_hard) on kish band rates, floored at split, capped at stratified: identical crisp sep 0 w 1 raw pooled 1.6 exactly, separated crisp sep 1 w 0 kish 1.5 stands, spread sep 0.603 w 0.5478 expected 1.5935 toward pooled 1.6; off is overlap exactly
 - [examples/117_evidence_separation.py](examples/117_evidence_separation.py) — Evidence-weighted separation: thin bands cannot fake full separation — `evidence_weighted_separation=True` (needs separation) shrinks sep by n_h/(n_h+2), n_h the harmonic mean of kish band n_eff (thinner band dominates), floored at split, capped at stratified: separated crisp sep 1 n_eff 4/4 → sep_eff 0.6667 w 0.3333 raw 1.3, borderline n_eff 5/1 → n_h 1.6667 sep_eff 0.1963, spread sep 0.603 → 0.3717 expected 1.596 toward pooled 1.6; off is separation exactly
 - [examples/118_rate_variance_separation.py](examples/118_rate_variance_separation.py) — Rate-variance-priced separation: sep=1 on near-zero rates is weak evidence — `rate_variance_priced_separation=True` (needs evidence) scales n_h by rate mass m/(m+0.1) into n_info (Fisher 1/(p(1-p)): relative error explodes as p→0), floored at split, capped at stratified: separated crisp rates 0 vs 0.375 → n_info 3.1579 sep_eff 0.6122 w 0.3878 raw 1.2673, borderline n_info 0.6854 sep_eff 0.1102, spread sep 0.603 → 0.3309 expected 1.5965 toward pooled 1.6; off is evidence exactly
+- [examples/119_pooled_relative_mass.py](examples/119_pooled_relative_mass.py) — Pooled-relative mass threshold: a low-fault journal is not priced weak forever — `pooled_relative_mass_threshold=True` (needs rate-variance) adapts the 0.1 mass threshold to the pair's pooled rate, t = min(0.1, max(0.02, pooled_rate)) (adaptive empirical-Bayes thresholding: the threshold adapts to the sparsity it judges), floored at split, capped at stratified: low-fault pooled 0.0159 → t 0.02 floor n_info 2.3166 sep_eff 0.5367 (absolute gave 1.0084/0.3352), borderline pooled 0.05 → t 0.05 n_info 0.9713, normal journals cap at 0.1 exactly (hard/spread unchanged); off is rate-variance exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -396,7 +397,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1134 tests, 48 MCP tools, 118 examples.
+1141 tests, 48 MCP tools, 119 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

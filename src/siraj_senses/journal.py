@@ -139,7 +139,8 @@ class EventJournal:
                     band_overlap_blend=False,
                     separation_weighted_overlap=False,
                     evidence_weighted_separation=False,
-                    rate_variance_priced_separation=False):
+                    rate_variance_priced_separation=False,
+                    pooled_relative_mass_threshold=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -174,7 +175,9 @@ class EventJournal:
             evidence_weighted_separation=(
                 evidence_weighted_separation),
             rate_variance_priced_separation=(
-                rate_variance_priced_separation))
+                rate_variance_priced_separation),
+            pooled_relative_mass_threshold=(
+                pooled_relative_mass_threshold))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

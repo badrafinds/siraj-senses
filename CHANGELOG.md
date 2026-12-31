@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Pooled-relative mass threshold** (run #120): the 0.1
+  mass threshold is absolute, so a genuinely low-fault
+  journal prices every separation weak forever even when
+  band mass is normal for that journal (adaptive
+  empirical-Bayes thresholding: the threshold adapts to
+  the sparsity it judges). `pooled_relative_mass_
+  threshold=True` (default off = rate-variance exactly,
+  needs it): t = min(0.1, max(0.02, pooled_rate)),
+  n_info = n_h x m/(m+t), floored at split, capped at
+  stratified. Cap keeps normal/high-fault journals at
+  0.1 exactly (never stricter than absolute); floor
+  stops a near-zero pooled rate making a speck look
+  full. Low-fault pooled 0.0159 -> t 0.02, n_info
+  1.0084 -> 2.3166, sep_eff 0.3352 -> 0.5367, w
+  0.6648 -> 0.4633, raw 0.1297 -> 0.1409 (floor
+  holds); borderline pooled 0.05 -> t 0.05, n_info
+  0.9713, sep_eff 0.1412; hard/spread capped 0.1
+  unchanged; identical/all-borderline/no-known
+  unchanged. Threshold reported beside n_info. Wired
+  through journal.credibility + senses_credibility.
+  Example 119. Tests 1134 -> 1141.
 - **Maintenance: README footer counts** (2026-12-31): the
   footer repeated the headline counts but had drifted to
   1099 tests / 113 examples (real: 1134 / 118). The docs

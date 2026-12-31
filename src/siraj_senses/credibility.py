@@ -409,6 +409,25 @@ sep=1 collapses toward pooled. Identical bands sep 0
 unchanged; no known events untouched. Reported as
 ``overlap_separation_n_info`` beside n_h (effective sep
 already reflects it); off is evidence exactly.
+
+``pooled_relative_mass_threshold=True`` (needs
+``rate_variance_priced_separation``): the 0.1 mass
+threshold is absolute, so a genuinely low-fault journal
+(pooled rate ~0.01 everywhere) prices every separation
+weak forever, even when band mass is normal for that
+journal. Adaptive empirical-Bayes thresholding says a
+threshold should adapt to the sparsity it judges, so
+price mass against the pair's own pooled rate:
+t = min(0.1, max(0.02, pooled_rate)), n_info = n_h x
+m/(m+t). The cap keeps normal/high-fault journals at
+the calibrated 0.1 exactly (never stricter than
+absolute); the 0.02 floor stops a near-zero pooled
+rate from making any speck of mass look full. Mass
+far below the journal's own pooled rate still
+collapses. Identical bands sep 0 unchanged; no known
+events untouched. Reported as
+``overlap_separation_mass_threshold`` beside n_info;
+off is rate-variance exactly.
 """
 import math
 import time
@@ -581,7 +600,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               band_overlap_blend=False,
                               separation_weighted_overlap=False,
                               evidence_weighted_separation=False,
-                              rate_variance_priced_separation=False):
+                              rate_variance_priced_separation=False,
+                              pooled_relative_mass_threshold=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -696,6 +716,14 @@ def credibility_from_sessions(sessions, outcomes=(),
             not evidence_weighted_separation:
         raise ValueError("rate_variance_priced_separation "
                          "needs evidence_weighted_separation")
+    if not isinstance(pooled_relative_mass_threshold, bool):
+        raise ValueError("pooled_relative_mass_threshold "
+                         "must be a bool")
+    if pooled_relative_mass_threshold and \
+            not rate_variance_priced_separation:
+        raise ValueError("pooled_relative_mass_threshold "
+                         "needs rate_variance_priced_"
+                         "separation")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -799,6 +827,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_effective": {},
             "overlap_separation_n_h": {},
             "overlap_separation_n_info": {},
+            "overlap_separation_mass_threshold": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -960,6 +989,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_separation, overlap_blend_weight = {}, {}
         overlap_sep_eff, overlap_sep_n_h = {}, {}
         overlap_sep_n_info = {}
+        overlap_sep_threshold = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1088,7 +1118,14 @@ def credibility_from_sessions(sessions, outcomes=(),
             # evidence count scales by m/(m+0.1).
             mass = sum(rates.values()) \
                 if len(rates) == 2 else 0.0
-            n_info = n_h * mass / (mass + 0.1) \
+            # Pooled-relative threshold: adapt to the
+            # journal's own sparsity, capped at the
+            # absolute 0.1, floored at 0.02.
+            threshold = (min(0.1, max(0.02, pooled_rate))
+                         if pooled_relative_mass_threshold
+                         else 0.1)
+            overlap_sep_threshold[pair] = threshold
+            n_info = n_h * mass / (mass + threshold) \
                 if mass > 0 else 0.0
             overlap_sep_n_info[pair] = n_info
             n_used = (n_info
@@ -1170,6 +1207,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_eff = {}
         prior_overlap_sep_n_h = {}
         prior_overlap_sep_n_info = {}
+        prior_overlap_sep_threshold = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1258,6 +1296,11 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if sep_n else 0.0)
             prior_overlap_sep_n_info[s] = (
                 sum(overlap_sep_n_info.get(pair, 0.0)
+                    * soft_overlap.get(pair, [0.0, 0])[1]
+                    for pair in pairs_s) / sep_n
+                if sep_n else 0.0)
+            prior_overlap_sep_threshold[s] = (
+                sum(overlap_sep_threshold.get(pair, 0.0)
                     * soft_overlap.get(pair, [0.0, 0])[1]
                     for pair in pairs_s) / sep_n
                 if sep_n else 0.0)
@@ -1711,6 +1754,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_n_info"][partner] = \
                     prior_overlap_sep_n_info.get(partner,
                                                  0.0)
+                t["overlap_separation_mass_threshold"][
+                    partner] = \
+                    prior_overlap_sep_threshold.get(
+                        partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
                 overlap_room = PARTNER_CAP - t[
@@ -2251,6 +2298,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                         for p, w in sorted(
                                                                                             ct["overlap_separation_n_info"]
                                                                                             .items())}
+                                                                                    if pooled_relative_mass_threshold:
+                                                                                        cand["overlap_separation_mass_threshold"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_mass_threshold"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2299,6 +2352,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["evidence_weighted_separation"] = True
     if rate_variance_priced_separation:
         report["rate_variance_priced_separation"] = True
+    if pooled_relative_mass_threshold:
+        report["pooled_relative_mass_threshold"] = True
     return report
 
 

@@ -773,7 +773,10 @@ def tool_schemas():
          "rate_variance_priced_separation=true (needs "
          "evidence) scales n_h by rate mass m/(m+0.1) "
          "so sep=1 on near-zero rates collapses toward "
-         "pooled. "
+         "pooled. pooled_relative_mass_threshold=true "
+         "(needs rate-variance) adapts that 0.1 to the "
+         "pair's pooled rate, capped/floored, so low-"
+         "fault journals are not priced weak forever. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1794,6 +1797,14 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "rate_variance_priced_"
                                         "separation must be true "
                                         "or false"}
+                    pooled_rel = args.get(
+                        "pooled_relative_mass_"
+                        "threshold", False)
+                    if not isinstance(pooled_rel, bool):
+                        return {"error": "bad_request",
+                                "hint": "pooled_relative_mass_"
+                                        "threshold must be true "
+                                        "or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1818,7 +1829,9 @@ def dispatch(name, args=None, senses=None):
                         evidence_weighted_separation=(
                             evidence),
                         rate_variance_priced_separation=(
-                            rate_var))
+                            rate_var),
+                        pooled_relative_mass_threshold=(
+                            pooled_rel))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
