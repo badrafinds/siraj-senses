@@ -136,7 +136,8 @@ class EventJournal:
                     soft_band_membership=False,
                     split_dilution_correction=False,
                     kish_deflated_band_shrink=False,
-                    band_overlap_blend=False):
+                    band_overlap_blend=False,
+                    separation_weighted_overlap=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -165,7 +166,9 @@ class EventJournal:
                 split_dilution_correction),
             kish_deflated_band_shrink=(
                 kish_deflated_band_shrink),
-            band_overlap_blend=band_overlap_blend)
+            band_overlap_blend=band_overlap_blend,
+            separation_weighted_overlap=(
+                separation_weighted_overlap))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

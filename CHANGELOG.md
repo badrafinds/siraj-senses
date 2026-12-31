@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Separation-weighted overlap** (run #117): overlap prices
+  shared membership, not whether band rates differ -- crisp
+  bands with identical rates earned full stratification,
+  separated overlapping bands blended to pooled anyway
+  (Cohen's h: raw rate gaps mislead near 0/1, so separation
+  is relative). `separation_weighted_overlap=True` (default
+  off = overlap exactly, needs it): sep = |r_easy - r_hard|
+  / (r_easy + r_hard) on kish per-event band rates, blend
+  weight w = 1 - (1-o) x sep replaces o, floored at split,
+  capped at stratified. Identical crisp sep 0 w 1 raw pooled
+  1.6 exactly (cap holds 1.3333); separated crisp sep 1 w 0
+  kish 1.5 stands; spread sep 0.603 w 0.5478 expected
+  1.5893 -> 1.5935 toward pooled 1.6, rho 0.4047 -> 0.4044;
+  unknown difficulty untouched. Separation + weight reported.
+  Wired through journal.credibility + senses_credibility.
+  Example 116. Tests 1113 -> 1120.
 - **Band-overlap blend** (run #116): when most known events
   sit near the easy/hard edge the bands are near-copies and
   stratification carries little information (overlap of two

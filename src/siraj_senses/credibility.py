@@ -355,6 +355,24 @@ crisp bands are untouched. Reported as ``overlap_banked`` +
 ``_weights`` + ``_rho`` + ``_n_eff`` + ``_expected`` +
 ``_coefficient`` + ``_raw_expected`` + ``_pooled_expected``
 + ``_entropy`` beside the kish bank.
+
+``separation_weighted_overlap=True`` (needs
+``band_overlap_blend``): overlap prices how much the bands
+share membership, not whether their rates differ -- crisp
+bands with identical fault rates earn full stratification
+(theatre), overlapping bands with wildly different rates
+get blended to pooled anyway. Separation
+sep = |r_easy - r_hard| / (r_easy + r_hard) on kish
+per-event band rates (0 identical or one band absent, 1
+one band clean; Cohen's h warns raw rate gaps mislead
+near 0/1, so sep is a relative, scale-free gap, not an
+absolute one). Blend weight w = 1 - (1-o) x sep replaces
+o: crisp+separated w=0 untouched, all-borderline w=1
+pooled regardless, crisp+identical w=1 pooled (guards
+still floor at split, cap at stratified). No
+known-difficulty events: w=0, untouched. Reported as
+``overlap_separation`` + ``overlap_blend_weight`` beside
+the coefficient; off is overlap exactly.
 """
 import math
 import time
@@ -524,7 +542,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               soft_band_membership=False,
                               split_dilution_correction=False,
                               kish_deflated_band_shrink=False,
-                              band_overlap_blend=False):
+                              band_overlap_blend=False,
+                              separation_weighted_overlap=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -618,6 +637,13 @@ def credibility_from_sessions(sessions, outcomes=(),
             not kish_deflated_band_shrink:
         raise ValueError("band_overlap_blend needs "
                          "kish_deflated_band_shrink")
+    if not isinstance(separation_weighted_overlap, bool):
+        raise ValueError("separation_weighted_overlap "
+                         "must be a bool")
+    if separation_weighted_overlap and \
+            not band_overlap_blend:
+        raise ValueError("separation_weighted_overlap needs "
+                         "band_overlap_blend")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -717,6 +743,8 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_coefficient": {},
             "overlap_raw_counts": {},
             "overlap_pooled_counts": {},
+            "overlap_separation": {},
+            "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
     for session_idx, events in enumerate(sessions):
@@ -874,6 +902,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_excess, overlap_expected = {}, {}
         overlap_coefficient, overlap_raw_expected = {}, {}
         overlap_pooled_expected = {}
+        overlap_separation, overlap_blend_weight = {}, {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -969,8 +998,29 @@ def credibility_from_sessions(sessions, outcomes=(),
             coeff = 2.0 * ov_sum / ov_n if ov_n else 0.0
             overlap_coefficient[pair] = coeff
             overlap_pooled_expected[pair] = expected
-            raw_blend = ((1.0 - coeff) * kish_expected[pair]
-                         + coeff * expected)
+            # Separation: relative gap between kish
+            # per-event band rates. One band absent or
+            # both rates zero -> sep 0 (no separation
+            # evidence); no known events -> weight 0.
+            rates = {}
+            for band in ("easy", "hard"):
+                b_exp = soft_stats.get(pair, {}).get(
+                    band, [0.0])[0]
+                if b_exp > 0:
+                    rates[band] = kbands[band] / b_exp
+            if len(rates) == 2 and sum(rates.values()) > 0:
+                sep = (abs(rates["easy"] - rates["hard"])
+                       / sum(rates.values()))
+            else:
+                sep = 0.0
+            overlap_separation[pair] = sep
+            if separation_weighted_overlap and ov_n:
+                weight = 1.0 - (1.0 - coeff) * sep
+            else:
+                weight = coeff
+            overlap_blend_weight[pair] = weight
+            raw_blend = ((1.0 - weight) * kish_expected[pair]
+                         + weight * expected)
             overlap_raw_expected[pair] = raw_blend
             overlap_expected[pair] = max(
                 split_expected[pair],
@@ -1031,6 +1081,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_coefficient = {}
         prior_overlap_raw = {}
         prior_overlap_pooled = {}
+        prior_overlap_separation = {}
+        prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
                 slot(s)["corr_witness_sessions"])
@@ -1092,6 +1144,20 @@ def credibility_from_sessions(sessions, outcomes=(),
             prior_overlap_pooled[s] = sum(
                 overlap_pooled_expected.get(pair, 0.0)
                 for pair in pairs_s)
+            # Separation/weight aggregate weighted by
+            # known-difficulty count across witness pairs.
+            sep_n = sum(soft_overlap.get(pair, [0.0, 0])[1]
+                        for pair in pairs_s)
+            prior_overlap_separation[s] = (
+                sum(overlap_separation.get(pair, 0.0)
+                    * soft_overlap.get(pair, [0.0, 0])[1]
+                    for pair in pairs_s) / sep_n
+                if sep_n else 0.0)
+            prior_overlap_weight[s] = (
+                sum(overlap_blend_weight.get(pair, 0.0)
+                    * soft_overlap.get(pair, [0.0, 0])[1]
+                    for pair in pairs_s) / sep_n
+                if sep_n else 0.0)
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -1531,6 +1597,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                     prior_overlap_raw.get(partner, 0.0)
                 t["overlap_pooled_counts"][partner] = \
                     prior_overlap_pooled.get(partner, 0.0)
+                t["overlap_separation"][partner] = \
+                    prior_overlap_separation.get(partner, 0.0)
+                t["overlap_blend_weight"][partner] = \
+                    prior_overlap_weight.get(partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
                 overlap_room = PARTNER_CAP - t[
@@ -2043,6 +2113,17 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                             for p, w in sorted(
                                                                                 ct["overlap_entropy"]
                                                                                 .items())}
+                                                                        if separation_weighted_overlap:
+                                                                            cand["overlap_separation"] = {
+                                                                                p: round(w, 4)
+                                                                                for p, w in sorted(
+                                                                                    ct["overlap_separation"]
+                                                                                    .items())}
+                                                                            cand["overlap_blend_weight"] = {
+                                                                                p: round(w, 4)
+                                                                                for p, w in sorted(
+                                                                                    ct["overlap_blend_weight"]
+                                                                                    .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2085,6 +2166,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["kish_deflated_band_shrink"] = True
     if band_overlap_blend:
         report["band_overlap_blend"] = True
+    if separation_weighted_overlap:
+        report["separation_weighted_overlap"] = True
     return report
 
 

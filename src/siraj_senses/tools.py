@@ -761,6 +761,11 @@ def tool_schemas():
          "kish expected toward pooled by band overlap "
          "o=2xmean(min(w,1-w)), floored at split, "
          "capped at stratified. "
+         "separation_weighted_overlap=true (needs "
+         "overlap) replaces o with w=1-(1-o)xsep, sep "
+         "the relative kish band-rate gap, so identical "
+         "crisp bands blend to pooled and separated "
+         "bands keep kish. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1759,6 +1764,13 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "band_overlap_blend "
                                         "must be true or false"}
+                    separation = args.get(
+                        "separation_weighted_overlap", False)
+                    if not isinstance(separation, bool):
+                        return {"error": "bad_request",
+                                "hint": "separation_weighted_"
+                                        "overlap must be true "
+                                        "or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1777,7 +1789,9 @@ def dispatch(name, args=None, senses=None):
                         soft_band_membership=soft,
                         split_dilution_correction=split,
                         kish_deflated_band_shrink=kish,
-                        band_overlap_blend=overlap)
+                        band_overlap_blend=overlap,
+                        separation_weighted_overlap=(
+                            separation))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
