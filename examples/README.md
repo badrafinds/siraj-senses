@@ -142,6 +142,7 @@ missing and what it would unlock instead of faking a result
 - [112_split_dilution.py](112_split_dilution.py) — split-dilution correction: co-membership covariance w(1-w) x pooled rate added to soft expected (capped at stratified), so borderline expected 0.425 sits between the crisp endpoints instead of dipping to 0.375; far from edge soft exactly
 - [113_prime_interference.py](113_prime_interference.py) — interference-weighted recency: effective distance d_eff = d + intervening_words/20 capped at d+1 (lag is intervening material, Deacon et al. 2004), multiplier 1 - 0.5**d_eff, words reported; d=1 recency exactly, long filler one step weaker, cap never crosses next integer
 - [114_kish_deflated.py](114_kish_deflated.py) — Kish-deflated band shrink: per-band n_eff = exposed − Σshare(1−share) drives thin fallback + shrink, floored at split expected; borderline hard n_eff 1 thin pooled 0.1, raw 0.269 floored to 0.425
+- [115_band_overlap.py](115_band_overlap.py) — Band-overlap blend: o = 2×mean(min(w,1−w)) blends kish expected toward pooled, floored at split, capped at stratified; borderline o 0.5 raw 0.4125 floored 0.425, spread o 0.25 1.5857 → 1.5893
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

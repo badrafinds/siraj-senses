@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Band-overlap blend** (run #116): when most known events
+  sit near the easy/hard edge the bands are near-copies and
+  stratification carries little information (overlap of two
+  distributions is the sum of pointwise minima, 0 disjoint
+  to 1 identical). `band_overlap_blend=True` (default off =
+  kish exactly, needs it): o = 2 x mean(min(w,1-w)) over
+  known-difficulty events, raw = (1-o) x kish + o x pooled,
+  floored at split expected, capped at stratified (cap never
+  below the floor). Borderline o 0.5 raw 0.4125 floored to
+  split 0.425; spread faults o 0.25 kish 1.5857 blends to
+  1.5893 toward pooled 1.6, rho 0.4049 -> 0.4047; crisp
+  o 0 untouched, all-borderline o 1 raw is pooled exactly.
+  Coefficient + raw/pooled expected reported. Wired through
+  journal.credibility + senses_credibility. Example 115.
+  Tests 1106 -> 1113.
 - **Kish-deflated band shrink** (run #115): soft bands
   shrink on fractional exposed, but eight half-events are
   weaker evidence than four wholes at the same exposed 4

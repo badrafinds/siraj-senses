@@ -757,6 +757,10 @@ def tool_schemas():
          "deflates each soft band's exposed by its "
          "co-membership mass for the thin-band fallback "
          "and shrink, floored at split expected. "
+         "band_overlap_blend=true (needs kish) blends "
+         "kish expected toward pooled by band overlap "
+         "o=2xmean(min(w,1-w)), floored at split, "
+         "capped at stratified. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1749,6 +1753,12 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "kish_deflated_"
                                         "band_shrink must be "
                                         "true or false"}
+                    overlap = args.get(
+                        "band_overlap_blend", False)
+                    if not isinstance(overlap, bool):
+                        return {"error": "bad_request",
+                                "hint": "band_overlap_blend "
+                                        "must be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1766,7 +1776,8 @@ def dispatch(name, args=None, senses=None):
                             stratified),
                         soft_band_membership=soft,
                         split_dilution_correction=split,
-                        kish_deflated_band_shrink=kish)
+                        kish_deflated_band_shrink=kish,
+                        band_overlap_blend=overlap)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
