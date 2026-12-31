@@ -593,6 +593,22 @@ under a friendly prior is discounted: b=3,c=0 w
 as ``overlap_separation_prior_gap`` beside
 ``overlap_separation_prior_sensitivity_sign_evidence``;
 off is mid-p exactly.
+
+``epsilon_contamination_sign_shadow=True`` (needs
+``prior_sensitivity_sign_shadow``): the Beta(a, a) class
+is polite; Berger-Berliner epsilon-contamination is not.
+pi = (1 - eps) Beta(1, 1) + eps q with eps = 0.1 and q
+any distribution. The worst q for P(theta > 1/2) is a
+point mass at theta = 1/2 (max likelihood on the wrong
+side), giving posterior P = (1 - eps) B(hi + 1, lo + 1)
+P_U / ((1 - eps) B(hi + 1, lo + 1) + eps / 2^m), priced
+by min(robust w, contamination w), m >= 3 floor stays.
+The point prior out-likelihoods a diffuse one at large
+m with a moderate split (b=20,c=10 w 0.7596 vs robust
+0.9199), so that discount is reported as
+``overlap_separation_contamination_gap`` beside
+``overlap_separation_epsilon_contamination_sign_evidence``,
+never silent; off is prior-sensitivity exactly.
 """
 import math
 import time
@@ -815,7 +831,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               discordant_asymmetry_shadow=False,
                               exact_sign_evidence_shadow=False,
                               mid_p_sign_evidence_shadow=False,
-                              prior_sensitivity_sign_shadow=False):
+                              prior_sensitivity_sign_shadow=False,
+                              epsilon_contamination_sign_shadow=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1018,6 +1035,17 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError("prior_sensitivity_sign_shadow "
                          "needs "
                          "mid_p_sign_evidence_shadow")
+    if not isinstance(epsilon_contamination_sign_shadow,
+                      bool):
+        raise ValueError(
+            "epsilon_contamination_sign_shadow "
+            "must be a bool")
+    if epsilon_contamination_sign_shadow and \
+            not prior_sensitivity_sign_shadow:
+        raise ValueError(
+            "epsilon_contamination_sign_shadow "
+            "needs "
+            "prior_sensitivity_sign_shadow")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1134,6 +1162,8 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_mid_p_sign_evidence": {},
             "overlap_separation_prior_sensitivity_sign_evidence": {},
             "overlap_separation_prior_gap": {},
+            "overlap_separation_epsilon_contamination_sign_evidence": {},
+            "overlap_separation_contamination_gap": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1315,6 +1345,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_mid_p_sign_evidence = {}
         overlap_sep_prior_sensitivity = {}
         overlap_sep_prior_gap = {}
+        overlap_sep_epsilon_contamination = {}
+        overlap_sep_contamination_gap = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1563,11 +1595,43 @@ def credibility_from_sessions(sessions, outcomes=(),
             overlap_sep_prior_sensitivity[pair] = \
                 prior_sensitivity
             overlap_sep_prior_gap[pair] = prior_gap
+            # Epsilon-contamination sign evidence: worst
+            # q is a point mass at theta = 1/2; price by
+            # min(robust w, contamination w), eps = 0.1,
+            # m >= 3 floor keeps prior-sensitivity below.
+            epsilon_contamination = prior_sensitivity
+            contamination_gap = 0.0
+            if discordant >= 3:
+                hi = max(solo_a, solo_b)
+                lo = min(solo_a, solo_b)
+                p_uniform = 1.0 - _beta_cdf_half(
+                    1 + hi, 1 + lo)
+                log_beta = (math.lgamma(hi + 1)
+                            + math.lgamma(lo + 1)
+                            - math.lgamma(discordant + 2))
+                log_ratio = (math.log(0.1 / 0.9)
+                             - discordant * math.log(2.0)
+                             - log_beta)
+                ratio = math.exp(min(700.0, log_ratio))
+                w_contaminated = max(
+                    0.0,
+                    2.0 * p_uniform / (1.0 + ratio) - 1.0)
+                epsilon_contamination = min(
+                    prior_sensitivity, w_contaminated)
+                contamination_gap = (
+                    prior_sensitivity
+                    - epsilon_contamination)
+            overlap_sep_epsilon_contamination[pair] = \
+                epsilon_contamination
+            overlap_sep_contamination_gap[pair] = \
+                contamination_gap
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
                     * asymmetry
-                    * (prior_sensitivity
+                    * (epsilon_contamination
+                       if epsilon_contamination_sign_shadow
+                       else prior_sensitivity
                        if prior_sensitivity_sign_shadow
                        else mid_p_sign_evidence
                        if mid_p_sign_evidence_shadow
@@ -1703,6 +1767,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_mid_p_sign_evidence = {}
         prior_overlap_sep_prior_sensitivity = {}
         prior_overlap_sep_prior_gap = {}
+        prior_overlap_sep_epsilon_contamination = {}
+        prior_overlap_sep_contamination_gap = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1867,6 +1933,18 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_prior_gap[s] = (
                 sum(overlap_sep_prior_gap.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_epsilon_contamination[s] = (
+                sum(overlap_sep_epsilon_contamination.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_contamination_gap[s] = (
+                sum(overlap_sep_contamination_gap.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2372,6 +2450,14 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_prior_gap"][
                     partner] = \
                     prior_overlap_sep_prior_gap.get(
+                        partner, 0.0)
+                t["overlap_separation_epsilon_contamination_sign_evidence"][
+                    partner] = \
+                    prior_overlap_sep_epsilon_contamination.get(
+                        partner, 0.0)
+                t["overlap_separation_contamination_gap"][
+                    partner] = \
+                    prior_overlap_sep_contamination_gap.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -2989,6 +3075,17 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_prior_gap"]
                                                                                                 .items())}
+                                                                                    if epsilon_contamination_sign_shadow:
+                                                                                        cand["overlap_separation_epsilon_contamination_sign_evidence"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_epsilon_contamination_sign_evidence"]
+                                                                                                .items())}
+                                                                                        cand["overlap_separation_contamination_gap"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_contamination_gap"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -3059,6 +3156,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["mid_p_sign_evidence_shadow"] = True
     if prior_sensitivity_sign_shadow:
         report["prior_sensitivity_sign_shadow"] = True
+    if epsilon_contamination_sign_shadow:
+        report["epsilon_contamination_sign_shadow"] = True
     return report
 
 

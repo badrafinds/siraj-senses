@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Epsilon-contamination sign shadow** (run #131):
+  the Beta(a, a) class is polite; Berger-Berliner
+  contamination is not. `epsilon_contamination_sign_
+  shadow=True` (default off = prior-sensitivity
+  exactly, needs it) prices by min(robust w, eps=0.1
+  contamination w, worst q a point mass at
+  theta=1/2), m >= 3 floor so b=1,c=0 still w 0
+  priced 0.0264. b=3,c=0 w 0.7763, contamination
+  gap 0.0049 reported, priced 0.081; b=7,c=0 w
+  0.9784 priced 0.1982; b=2,c=1 w 0.1786; b=20,c=10
+  w 0.7596 vs robust 0.9199, gap 0.1602 (point prior
+  out-likelihoods diffuse at large m, reported
+  never silent); alternating/joint/clean/all-known
+  exact; monotone in b holding c. Wired through
+  journal.credibility + senses_credibility.
+  Example 131. Tests 1226 -> 1234.
 - **Prior-sensitivity sign shadow** (run #130):
   mid-p w is secretly a uniform-prior posterior.
   `prior_sensitivity_sign_shadow=True` (default off =

@@ -833,6 +833,14 @@ def tool_schemas():
          "so small-count evidence that only exists "
          "under a friendly prior is discounted and "
          "the prior gap is reported beside it. "
+         "epsilon_contamination_sign_shadow=true "
+         "(needs prior_sensitivity_sign_shadow) "
+         "further prices by min(robust w, eps=0.1 "
+         "Berger-Berliner contamination w, worst q a "
+         "point mass at theta=1/2), so evidence that "
+         "only survives a polite prior class is "
+         "discounted and the contamination gap is "
+         "reported beside it. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1951,6 +1959,15 @@ def dispatch(name, args=None, senses=None):
                                         "sign_shadow "
                                         "must be true or "
                                         "false"}
+                    eps_contam = args.get(
+                        "epsilon_contamination_sign_"
+                        "shadow", False)
+                    if not isinstance(eps_contam, bool):
+                        return {"error": "bad_request",
+                                "hint": "epsilon_"
+                                        "contamination_sign_"
+                                        "shadow must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1995,7 +2012,9 @@ def dispatch(name, args=None, senses=None):
                         mid_p_sign_evidence_shadow=(
                             mid_p),
                         prior_sensitivity_sign_shadow=(
-                            prior_sens))
+                            prior_sens),
+                        epsilon_contamination_sign_shadow=(
+                            eps_contam))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

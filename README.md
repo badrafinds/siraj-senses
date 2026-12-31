@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1226 tests, 48 MCP tools, 130 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1234 tests, 48 MCP tools, 131 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -234,6 +234,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/128_exact_sign_evidence.py](examples/128_exact_sign_evidence.py) — exact sign-evidence shadow: one discordant pair proves nothing — `exact_sign_evidence_shadow=True` (needs discordant-asymmetry) scales the solo term by w = 1 − exact two-sided sign p over discordant pairs (McNemar), floored at split, capped at stratified: b=1,c=0 asymmetry 1 but w 0 priced 0.0264, b=7,c=0 w 0.9844 shadow 0.7656 priced 0.1993, b=2,c=1 vs b=20,c=10 same asymmetry 1/3 but w 0 vs 0.9013, alternating/joint/clean/all-known exact, monotone in b holding c; off is discordant-asymmetry exactly
 - [examples/129_mid_p_sign_evidence.py](examples/129_mid_p_sign_evidence.py) — mid-p sign-evidence shadow: half the observed mass — `mid_p_sign_evidence_shadow=True` (needs exact-sign) charges half the observed split mass (Lancaster mid-p) with an m≥3 floor, floored at split, capped at stratified: b=1,c=0 still w 0 priced 0.0264 (unguarded mid-p 0.5), b=3,c=0 w 0.875 vs exact 0.75 priced 0.0899, b=7,c=0 w 0.9922 priced 0.2009, b=2,c=1 w 0.375 vs exact 0, alternating/joint/clean/all-known exact, monotone in b holding c; off is exact-sign exactly
 - [examples/130_prior_sensitivity_sign.py](examples/130_prior_sensitivity_sign.py) — prior-sensitivity sign shadow: price by the sceptical prior, report the gap — `prior_sensitivity_sign_shadow=True` (needs mid-p) prices by the min over symmetric Beta(a,a) priors a∈{0.5, 1, 2} (robust Bayes prior class; mid-p is the uniform-prior member), m≥3 floor, floored at split, capped at stratified: b=1,c=0 still w 0 priced 0.0264, b=3,c=0 w 0.7812 vs mid-p 0.875 gap 0.1525 priced 0.0814, b=7,c=0 w 0.9785 priced 0.1982, b=2,c=1 w 0.3125, alternating/joint/clean/all-known exact, monotone in b holding c; off is mid-p exactly
+- [examples/131_epsilon_contamination_sign.py](examples/131_epsilon_contamination_sign.py) — epsilon-contamination sign shadow: price past the polite prior class, report the contamination gap — `epsilon_contamination_sign_shadow=True` (needs prior-sensitivity) prices by min(robust w, eps=0.1 Berger-Berliner contamination w, worst q a point mass at theta=1/2), m≥3 floor: b=1,c=0 still w 0 priced 0.0264, b=3,c=0 w 0.7763 gap 0.0049 priced 0.081, b=7,c=0 w 0.9784 priced 0.1982, b=2,c=1 w 0.1786, b=20,c=10 w 0.7596 vs robust 0.9199 gap 0.1602, alternating/joint/clean/all-known exact, monotone in b holding c; off is prior-sensitivity exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -408,7 +409,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1226 tests, 48 MCP tools, 130 examples.
+1234 tests, 48 MCP tools, 131 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 
