@@ -315,6 +315,26 @@ endpoints again, and repricing across the edge is monotone.
 Reported as ``split_dilution_banked`` + ``_weights`` +
 ``_rho`` + ``_n_eff`` + ``_expected`` + ``_correction`` +
 ``_entropy`` beside the soft bank.
+
+``kish_deflated_band_shrink=True`` (needs
+``split_dilution_correction``): soft bands shrink on
+fractional exposed (sum of shares), but a band built from
+eight half-events is weaker evidence than one built from
+four whole events at the same exposed 4. Kish's effective
+sample size prices unequal weights, yet here the halves are
+perfectly co-members of the other band, so deflate by the
+co-membership mass instead: per band n_eff = exposed -
+sum share(1-share) (eight halves -> 2, four wholes -> 4,
+crisp bands untouched). n_eff drives both the thin-band
+(< 2) pooled fallback and the shrink n_eff/(n_eff+2), so a
+borderline-built band shrinks harder or falls back to
+pooled pricing entirely. The dilution correction still
+applies on top, capped at stratified, and the result is
+floored at the split-dilution expected -- never less relief
+than split-dilution, never more than stratified. Reported
+as ``kish_banked`` + ``_weights`` + ``_rho`` + ``_n_eff`` +
+``_expected`` + ``_bands`` + ``_band_n_eff`` + ``_entropy``
+beside the split bank.
 """
 import math
 import time
@@ -482,7 +502,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               expected_coincidence_baseline=False,
                               difficulty_stratified_baseline=False,
                               soft_band_membership=False,
-                              split_dilution_correction=False):
+                              split_dilution_correction=False,
+                              kish_deflated_band_shrink=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -563,6 +584,13 @@ def credibility_from_sessions(sessions, outcomes=(),
             not soft_band_membership:
         raise ValueError("split_dilution_correction needs "
                          "soft_band_membership")
+    if not isinstance(kish_deflated_band_shrink, bool):
+        raise ValueError("kish_deflated_band_shrink "
+                         "must be a bool")
+    if kish_deflated_band_shrink and \
+            not split_dilution_correction:
+        raise ValueError("kish_deflated_band_shrink needs "
+                         "split_dilution_correction")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -649,7 +677,13 @@ def credibility_from_sessions(sessions, outcomes=(),
             "split_weights": {}, "split_rho": {},
             "split_n_eff": {}, "split_counts": {},
             "split_correction": {}, "split_entropy": {},
-            "co_split": {}})
+            "co_split": {},
+            "kish_paid": {}, "kish_credit": 0.0,
+            "kish_weights": {}, "kish_rho": {},
+            "kish_n_eff": {}, "kish_counts": {},
+            "kish_bands": {}, "kish_band_n_eff": {},
+            "kish_raw_counts": {},
+            "kish_entropy": {}, "co_kish": {}})
 
     for session_idx, events in enumerate(sessions):
         if not events:
@@ -725,6 +759,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         soft_stats = {}  # same, fractional membership
         soft_entropy = {}  # pair -> [entropy sum, known events]
         soft_split = {}  # pair -> sum of w(1-w), known events
+        soft_split_band = {}  # pair -> band -> sum share(1-share)
         for ts, ev in outcome_events:
             if ts > session_start:
                 break
@@ -776,6 +811,11 @@ def credibility_from_sessions(sessions, outcomes=(),
                         soft_split[pair] = soft_split.get(
                             pair, 0.0) + easy_w * (1.0 - easy_w)
                     for sband, share in shares:
+                        if sband != "unknown":
+                            sb = soft_split_band.setdefault(
+                                pair, {})
+                            sb[sband] = sb.get(sband, 0.0) \
+                                + share * (1.0 - share)
                         if share <= 0.0:
                             continue
                         sst = soft_stats.setdefault(
@@ -789,6 +829,9 @@ def credibility_from_sessions(sessions, outcomes=(),
         soft_excess, soft_expected, soft_bands = {}, {}, {}
         split_excess, split_expected = {}, {}
         split_correction = {}
+        kish_excess, kish_expected, kish_bands = {}, {}, {}
+        kish_band_n_eff = {}
+        kish_raw_expected = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -845,6 +888,36 @@ def credibility_from_sessions(sessions, outcomes=(),
             split_excess[pair] = max(
                 0.0, fault_counts.get(pair, 0)
                 - split_expected[pair])
+            # Kish-deflated twin: per-band n_eff = exposed
+            # minus co-membership mass; n_eff drives the
+            # thin-band fallback and the shrink. Dilution
+            # correction on top, floored at split expected.
+            kbands = {"easy": 0.0, "hard": 0.0,
+                      "unknown": 0.0}
+            k_neff = {"easy": 0.0, "hard": 0.0,
+                      "unknown": 0.0}
+            for band, (b_exp, b_a, b_b) in \
+                    soft_stats.get(pair, {}).items():
+                n_eff = b_exp - soft_split_band.get(
+                    pair, {}).get(band, 0.0)
+                k_neff[band] = max(0.0, n_eff)
+                if band == "unknown" or n_eff < 2:
+                    kbands[band] += pooled_rate * b_exp
+                else:
+                    kbands[band] += (b_a * b_b / b_exp
+                                     * n_eff / (n_eff + 2.0))
+            kish_bands[pair] = kbands
+            kish_band_n_eff[pair] = k_neff
+            kish_raw = sum(kbands.values())
+            kish_corr = max(0.0, min(
+                raw_correction,
+                strat_expected[pair] - kish_raw))
+            kish_raw_expected[pair] = kish_raw + kish_corr
+            kish_expected[pair] = max(
+                split_expected[pair], kish_raw + kish_corr)
+            kish_excess[pair] = max(
+                0.0, fault_counts.get(pair, 0)
+                - kish_expected[pair])
         prior_exp = {s: _correlation_stats(
             slot(s), dissent_pairs, excess_counts)
             for s in seen_sources}
@@ -872,6 +945,11 @@ def credibility_from_sessions(sessions, outcomes=(),
             for s in seen_sources}
         prior_co_split = {s: dict(slot(s)["co_split"])
                           for s in seen_sources}
+        prior_kish = {s: _correlation_stats(
+            slot(s), dissent_pairs, kish_excess)
+            for s in seen_sources}
+        prior_co_kish = {s: dict(slot(s)["co_kish"])
+                         for s in seen_sources}
         prior_strat_counts = {}
         prior_strat_bands = {}
         prior_soft_counts = {}
@@ -879,6 +957,10 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_soft_entropy = {}
         prior_split_counts = {}
         prior_split_correction = {}
+        prior_kish_counts = {}
+        prior_kish_bands = {}
+        prior_kish_band_n_eff = {}
+        prior_kish_raw = {}
         for s in seen_sources:
             witnesses_s = list(
                 slot(s)["corr_witness_sessions"])
@@ -910,6 +992,20 @@ def credibility_from_sessions(sessions, outcomes=(),
                 for pair in pairs_s)
             prior_split_correction[s] = sum(
                 split_correction.get(pair, 0.0)
+                for pair in pairs_s)
+            prior_kish_counts[s] = sum(
+                kish_expected.get(pair, 0.0)
+                for pair in pairs_s)
+            prior_kish_bands[s] = {
+                band: sum(kish_bands.get(pair, {}).get(
+                    band, 0.0) for pair in pairs_s)
+                for band in ("easy", "hard", "unknown")}
+            prior_kish_band_n_eff[s] = {
+                band: sum(kish_band_n_eff.get(pair, {}).get(
+                    band, 0.0) for pair in pairs_s)
+                for band in ("easy", "hard", "unknown")}
+            prior_kish_raw[s] = sum(
+                kish_raw_expected.get(pair, 0.0)
                 for pair in pairs_s)
         for source in seen_sources:
             slot(source)["sessions"] += 1
@@ -1293,6 +1389,42 @@ def credibility_from_sessions(sessions, outcomes=(),
                     t["split_paid"].get(partner, 0.0)
                     + split_paid)
                 t["split_credit"] += split_paid
+                # Kish twin: same slice, deflated band
+                # shrink / thin fallback, floored at split.
+                kish_rho, kish_n_eff, kish_total = \
+                    prior_kish.get(partner, (0.0, 0.0, 0.0))
+                kish_independent = max(
+                    0.0, kish_total
+                    - prior_co_kish.get(partner, {}).get(
+                        source, 0.0))
+                kish_weight = ((kish_independent + 1)
+                               / (kish_independent + 3))
+                t["kish_weights"][partner] = kish_weight
+                t["kish_rho"][partner] = kish_rho
+                t["kish_n_eff"][partner] = kish_n_eff
+                t["kish_counts"][partner] = \
+                    prior_kish_counts.get(partner, 0.0)
+                t["kish_bands"][partner] = \
+                    prior_kish_bands.get(
+                        partner, {"easy": 0.0, "hard": 0.0,
+                                  "unknown": 0.0})
+                t["kish_band_n_eff"][partner] = \
+                    prior_kish_band_n_eff.get(
+                        partner, {"easy": 0.0, "hard": 0.0,
+                                  "unknown": 0.0})
+                t["kish_raw_counts"][partner] = \
+                    prior_kish_raw.get(partner, 0.0)
+                t["kish_entropy"][partner] = \
+                    prior_soft_entropy.get(partner, 0.0)
+                kish_room = PARTNER_CAP - t["kish_paid"].get(
+                    partner, 0.0)
+                kish_paid = max(
+                    0.0, min(weighted * kish_weight,
+                             kish_room))
+                t["kish_paid"][partner] = (
+                    t["kish_paid"].get(partner, 0.0)
+                    + kish_paid)
+                t["kish_credit"] += kish_paid
                 t["partner_sessions"][partner] = repeats + 1
 
         # Journaled dissent: every pair of sources sharing a
@@ -1350,6 +1482,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 0.0, _correlation_stats(
                     t, dissent_pairs, split_excess)[2]
                 - prior_split.get(source, (0.0, 0.0, 0.0))[2])
+            kish_delta = max(
+                0.0, _correlation_stats(
+                    t, dissent_pairs, kish_excess)[2]
+                - prior_kish.get(source, (0.0, 0.0, 0.0))[2])
             co = t["co_sessions"]
             co_sub = t["co_substance"]
             co_wit = t["co_witness_substance"]
@@ -1360,6 +1496,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             co_strat = t["co_strat"]
             co_soft = t["co_soft"]
             co_split = t["co_split"]
+            co_kish = t["co_kish"]
             for other in seen_sources - {source}:
                 co[other] = co.get(other, 0) + 1
                 co_sub[other] = (co_sub.get(other, 0.0)
@@ -1380,6 +1517,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                                   + soft_delta)
                 co_split[other] = (co_split.get(other, 0.0)
                                    + split_delta)
+                co_kish[other] = (co_kish.get(other, 0.0)
+                                  + kish_delta)
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -1428,7 +1567,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     continue  # relabel gains nothing; own record
                 forgiven = 0.0
                 if inheritance_forgiveness:
-                    banked = (ct["split_credit"]
+                    banked = (ct["kish_credit"]
+                              if kish_deflated_band_shrink
+                              else ct["split_credit"]
                               if split_dilution_correction
                               else ct["soft_credit"]
                               if soft_band_membership
@@ -1684,6 +1825,53 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                     for p, w in sorted(
                                                                         ct["split_entropy"]
                                                                         .items())}
+                                                                if kish_deflated_band_shrink:
+                                                                    cand["kish_banked"] = \
+                                                                        round(ct["kish_credit"], 4)
+                                                                    cand["kish_weights"] = {
+                                                                        p: round(w, 4)
+                                                                        for p, w in sorted(
+                                                                            ct["kish_weights"]
+                                                                            .items())}
+                                                                    cand["kish_rho"] = {
+                                                                        p: round(w, 4)
+                                                                        for p, w in sorted(
+                                                                            ct["kish_rho"]
+                                                                            .items())}
+                                                                    cand["kish_n_eff"] = {
+                                                                        p: round(w, 4)
+                                                                        for p, w in sorted(
+                                                                            ct["kish_n_eff"]
+                                                                            .items())}
+                                                                    cand["kish_expected"] = {
+                                                                        p: round(w, 4)
+                                                                        for p, w in sorted(
+                                                                            ct["kish_counts"]
+                                                                            .items())}
+                                                                    cand["kish_bands"] = {
+                                                                        p: {band: round(v, 4)
+                                                                            for band, v in
+                                                                            sorted(bands.items())}
+                                                                        for p, bands in sorted(
+                                                                            ct["kish_bands"]
+                                                                            .items())}
+                                                                    cand["kish_band_n_eff"] = {
+                                                                        p: {band: round(v, 4)
+                                                                            for band, v in
+                                                                            sorted(bands.items())}
+                                                                        for p, bands in sorted(
+                                                                            ct["kish_band_n_eff"]
+                                                                            .items())}
+                                                                    cand["kish_raw_expected"] = {
+                                                                        p: round(w, 4)
+                                                                        for p, w in sorted(
+                                                                            ct["kish_raw_counts"]
+                                                                            .items())}
+                                                                    cand["kish_entropy"] = {
+                                                                        p: round(w, 4)
+                                                                        for p, w in sorted(
+                                                                            ct["kish_entropy"]
+                                                                            .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -1722,6 +1910,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["soft_band_membership"] = True
     if split_dilution_correction:
         report["split_dilution_correction"] = True
+    if kish_deflated_band_shrink:
+        report["kish_deflated_band_shrink"] = True
     return report
 
 

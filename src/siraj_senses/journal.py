@@ -134,7 +134,8 @@ class EventJournal:
                     expected_coincidence_baseline=False,
                     difficulty_stratified_baseline=False,
                     soft_band_membership=False,
-                    split_dilution_correction=False):
+                    split_dilution_correction=False,
+                    kish_deflated_band_shrink=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -160,7 +161,9 @@ class EventJournal:
                 difficulty_stratified_baseline),
             soft_band_membership=soft_band_membership,
             split_dilution_correction=(
-                split_dilution_correction))
+                split_dilution_correction),
+            kish_deflated_band_shrink=(
+                kish_deflated_band_shrink))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

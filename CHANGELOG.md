@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Kish-deflated band shrink** (run #115): soft bands
+  shrink on fractional exposed, but eight half-events are
+  weaker evidence than four wholes at the same exposed 4
+  (Kish effective sample size prices unequal weights; here
+  halves are perfect co-members, so deflate by co-membership
+  mass). `kish_deflated_band_shrink=True` (default off =
+  split exactly, needs it): per-band n_eff = exposed -
+  sum share(1-share) drives the thin-band (< 2) pooled
+  fallback and shrink n_eff/(n_eff+2); dilution correction
+  on top capped at stratified, floored at split expected.
+  Borderline: easy n_eff 5 band 0.119, hard n_eff 1 thin
+  pooled 0.1 (soft 0.25), raw kish 0.269 floored to split
+  0.425; all-borderline both bands thin, pooled exactly
+  stratified 0.6667; crisp/unknown split exactly. Band
+  n_eff + raw expected reported. Wired through
+  journal.credibility + senses_credibility. Example 114.
+  Tests 1099 -> 1106.
 - **Interference-weighted recency** (run #114): the
   prime-recency gradient counted turns, but lag in the
   priming literature is intervening material -- an

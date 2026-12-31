@@ -753,6 +753,10 @@ def tool_schemas():
          "adds the co-membership covariance w(1-w) x "
          "pooled rate so soft expected cannot dip below "
          "both crisp endpoints, capped at stratified. "
+         "kish_deflated_band_shrink=true (needs split) "
+         "deflates each soft band's exposed by its "
+         "co-membership mass for the thin-band fallback "
+         "and shrink, floored at split expected. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1738,6 +1742,13 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "split_dilution_"
                                         "correction must be "
                                         "true or false"}
+                    kish = args.get(
+                        "kish_deflated_band_shrink", False)
+                    if not isinstance(kish, bool):
+                        return {"error": "bad_request",
+                                "hint": "kish_deflated_"
+                                        "band_shrink must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1754,7 +1765,8 @@ def dispatch(name, args=None, senses=None):
                         difficulty_stratified_baseline=(
                             stratified),
                         soft_band_membership=soft,
-                        split_dilution_correction=split)
+                        split_dilution_correction=split,
+                        kish_deflated_band_shrink=kish)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
