@@ -150,6 +150,7 @@ missing and what it would unlock instead of faking a result
 - [120_shrunk_pooled.py](120_shrunk_pooled.py) — Shrunk-pooled threshold: pooled_shrunk = (exposed×pooled+0.2)/(exposed+2); thin low-fault shrunk 0.0346 n_info 1.8739 sep_eff 0.4837, borderline 0.06, normal capped 0.1 unchanged
 - [121_known_exposure.py](121_known_exposure.py) — known-exposure shrink weight: pooled_shrunk = (ov_n×pooled+0.2)/(ov_n+2); +63 unknown events shrunk 0.0224 not 0.02 floor, all-known exact
 - [122_known_only_pooled.py](122_known_only_pooled.py) — known-only pooled rate: shrink priced from pooled_known over known-difficulty events only; +63 unknown padding shrunk stays 0.0346 exactly, all-known exact
+- [123_missingness_share.py](123_missingness_share.py) — missingness-share priced prior: unknown share priced at the 0.1 prior (pattern-mixture); +63 unknown s 0.8986 priced 0.0915 shrunk 0.0934, all-known exact
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

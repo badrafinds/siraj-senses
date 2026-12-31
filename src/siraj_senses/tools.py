@@ -789,6 +789,10 @@ def tool_schemas():
          "known_exposure) prices that shrink from a "
          "pooled rate over known-difficulty events "
          "only, so unknown padding cannot dilute it. "
+         "missingness_share_priced_prior=true (needs "
+         "known_only) prices the unknown share at "
+         "the 0.1 prior instead of excluding it "
+         "free, so padding costs relief. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1839,6 +1843,14 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "known_only_"
                                         "pooled_rate must "
                                         "be true or false"}
+                    miss_share = args.get(
+                        "missingness_share_priced_"
+                        "prior", False)
+                    if not isinstance(miss_share, bool):
+                        return {"error": "bad_request",
+                                "hint": "missingness_share_"
+                                        "priced_prior must "
+                                        "be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1869,7 +1881,9 @@ def dispatch(name, args=None, senses=None):
                         shrunk_pooled_threshold=shrunk,
                         known_exposure_shrink_weight=(
                             known_exp),
-                        known_only_pooled_rate=known_only)
+                        known_only_pooled_rate=known_only,
+                        missingness_share_priced_prior=(
+                            miss_share))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

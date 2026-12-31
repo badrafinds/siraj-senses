@@ -477,6 +477,24 @@ beside the shrunk value; off is known-exposure
 exactly. Complete-case exclusion is not neutral
 when missingness is informative, so the known
 share stays visible beside it (known_exposure).
+
+``missingness_share_priced_prior=True`` (needs
+``known_only_pooled_rate``): pooled_known is a
+complete-case estimate -- if the unknown events are
+exactly where the pair faults unobserved (no
+bystanders to label difficulty), exclusion biases
+it low and padding is free. Pattern-mixture pricing
+gives the missing pattern its own assumed value
+instead of excluding it: unknown share
+s = unknown / exposed, priced_pooled =
+(1 - s) x pooled_known + s x 0.1 prior, so a mostly
+unknown journal earns relief only toward the prior
+and padding now costs instead of merely not paying.
+All-known s = 0 is known-only exactly; no known
+events s = 1 -> priced is the prior. Reported as
+``overlap_separation_unknown_share`` and
+``overlap_separation_priced_pooled`` beside
+pooled_known; off is known-only exactly.
 """
 import math
 import time
@@ -653,7 +671,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               pooled_relative_mass_threshold=False,
                               shrunk_pooled_threshold=False,
                               known_exposure_shrink_weight=False,
-                              known_only_pooled_rate=False):
+                              known_only_pooled_rate=False,
+                              missingness_share_priced_prior=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -797,6 +816,15 @@ def credibility_from_sessions(sessions, outcomes=(),
             not known_exposure_shrink_weight:
         raise ValueError("known_only_pooled_rate needs "
                          "known_exposure_shrink_weight")
+    if not isinstance(missingness_share_priced_prior,
+                      bool):
+        raise ValueError("missingness_share_priced_prior "
+                         "must be a bool")
+    if missingness_share_priced_prior and \
+            not known_only_pooled_rate:
+        raise ValueError("missingness_share_priced_"
+                         "prior needs "
+                         "known_only_pooled_rate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -904,6 +932,8 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_pooled_shrunk": {},
             "overlap_separation_known_exposure": {},
             "overlap_separation_pooled_known": {},
+            "overlap_separation_unknown_share": {},
+            "overlap_separation_priced_pooled": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1069,6 +1099,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_pooled_shrunk = {}
         overlap_sep_known_exposure = {}
         overlap_sep_pooled_known = {}
+        overlap_sep_unknown_share = {}
+        overlap_sep_priced_pooled = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1227,7 +1259,22 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if k_exp else 0.1)
             overlap_sep_pooled_known[pair] = \
                 pooled_known
-            priced_pooled = (pooled_known
+            # Missingness-share priced prior: the
+            # unknown pattern is priced at the 0.1
+            # prior, weighted by its share, instead
+            # of excluded free (pattern-mixture).
+            unknown_share = ((exposed - k_exp) / exposed
+                             if exposed else 0.0)
+            priced_missing = ((1.0 - unknown_share)
+                              * pooled_known
+                              + unknown_share * 0.1)
+            overlap_sep_unknown_share[pair] = \
+                unknown_share
+            overlap_sep_priced_pooled[pair] = \
+                priced_missing
+            priced_pooled = (priced_missing
+                             if missingness_share_priced_prior
+                             else pooled_known
                              if known_only_pooled_rate
                              else pooled_rate)
             pooled_shrunk = ((shrink_n * priced_pooled
@@ -1329,6 +1376,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_pooled_shrunk = {}
         prior_overlap_sep_known_exposure = {}
         prior_overlap_sep_pooled_known = {}
+        prior_overlap_sep_unknown_share = {}
+        prior_overlap_sep_priced_pooled = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1439,6 +1488,22 @@ def credibility_from_sessions(sessions, outcomes=(),
                     * soft_overlap.get(pair, [0.0, 0])[1]
                     for pair in pairs_s) / sep_n
                 if sep_n else 0.0)
+            # Unknown share weights by exposed, not
+            # known: a no-known pair is share 1, not 0.
+            exp_n = sum(pair_stats.get(pair, [0])[0]
+                        for pair in pairs_s)
+            prior_overlap_sep_unknown_share[s] = (
+                sum(overlap_sep_unknown_share.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_priced_pooled[s] = (
+                sum(overlap_sep_priced_pooled.get(
+                        pair, 0.0)
+                    * soft_overlap.get(pair, [0.0, 0])[1]
+                    for pair in pairs_s) / sep_n
+                if sep_n else 0.1)
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -1905,6 +1970,14 @@ def credibility_from_sessions(sessions, outcomes=(),
                     partner] = \
                     prior_overlap_sep_pooled_known.get(
                         partner, 0.0)
+                t["overlap_separation_unknown_share"][
+                    partner] = \
+                    prior_overlap_sep_unknown_share.get(
+                        partner, 0.0)
+                t["overlap_separation_priced_pooled"][
+                    partner] = \
+                    prior_overlap_sep_priced_pooled.get(
+                        partner, 0.1)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
                 overlap_room = PARTNER_CAP - t[
@@ -2469,6 +2542,17 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_pooled_known"]
                                                                                                 .items())}
+                                                                                    if missingness_share_priced_prior:
+                                                                                        cand["overlap_separation_unknown_share"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_unknown_share"]
+                                                                                                .items())}
+                                                                                        cand["overlap_separation_priced_pooled"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_priced_pooled"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2525,6 +2609,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["known_exposure_shrink_weight"] = True
     if known_only_pooled_rate:
         report["known_only_pooled_rate"] = True
+    if missingness_share_priced_prior:
+        report["missingness_share_priced_prior"] = True
     return report
 
 

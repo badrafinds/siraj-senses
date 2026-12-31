@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1162 tests, 48 MCP tools, 122 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1169 tests, 48 MCP tools, 123 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -227,6 +227,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/120_shrunk_pooled.py](examples/120_shrunk_pooled.py) — Shrunk-pooled threshold: thin lucky-quiet journals earn low-fault relief gradually — `shrunk_pooled_threshold=True` (needs pooled-relative) shrinks pooled toward the 0.1 prior by exposure, pooled_shrunk = (exposed×pooled + 2×0.1)/(exposed+2) (beta-binomial pseudo-trials), t = min(0.1, max(0.02, pooled_shrunk)), floored at split, capped at stratified: thin low-fault pooled 0.0159/7 exposed → shrunk 0.0346 n_info 1.8739 sep_eff 0.4837 (face value 0.02/2.3166/0.5367, absolute 1.0084/0.3352), borderline pooled 0.05 → shrunk 0.06, normal shrunk ≥0.1 capped unchanged; off is pooled-relative exactly
 - [examples/121_known_exposure.py](examples/121_known_exposure.py) — known-exposure shrink weight: unknown-difficulty padding cannot buy relief — `known_exposure_shrink_weight=True` (needs shrunk) weights the shrink by known-difficulty exposure only, pooled_shrunk = (ov_n×pooled + 2×0.1)/(ov_n+2), floored at split, capped at stratified: low-fault + 63 pair-only clean events, exposure-weighted shrunk collapses to the 0.02 floor (n_info 2.3166) while known-weighted stays 0.0224 (ov_n 7, n_info 2.2305, sep_eff 0.5272), all-known fixtures match shrunk-pooled exactly, identical/no-known unchanged; off is shrunk-pooled exactly
 - [examples/122_known_only_pooled.py](examples/122_known_only_pooled.py) — known-only pooled rate: unknown padding cannot dilute the shrink's rate — `known_only_pooled_rate=True` (needs known-exposure) prices pooled_shrunk from pooled_known, the same expected-coincidence shrink over known-difficulty events only (unknown in neither numerator nor denominator), floored at split, capped at stratified: low-fault + 63 pair-only clean events, known-weighted shrunk still fell 0.0346→0.0224 on dilution while known-only stays 0.0346 exactly (pooled_known 0.0159, n_info 1.8739, sep_eff 0.4837), all-known fixtures match known-exposure exactly, identical/no-known unchanged; off is known-exposure exactly
+- [examples/123_missingness_share.py](examples/123_missingness_share.py) — missingness-share priced prior: unknown padding costs relief instead of being excluded free — `missingness_share_priced_prior=True` (needs known-only) is pattern-mixture pricing, priced = (1−s)×pooled_known + s×0.1 prior with s the unknown share, floored at split, capped at stratified: low-fault + 63 unknown events s 0.8986 → priced 0.0915, shrunk/t 0.0934 (known-only stayed 0.0346), n_info 1.058, sep_eff 0.346, monotone in pad size, all-known s=0 is known-only exactly, identical/no-known unchanged; off is known-only exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -400,7 +401,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1162 tests, 48 MCP tools, 122 examples.
+1169 tests, 48 MCP tools, 123 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

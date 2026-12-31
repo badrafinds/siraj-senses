@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Missingness-share priced prior** (run #124):
+  pooled_known is complete-case -- if unknown events
+  are where the pair faults unobserved, exclusion
+  biases it low and padding is free.
+  `missingness_share_priced_prior=True` (default off
+  = known-only exactly, needs it): pattern-mixture
+  pricing, priced = (1-s) x pooled_known + s x 0.1
+  prior, s = unknown/exposed, floored at split,
+  capped at stratified. Low-fault + 63 unknown:
+  s 0.8986, priced 0.0915, shrunk/t 0.0934
+  (known-only stayed 0.0346), n_info 1.058,
+  sep_eff 0.346, w 0.654; monotone in pad size
+  (0/7/63/630 -> 0.0346/0.0673/0.0934/0.0993);
+  all-known s=0 is known-only exactly;
+  identical/no-known unchanged. Wired through
+  journal.credibility + senses_credibility.
+  Example 123. Tests 1162 -> 1169.
 - **Known-only pooled rate** (run #123): padding
   still moved pooled_rate itself -- unknown clean
   events diluted it, so known-weighted shrunk still
