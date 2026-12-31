@@ -530,7 +530,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_repair_trajectory=False,
                        soft_probe_repair_offer=False,
                        soft_probe_repair_offer_overlap=False,
-                       soft_probe_repair_offer_overlap_rarity=False):
+                       soft_probe_repair_offer_overlap_rarity=False,
+                       soft_probe_repair_offer_overlap_priming=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -1160,6 +1161,25 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     f_w = f. Entries report
     ``bank_probe_repair_offer_overlap_weighted`` (f_w)
     beside f, so the weighting is auditable.
+    Priming-echo discount
+    (``soft_probe_repair_offer_overlap_priming``, default
+    off = rarity weighting exactly, needs it): rarity
+    counts all prior turns equally, but a candidate token
+    in the turn immediately before the offer was just
+    primed -- speakers re-use a partner's recent words
+    largely automatically (Pickering & Garrod 2004
+    interactive alignment; Branigan et al. 2011 lexical
+    alignment, stronger toward a supposed computer), so
+    repeating it in uptake may echo the prime, not accept
+    the guess. Such tokens carry half their rarity weight
+    (before the half-candidate cap, lookup only, one turn
+    back -- the turn before the offer, captured when the
+    offer is made); the discount never zeroes a token, a
+    uniformly primed candidate cancels out (f_w = f in a
+    young history), and no pre-offer turn is rarity
+    exactly. Entries report
+    ``bank_probe_repair_offer_primed`` (sorted primed
+    candidate tokens) beside f_w.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -1405,6 +1425,16 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
         raise ValueError(
             "soft_probe_repair_offer_overlap_rarity needs "
             "soft_probe_repair_offer_overlap")
+    if not isinstance(
+            soft_probe_repair_offer_overlap_priming, bool):
+        raise ValueError(
+            "soft_probe_repair_offer_overlap_priming must "
+            "be a bool")
+    if (soft_probe_repair_offer_overlap_priming
+            and not soft_probe_repair_offer_overlap_rarity):
+        raise ValueError(
+            "soft_probe_repair_offer_overlap_priming needs "
+            "soft_probe_repair_offer_overlap_rarity")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1597,6 +1627,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_offer_overlap":
                              None,
                          "bank_probe_repair_offer_overlap_weighted":
+                             None,
+                         "bank_probe_repair_offer_primed":
                              None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
@@ -1803,6 +1835,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_offer_overlap":
                              None,
                          "bank_probe_repair_offer_overlap_weighted":
+                             None,
+                         "bank_probe_repair_offer_primed":
                              None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
@@ -2174,6 +2208,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                             len(cand & _tokens(own))
                                             / len(cand) if cand else 0.0)
                                         weighted = overlap
+                                        primed = []
                                         if (soft_probe_repair_offer_overlap_rarity
                                                 and cand):
                                             counts = {}
@@ -2189,6 +2224,12 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                                             + 1)
                                             raw = {t: 1.0 / (1.0 + counts.get(t, 0))
                                                    for t in cand}
+                                            if soft_probe_repair_offer_overlap_priming:
+                                                primed = sorted(
+                                                    cand & pending_offer.get(
+                                                        "primed", set()))
+                                                for t in primed:
+                                                    raw[t] *= 0.5
                                             total_raw = sum(raw.values())
                                             capped = {
                                                 t: min(w, total_raw - w)
@@ -2232,6 +2273,10 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                             plan[index][
                                                 "bank_probe_repair_offer_overlap_weighted"] = \
                                                 round(weighted, 3)
+                                        if soft_probe_repair_offer_overlap_priming:
+                                            plan[index][
+                                                "bank_probe_repair_offer_primed"] = \
+                                                primed
                                     elif (repair_grade
                                             is not None
                                             or offer_tokens
@@ -2338,7 +2383,13 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                             "base": base,
                                             "held": held,
                                             "tokens":
-                                                offer_tokens}
+                                                offer_tokens,
+                                            "primed": (
+                                                _tokens(str(
+                                                    history[index - 1].get(
+                                                        "text") or ""))
+                                                if index > 0
+                                                else set())}
                                         plan[index][
                                             "bank_probe_repair_offer_escrow"] = \
                                             round(held, 3)
@@ -2487,7 +2538,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_probe_repair_trajectory=False,
                  soft_probe_repair_offer=False,
                  soft_probe_repair_offer_overlap=False,
-                       soft_probe_repair_offer_overlap_rarity=False):
+                       soft_probe_repair_offer_overlap_rarity=False,
+                       soft_probe_repair_offer_overlap_priming=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -2558,7 +2610,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_repair_offer_overlap=
         soft_probe_repair_offer_overlap,
         soft_probe_repair_offer_overlap_rarity=
-        soft_probe_repair_offer_overlap_rarity)[-1]
+        soft_probe_repair_offer_overlap_rarity,
+        soft_probe_repair_offer_overlap_priming=
+        soft_probe_repair_offer_overlap_priming)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

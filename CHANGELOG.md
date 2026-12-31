@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Priming-echo discount** (run #110): rarity counted all
+  prior turns equally, but a candidate token in the turn
+  immediately before the offer was just primed -- speakers
+  re-use a partner's recent words largely automatically
+  (Pickering & Garrod 2004 interactive alignment; Branigan
+  et al. 2011 lexical alignment, stronger toward a supposed
+  computer), so repeating it may echo the prime, not accept
+  the guess. `soft_probe_repair_offer_overlap_priming=True`
+  (default off = rarity exactly, needs it) halves such
+  tokens' rarity weight before the half-candidate cap,
+  one turn back, lookup only; never zeroes a token, a
+  uniformly primed candidate cancels out, no prime is
+  rarity exactly. Car primed and repeated: f_w 0.143 vs
+  rarity-only 0.25, collects 0.018; unprimed red repeated
+  under the same prime: f_w 0.429, collects 0.012; all
+  primed f_w = f = 1/3; full confirms, zero expires
+  uncharged. Entries report
+  `bank_probe_repair_offer_primed` beside f_w; wired
+  through next_context + senses_context_carry.
+  Example 109. Tests 1064 -> 1071.
 - **Difficulty-stratified baseline** (run #109): pooled
   base rates mix easy and hard shared events -- pooled
   rates are weighted averages over case mix (Simpson's
