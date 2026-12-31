@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1071 tests, 48 MCP tools, 109 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1078 tests, 48 MCP tools, 110 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -214,6 +214,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/107_offer_overlap_rarity.py](examples/107_offer_overlap_rarity.py) — rarity-weighted overlap: a rare repeat proves more — repeating a common candidate token could be chance, repeating a rare one cannot (IDF insight); `soft_probe_repair_offer_overlap_rarity=True` weights candidate tokens w = 1/(1+count in prior turns), capped at half the candidate weight, settlement splits by f_w: car common in prior turns and repeated collects 0.019 (f_w 0.091 vs f 1/3), rare red repeated collects 0.011 (f_w 0.455), young history f_w = f exactly, full confirms and zero expires uncharged; off is plain overlap exactly
 - [examples/108_difficulty_stratified.py](examples/108_difficulty_stratified.py) — difficulty-stratified baseline: stratify before forgiving — pooled base rates mix easy and hard shared events (Simpson's paradox: pooled rates are weighted averages over case mix), so hard-event refutations forgave easy-event double faults; `difficulty_stratified_baseline=True` sums expected coincidence per difficulty band (fraction of other exposed sources refuted, leave-pair-out so a pair cannot label its own fault hard; easy <1/3, hard >=1/3, per-band shrink, thin bands at the pooled rate): double faults on easy events expect 1.3333 vs 1.6 pooled (rho 0.3636 vs 0.3509, taxed harder), every refutation on hard events expects 1.5 vs 0.9 pooled (rho 0.3556 vs 0.3865), flaky pair full relief within bands, thin bands fall back to pooled exactly; off is the pooled baseline exactly
 - [examples/109_offer_overlap_priming.py](examples/109_offer_overlap_priming.py) — priming-echo discount: an echo is not acceptance — a candidate token in the turn immediately before the offer was just primed, and speakers re-use a partner's recent words largely automatically (Pickering & Garrod 2004; Branigan et al. 2011, stronger toward a computer); `soft_probe_repair_offer_overlap_priming=True` halves such tokens' rarity weight before the cap (one turn back, lookup only, never zero): car primed and repeated collects 0.018 (f_w 0.143 vs rarity-only 0.25), unprimed red under the same prime collects 0.012 (f_w 0.429), uniformly primed candidate cancels (f_w = f), no prime is rarity exactly, full confirms and zero expires uncharged; off is rarity exactly
+- [examples/110_soft_band.py](examples/110_soft_band.py) — soft band membership: no cliff at the difficulty edge — the stratified 1/3 edge let one bystander verdict flip an event easy/hard and reprice discontinuously; crisp bins are discontinuous estimators, fuzzy membership (Zadeh 1965) replaces the binary partition with degrees summing to 1; `soft_band_membership=True` (needs stratified) sets easy membership 1 at d<=1/6 falling linearly to 0 at d>=1/2 (50/50 at the old edge), fractional band counts, thin fractional bands at the pooled rate, unknown unchanged, mean membership entropy reported: far from the edge it is stratified exactly (easy faults 1.3333, hard faults 1.5, entropy 0), borderline double faults at d=1/3 expect 0.375 vs crisp-hard 0.6667 (rho 0.4183 vs 0.4, entropy 0.5) — splitting dilutes both bands' base rates, so a label flip never forgives; off is stratified exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -387,7 +388,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1071 tests, 48 MCP tools, 109 examples.
+1078 tests, 48 MCP tools, 110 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

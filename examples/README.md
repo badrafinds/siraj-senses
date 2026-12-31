@@ -137,6 +137,7 @@ missing and what it would unlock instead of faking a result
 - [107_offer_overlap_rarity.py](107_offer_overlap_rarity.py) — rarity-weighted overlap: rare candidate repeat is stronger acceptance evidence than a common one; weights 1/(1+prior count) capped at half, settlement by f_w
 - [108_difficulty_stratified.py](108_difficulty_stratified.py) — difficulty-stratified baseline: expected coincidence summed per difficulty band (leave-pair-out refuted fraction of other exposed sources), so hard-event base rates cannot forgive easy-event double faults
 - [109_offer_overlap_priming.py](109_offer_overlap_priming.py) — priming-echo discount: a candidate token primed in the turn before the offer echoes rather than accepts (interactive alignment); its rarity weight is halved before the cap, unprimed repeats credit more, uniform prime cancels
+- [110_soft_band.py](110_soft_band.py) — soft band membership: fuzzy easy/hard membership (1 at d<=1/6 to 0 at d>=1/2) replaces the 1/3 difficulty cliff, fractional band counts, entropy reported
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

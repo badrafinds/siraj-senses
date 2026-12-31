@@ -1,5 +1,28 @@
 # Changelog
 ## Unreleased
+- **Soft band membership** (run #111): the stratified
+  1/3 difficulty edge was a cliff -- one bystander
+  verdict flipped an event easy/hard and repriced the
+  pair discontinuously, though d=0.32 is far more like
+  d=0.34 than like d=0. Crisp bins are discontinuous
+  estimators; fuzzy membership (Zadeh 1965) replaces
+  the binary partition with degrees summing to 1.
+  `soft_band_membership=True` (default off = stratified
+  exactly, needs it): easy membership 1 at d<=1/6
+  falling linearly to 0 at d>=1/2 (50/50 at the old
+  edge), band exposed/refuted accumulate fractionally,
+  per-band expected/shrink on effective exposed, thin
+  fractional bands (<2) at the pooled rate, unknown
+  difficulty unchanged, mean normalized membership
+  entropy reported. Far from the edge: stratified
+  exactly (easy faults expected 1.3333 rho 0.3636,
+  hard faults 1.5 rho 0.3556, entropy 0). Borderline
+  double faults at d=1/3 split 50/50: expected 0.375
+  (easy 0.125 + hard 0.25) vs crisp-hard 0.6667, rho
+  0.4183 vs 0.4, entropy 0.5 -- splitting dilutes both
+  bands' base rates, so a label flip never forgives.
+  Wired through journal.credibility + senses_credibility.
+  Example 110. Tests 1071 -> 1078.
 - **Priming-echo discount** (run #110): rarity counted all
   prior turns equally, but a candidate token in the turn
   immediately before the offer was just primed -- speakers

@@ -740,6 +740,11 @@ def tool_schemas():
          "sources refuted, leave-pair-out), so hard-"
          "event base rates cannot forgive easy-event "
          "double faults. "
+         "soft_band_membership=true (needs stratified) "
+         "replaces the 1/3 difficulty cliff with fuzzy "
+         "membership (easy 1 at d<=1/6 to 0 at d>=1/2), "
+         "fractional band counts, entropy reported, so "
+         "one bystander verdict reprices continuously. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1704,6 +1709,12 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "difficulty_"
                                         "stratified_baseline "
                                         "must be true or false"}
+                    soft = args.get(
+                        "soft_band_membership", False)
+                    if not isinstance(soft, bool):
+                        return {"error": "bad_request",
+                                "hint": "soft_band_membership "
+                                        "must be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1718,7 +1729,8 @@ def dispatch(name, args=None, senses=None):
                         double_fault_clawback=clawback,
                         expected_coincidence_baseline=baseline,
                         difficulty_stratified_baseline=(
-                            stratified))
+                            stratified),
+                        soft_band_membership=soft)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

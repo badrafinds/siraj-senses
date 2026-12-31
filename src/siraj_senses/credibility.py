@@ -276,7 +276,27 @@ dissent-proven, never less than clawback. Reported as
 ``difficulty_stratified_banked`` + ``_weights`` + ``_rho`` +
 ``_n_eff`` + ``_expected`` + ``_bands`` (easy/hard/unknown
 expected, summing to the total) beside the baseline bank.
+
+``soft_band_membership=True`` (needs
+``difficulty_stratified_baseline``): the 1/3 difficulty edge
+is a cliff -- one bystander verdict flips an event easy/hard
+and reprices the pair discontinuously, though d=0.32 is far
+more like d=0.34 than like d=0. Crisp bins are discontinuous
+estimators; fuzzy membership (Zadeh 1965) replaces the binary
+partition with degrees summing to 1. Easy membership falls
+linearly from 1 at d <= 1/6 to 0 at d >= 1/2 (50/50 at the
+old 1/3 edge); band exposed/refuted counts accumulate
+fractionally and per-band expected/shrink use effective
+(fractional) exposed, thin fractional bands (< 2) at the
+pooled per-event rate, unknown difficulty unchanged. Far
+from the edge this is the stratified baseline exactly; near
+it, repricing is continuous in bystander verdicts. Reported
+as ``soft_band_banked`` + ``_weights`` + ``_rho`` + ``_n_eff``
++ ``_expected`` + ``_bands`` + ``_entropy`` (mean normalized
+membership entropy over known-difficulty events, 0 crisp to
+1 maximally borderline) beside the stratified bank.
 """
+import math
 import time
 
 PRIOR = 2.0          # Beta(2, 2): shrinkage for cold starts
@@ -440,7 +460,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               dissent_proven_independence=False,
                               double_fault_clawback=False,
                               expected_coincidence_baseline=False,
-                              difficulty_stratified_baseline=False):
+                              difficulty_stratified_baseline=False,
+                              soft_band_membership=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -508,6 +529,12 @@ def credibility_from_sessions(sessions, outcomes=(),
             not expected_coincidence_baseline:
         raise ValueError("difficulty_stratified_baseline "
                          "needs expected_coincidence_baseline")
+    if not isinstance(soft_band_membership, bool):
+        raise ValueError("soft_band_membership must be a bool")
+    if soft_band_membership and \
+            not difficulty_stratified_baseline:
+        raise ValueError("soft_band_membership needs "
+                         "difficulty_stratified_baseline")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -584,7 +611,12 @@ def credibility_from_sessions(sessions, outcomes=(),
             "strat_paid": {}, "strat_credit": 0.0,
             "strat_weights": {}, "strat_rho": {},
             "strat_n_eff": {}, "strat_counts": {},
-            "strat_bands": {}, "co_strat": {}})
+            "strat_bands": {}, "co_strat": {},
+            "soft_paid": {}, "soft_credit": 0.0,
+            "soft_weights": {}, "soft_rho": {},
+            "soft_n_eff": {}, "soft_counts": {},
+            "soft_bands": {}, "soft_entropy": {},
+            "co_soft": {}})
 
     for session_idx, events in enumerate(sessions):
         if not events:
@@ -657,6 +689,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         # claw back dissent credit.
         pair_stats = {}
         band_stats = {}  # pair -> band -> [exposed, ref_a, ref_b]
+        soft_stats = {}  # same, fractional membership
+        soft_entropy = {}  # pair -> [entropy sum, known events]
         for ts, ev in outcome_events:
             if ts > session_start:
                 break
@@ -684,8 +718,39 @@ def credibility_from_sessions(sessions, outcomes=(),
                     bst[0] += 1
                     bst[1] += 1 if ev[a] else 0
                     bst[2] += 1 if ev[b] else 0
+                    # Soft twin: easy membership 1 at
+                    # d <= 1/6, 0 at d >= 1/2, linear
+                    # between (50/50 at the old 1/3 edge);
+                    # memberships sum to 1 per event.
+                    if band == "unknown":
+                        shares = (("unknown", 1.0),)
+                    else:
+                        d = (sum(1 for x in others if ev[x])
+                             / len(others))
+                        easy_w = min(1.0, max(
+                            0.0, (0.5 - d) * 3.0))
+                        shares = (("easy", easy_w),
+                                  ("hard", 1.0 - easy_w))
+                        ent = soft_entropy.setdefault(
+                            pair, [0.0, 0])
+                        if 0.0 < easy_w < 1.0:
+                            ent[0] += -(
+                                easy_w * math.log2(easy_w)
+                                + (1.0 - easy_w) * math.log2(
+                                    1.0 - easy_w))
+                        ent[1] += 1
+                    for sband, share in shares:
+                        if share <= 0.0:
+                            continue
+                        sst = soft_stats.setdefault(
+                            pair, {}).setdefault(
+                                sband, [0.0, 0.0, 0.0])
+                        sst[0] += share
+                        sst[1] += share if ev[a] else 0.0
+                        sst[2] += share if ev[b] else 0.0
         excess_counts, expected_counts = {}, {}
         strat_excess, strat_expected, strat_bands = {}, {}, {}
+        soft_excess, soft_expected, soft_bands = {}, {}, {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -710,6 +775,22 @@ def credibility_from_sessions(sessions, outcomes=(),
             strat_excess[pair] = max(
                 0.0, fault_counts.get(pair, 0)
                 - strat_expected[pair])
+            # Soft twin: same per-band formula on fractional
+            # exposed/refuted; thin fractional bands and
+            # unknown difficulty at the pooled per-event rate.
+            sbands = {"easy": 0.0, "hard": 0.0, "unknown": 0.0}
+            for band, (b_exp, b_a, b_b) in \
+                    soft_stats.get(pair, {}).items():
+                if band == "unknown" or b_exp < 2:
+                    sbands[band] += pooled_rate * b_exp
+                else:
+                    sbands[band] += (b_a * b_b / b_exp
+                                     * b_exp / (b_exp + 2.0))
+            soft_bands[pair] = sbands
+            soft_expected[pair] = sum(sbands.values())
+            soft_excess[pair] = max(
+                0.0, fault_counts.get(pair, 0)
+                - soft_expected[pair])
         prior_exp = {s: _correlation_stats(
             slot(s), dissent_pairs, excess_counts)
             for s in seen_sources}
@@ -727,8 +808,16 @@ def credibility_from_sessions(sessions, outcomes=(),
             for s in seen_sources}
         prior_co_strat = {s: dict(slot(s)["co_strat"])
                           for s in seen_sources}
+        prior_soft = {s: _correlation_stats(
+            slot(s), dissent_pairs, soft_excess)
+            for s in seen_sources}
+        prior_co_soft = {s: dict(slot(s)["co_soft"])
+                         for s in seen_sources}
         prior_strat_counts = {}
         prior_strat_bands = {}
+        prior_soft_counts = {}
+        prior_soft_bands = {}
+        prior_soft_entropy = {}
         for s in seen_sources:
             witnesses_s = list(
                 slot(s)["corr_witness_sessions"])
@@ -742,6 +831,19 @@ def credibility_from_sessions(sessions, outcomes=(),
                 band: sum(strat_bands.get(pair, {}).get(
                     band, 0.0) for pair in pairs_s)
                 for band in ("easy", "hard", "unknown")}
+            prior_soft_counts[s] = sum(
+                soft_expected.get(pair, 0.0)
+                for pair in pairs_s)
+            prior_soft_bands[s] = {
+                band: sum(soft_bands.get(pair, {}).get(
+                    band, 0.0) for pair in pairs_s)
+                for band in ("easy", "hard", "unknown")}
+            ent_sum = sum(soft_entropy.get(pair, [0.0, 0])[0]
+                          for pair in pairs_s)
+            ent_n = sum(soft_entropy.get(pair, [0.0, 0])[1]
+                        for pair in pairs_s)
+            prior_soft_entropy[s] = (ent_sum / ent_n
+                                     if ent_n else 0.0)
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -1068,6 +1170,33 @@ def credibility_from_sessions(sessions, outcomes=(),
                     t["strat_paid"].get(partner, 0.0)
                     + strat_paid)
                 t["strat_credit"] += strat_paid
+                # Soft twin: same slice, fractional bands.
+                soft_rho, soft_n_eff, soft_total = \
+                    prior_soft.get(partner, (0.0, 0.0, 0.0))
+                soft_independent = max(
+                    0.0, soft_total
+                    - prior_co_soft.get(partner, {}).get(
+                        source, 0.0))
+                soft_weight = ((soft_independent + 1)
+                               / (soft_independent + 3))
+                t["soft_weights"][partner] = soft_weight
+                t["soft_rho"][partner] = soft_rho
+                t["soft_n_eff"][partner] = soft_n_eff
+                t["soft_counts"][partner] = \
+                    prior_soft_counts.get(partner, 0.0)
+                t["soft_bands"][partner] = \
+                    prior_soft_bands.get(
+                        partner, {"easy": 0.0, "hard": 0.0,
+                                  "unknown": 0.0})
+                t["soft_entropy"][partner] = \
+                    prior_soft_entropy.get(partner, 0.0)
+                soft_room = PARTNER_CAP - t["soft_paid"].get(
+                    partner, 0.0)
+                soft_paid = max(
+                    0.0, min(weighted * soft_weight, soft_room))
+                t["soft_paid"][partner] = (
+                    t["soft_paid"].get(partner, 0.0) + soft_paid)
+                t["soft_credit"] += soft_paid
                 t["partner_sessions"][partner] = repeats + 1
 
         # Journaled dissent: every pair of sources sharing a
@@ -1117,6 +1246,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 0.0, _correlation_stats(
                     t, dissent_pairs, strat_excess)[2]
                 - prior_strat.get(source, (0.0, 0.0, 0.0))[2])
+            soft_delta = max(
+                0.0, _correlation_stats(
+                    t, dissent_pairs, soft_excess)[2]
+                - prior_soft.get(source, (0.0, 0.0, 0.0))[2])
             co = t["co_sessions"]
             co_sub = t["co_substance"]
             co_wit = t["co_witness_substance"]
@@ -1125,6 +1258,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             co_claw = t["co_claw"]
             co_exp = t["co_exp"]
             co_strat = t["co_strat"]
+            co_soft = t["co_soft"]
             for other in seen_sources - {source}:
                 co[other] = co.get(other, 0) + 1
                 co_sub[other] = (co_sub.get(other, 0.0)
@@ -1141,6 +1275,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                                  + exp_delta)
                 co_strat[other] = (co_strat.get(other, 0.0)
                                    + strat_delta)
+                co_soft[other] = (co_soft.get(other, 0.0)
+                                  + soft_delta)
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -1189,7 +1325,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     continue  # relabel gains nothing; own record
                 forgiven = 0.0
                 if inheritance_forgiveness:
-                    banked = (ct["strat_credit"]
+                    banked = (ct["soft_credit"]
+                              if soft_band_membership
+                              else ct["strat_credit"]
                               if difficulty_stratified_baseline
                               else ct["exp_credit"]
                               if expected_coincidence_baseline
@@ -1373,6 +1511,41 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                             for p, bands in sorted(
                                                                 ct["strat_bands"]
                                                                 .items())}
+                                                        if soft_band_membership:
+                                                            cand["soft_band_banked"] = \
+                                                                round(ct["soft_credit"], 4)
+                                                            cand["soft_band_weights"] = {
+                                                                p: round(w, 4)
+                                                                for p, w in sorted(
+                                                                    ct["soft_weights"]
+                                                                    .items())}
+                                                            cand["soft_band_rho"] = {
+                                                                p: round(w, 4)
+                                                                for p, w in sorted(
+                                                                    ct["soft_rho"]
+                                                                    .items())}
+                                                            cand["soft_band_n_eff"] = {
+                                                                p: round(w, 4)
+                                                                for p, w in sorted(
+                                                                    ct["soft_n_eff"]
+                                                                    .items())}
+                                                            cand["soft_band_expected"] = {
+                                                                p: round(w, 4)
+                                                                for p, w in sorted(
+                                                                    ct["soft_counts"]
+                                                                    .items())}
+                                                            cand["soft_band_bands"] = {
+                                                                p: {band: round(v, 4)
+                                                                    for band, v in
+                                                                    sorted(bands.items())}
+                                                                for p, bands in sorted(
+                                                                    ct["soft_bands"]
+                                                                    .items())}
+                                                            cand["soft_band_entropy"] = {
+                                                                p: round(w, 4)
+                                                                for p, w in sorted(
+                                                                    ct["soft_entropy"]
+                                                                    .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -1407,6 +1580,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["expected_coincidence_baseline"] = True
     if difficulty_stratified_baseline:
         report["difficulty_stratified_baseline"] = True
+    if soft_band_membership:
+        report["soft_band_membership"] = True
     return report
 
 
