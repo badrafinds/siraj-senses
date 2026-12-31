@@ -495,6 +495,25 @@ events s = 1 -> priced is the prior. Reported as
 ``overlap_separation_unknown_share`` and
 ``overlap_separation_priced_pooled`` beside
 pooled_known; off is known-only exactly.
+
+``unknown_pattern_fault_delta=True`` (needs
+``missingness_share_priced_prior``): the priced
+prior assumes the unknown pattern faults at the
+flat 0.1, but unknown events' verdicts ARE
+observed -- only the difficulty label is missing
+(a shadow variable: fully observed, associated
+with the fault outcome). Joint faults with no
+bystanders are real evidence the unknown pattern
+is worse than prior. unknown_rate = u_a x u_b /
+u_exp / (u_exp + 2) over the unknown band (same
+expected-coincidence shrink), priced_unknown =
+max(0.1, unknown_rate), priced = (1 - s) x
+pooled_known + s x priced_unknown. Clean unknown
+padding keeps the floor, so padding still cannot
+buy relief; all-known is missingness-share
+exactly. Reported as
+``overlap_separation_unknown_rate`` beside priced;
+off is missingness-share exactly.
 """
 import math
 import time
@@ -672,7 +691,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               shrunk_pooled_threshold=False,
                               known_exposure_shrink_weight=False,
                               known_only_pooled_rate=False,
-                              missingness_share_priced_prior=False):
+                              missingness_share_priced_prior=False,
+                              unknown_pattern_fault_delta=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -825,6 +845,15 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError("missingness_share_priced_"
                          "prior needs "
                          "known_only_pooled_rate")
+    if not isinstance(unknown_pattern_fault_delta,
+                      bool):
+        raise ValueError("unknown_pattern_fault_delta "
+                         "must be a bool")
+    if unknown_pattern_fault_delta and \
+            not missingness_share_priced_prior:
+        raise ValueError("unknown_pattern_fault_"
+                         "delta needs "
+                         "missingness_share_priced_prior")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -934,6 +963,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_pooled_known": {},
             "overlap_separation_unknown_share": {},
             "overlap_separation_priced_pooled": {},
+            "overlap_separation_unknown_rate": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1101,6 +1131,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_pooled_known = {}
         overlap_sep_unknown_share = {}
         overlap_sep_priced_pooled = {}
+        overlap_sep_unknown_rate = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1265,9 +1296,25 @@ def credibility_from_sessions(sessions, outcomes=(),
             # of excluded free (pattern-mixture).
             unknown_share = ((exposed - k_exp) / exposed
                              if exposed else 0.0)
+            # Unknown-pattern fault delta: verdicts in
+            # the unknown band are observed even though
+            # difficulty is not, so price that pattern
+            # at max(prior, its own shrunk coincidence
+            # rate) instead of the flat prior alone.
+            u_exp, u_a, u_b = band_stats.get(
+                pair, {}).get("unknown", [0, 0, 0])
+            unknown_rate = (u_a * u_b / u_exp
+                            / (u_exp + 2.0)
+                            if u_exp else 0.0)
+            overlap_sep_unknown_rate[pair] = \
+                unknown_rate
+            priced_unknown = (max(0.1, unknown_rate)
+                              if unknown_pattern_fault_delta
+                              else 0.1)
             priced_missing = ((1.0 - unknown_share)
                               * pooled_known
-                              + unknown_share * 0.1)
+                              + unknown_share
+                              * priced_unknown)
             overlap_sep_unknown_share[pair] = \
                 unknown_share
             overlap_sep_priced_pooled[pair] = \
@@ -1378,6 +1425,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_pooled_known = {}
         prior_overlap_sep_unknown_share = {}
         prior_overlap_sep_priced_pooled = {}
+        prior_overlap_sep_unknown_rate = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1504,6 +1552,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                     * soft_overlap.get(pair, [0.0, 0])[1]
                     for pair in pairs_s) / sep_n
                 if sep_n else 0.1)
+            prior_overlap_sep_unknown_rate[s] = (
+                sum(overlap_sep_unknown_rate.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -1978,6 +2032,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                     partner] = \
                     prior_overlap_sep_priced_pooled.get(
                         partner, 0.1)
+                t["overlap_separation_unknown_rate"][
+                    partner] = \
+                    prior_overlap_sep_unknown_rate.get(
+                        partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
                 overlap_room = PARTNER_CAP - t[
@@ -2553,6 +2611,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_priced_pooled"]
                                                                                                 .items())}
+                                                                                    if unknown_pattern_fault_delta:
+                                                                                        cand["overlap_separation_unknown_rate"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_unknown_rate"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2611,6 +2675,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["known_only_pooled_rate"] = True
     if missingness_share_priced_prior:
         report["missingness_share_priced_prior"] = True
+    if unknown_pattern_fault_delta:
+        report["unknown_pattern_fault_delta"] = True
     return report
 
 

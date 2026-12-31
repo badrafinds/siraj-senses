@@ -1,5 +1,24 @@
 # Changelog
 ## Unreleased
+- **Unknown-pattern fault delta** (run #125):
+  priced prior assumed the unknown pattern faults
+  at flat 0.1, but its verdicts are observed --
+  only difficulty is missing (shadow variable).
+  `unknown_pattern_fault_delta=True` (default off
+  = missingness-share exactly, needs it): priced
+  unknown = max(0.1, u_a x u_b / u_exp /
+  (u_exp + 2)), priced = (1-s) x pooled_known +
+  s x priced_unknown, floored at split, capped at
+  stratified. Low-fault + 7 unknown joint faults:
+  unknown_rate 0.7778, priced 0.3968, shrunk
+  0.3309, t capped 0.1, n_info 1.0084, sep_eff
+  0.3352 (missingness-share alone priced 0.0579);
+  clean +63 padding keeps floor exactly (priced
+  0.0915); monotone in fault pad (1/7/63 ->
+  0.0556/0.3968/0.8769); all-known exact;
+  identical/no-known unchanged. Wired through
+  journal.credibility + senses_credibility.
+  Example 124. Tests 1169 -> 1176.
 - **Missingness-share priced prior** (run #124):
   pooled_known is complete-case -- if unknown events
   are where the pair faults unobserved, exclusion
