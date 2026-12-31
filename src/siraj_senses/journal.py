@@ -148,7 +148,8 @@ class EventJournal:
                     unknown_pattern_fault_delta=False,
                     one_sided_unknown_shadow=False,
                     discordant_asymmetry_shadow=False,
-                    exact_sign_evidence_shadow=False):
+                    exact_sign_evidence_shadow=False,
+                    mid_p_sign_evidence_shadow=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -201,7 +202,9 @@ class EventJournal:
             discordant_asymmetry_shadow=(
                 discordant_asymmetry_shadow),
             exact_sign_evidence_shadow=(
-                exact_sign_evidence_shadow))
+                exact_sign_evidence_shadow),
+            mid_p_sign_evidence_shadow=(
+                mid_p_sign_evidence_shadow))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

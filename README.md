@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1210 tests, 48 MCP tools, 128 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1218 tests, 48 MCP tools, 129 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -232,6 +232,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/125_one_sided_shadow.py](examples/125_one_sided_shadow.py) — one-sided unknown shadow: solo faulting with a clean partner prices above the flat prior — `one_sided_unknown_shadow=True` (needs unknown-pattern) prices priced_unknown = max(0.1, unknown_rate, 0.5×solo_shadow), solo_shadow = max(u_a,u_b)/(u_exp+2) × partner-clean share (discordant-pair evidence, McNemar), floored at split, capped at stratified: low-fault + 7 unknown solo faults solo_shadow 0.7778 → priced 0.2024, shrunk 0.1796, t capped 0.1, n_info 1.0084, sep_eff 0.3352 (unknown-pattern alone priced 0.0579; joint equivalent 0.3968, solo half-weight never joint), joint faults unchanged (clean share zero), clean +63 padding keeps the floor exactly (priced 0.0915), monotone in solo pad, all-known exact, identical/no-known unchanged; off is unknown-pattern exactly
 - [examples/127_discordant_asymmetry.py](examples/127_discordant_asymmetry.py) — discordant asymmetry shadow: alternating solo faults are not one-sided evidence — `discordant_asymmetry_shadow=True` (needs one-sided) tracks the exact unknown 2×2 and scales solo_shadow = max(b,c)/(u_exp+2) × |b−c|/(b+c) (McNemar fair-coin split), floored at split, capped at stratified: pure b=7,c=0 priced 0.2024 exactly, alternating b=c=4 asymmetry/shadow 0 priced 0.1141 = unknown-pattern exactly, mixed b=6,c=1 asymmetry 0.7143 shadow 0.4762 priced 0.127 (one-sided 0.1508), joint/clean/all-known exact, monotone in b holding c; off is one-sided exactly
 - [examples/128_exact_sign_evidence.py](examples/128_exact_sign_evidence.py) — exact sign-evidence shadow: one discordant pair proves nothing — `exact_sign_evidence_shadow=True` (needs discordant-asymmetry) scales the solo term by w = 1 − exact two-sided sign p over discordant pairs (McNemar), floored at split, capped at stratified: b=1,c=0 asymmetry 1 but w 0 priced 0.0264, b=7,c=0 w 0.9844 shadow 0.7656 priced 0.1993, b=2,c=1 vs b=20,c=10 same asymmetry 1/3 but w 0 vs 0.9013, alternating/joint/clean/all-known exact, monotone in b holding c; off is discordant-asymmetry exactly
+- [examples/129_mid_p_sign_evidence.py](examples/129_mid_p_sign_evidence.py) — mid-p sign-evidence shadow: half the observed mass — `mid_p_sign_evidence_shadow=True` (needs exact-sign) charges half the observed split mass (Lancaster mid-p) with an m≥3 floor, floored at split, capped at stratified: b=1,c=0 still w 0 priced 0.0264 (unguarded mid-p 0.5), b=3,c=0 w 0.875 vs exact 0.75 priced 0.0899, b=7,c=0 w 0.9922 priced 0.2009, b=2,c=1 w 0.375 vs exact 0, alternating/joint/clean/all-known exact, monotone in b holding c; off is exact-sign exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -406,7 +407,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1210 tests, 48 MCP tools, 128 examples.
+1218 tests, 48 MCP tools, 129 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

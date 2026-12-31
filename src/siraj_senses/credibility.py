@@ -561,6 +561,21 @@ stable): one discordant pair proves nothing (w = 0),
 b=7,c=0 keeps w = 0.9844, alternating b = c gives w = 0.
 Reported as ``overlap_separation_sign_evidence`` beside
 asymmetry; off is discordant-asymmetry exactly.
+
+``mid_p_sign_evidence_shadow=True`` (needs
+``exact_sign_evidence_shadow``): the exact sign p charges
+the full probability mass at the observed split, so w
+jumps in discrete steps and is conservative at small m
+(Lancaster mid-p). Charge half the observed mass:
+p_mid = min(1, 2 x (P(X < k) + 0.5 P(X = k))),
+k = min(b, c), w_mid = 1 - p_mid, but only for m >= 3;
+below that exact w stands, so one discordant pair still
+proves nothing (unguarded mid-p would give w = 0.5) and
+the super-uniformity loss is explicit, never silent.
+b=3,c=0 w 0.875 (exact 0.75), b=7,c=0 w 0.9922,
+b=c w 0 exact. Reported as
+``overlap_separation_mid_p_sign_evidence`` beside sign
+evidence; off is exact-sign-evidence exactly.
 """
 import math
 import time
@@ -742,7 +757,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               unknown_pattern_fault_delta=False,
                               one_sided_unknown_shadow=False,
                               discordant_asymmetry_shadow=False,
-                              exact_sign_evidence_shadow=False):
+                              exact_sign_evidence_shadow=False,
+                              mid_p_sign_evidence_shadow=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -928,6 +944,14 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError("exact_sign_evidence_shadow "
                          "needs "
                          "discordant_asymmetry_shadow")
+    if not isinstance(mid_p_sign_evidence_shadow, bool):
+        raise ValueError("mid_p_sign_evidence_shadow "
+                         "must be a bool")
+    if mid_p_sign_evidence_shadow and \
+            not exact_sign_evidence_shadow:
+        raise ValueError("mid_p_sign_evidence_shadow "
+                         "needs "
+                         "exact_sign_evidence_shadow")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1041,6 +1065,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_solo_shadow": {},
             "overlap_separation_discordant_asymmetry": {},
             "overlap_separation_sign_evidence": {},
+            "overlap_separation_mid_p_sign_evidence": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1219,6 +1244,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_solo_shadow = {}
         overlap_sep_asymmetry = {}
         overlap_sep_sign_evidence = {}
+        overlap_sep_mid_p_sign_evidence = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1428,11 +1454,33 @@ def credibility_from_sessions(sessions, outcomes=(),
                 sign_evidence = 1.0 - min(1.0, 2.0 * tail)
             overlap_sep_sign_evidence[pair] = \
                 sign_evidence
+            # Mid-p sign evidence: half the observed
+            # mass, m >= 3 floor keeps exact w below.
+            mid_p_sign_evidence = sign_evidence
+            if discordant >= 3:
+                k = min(solo_a, solo_b)
+                logs = [math.lgamma(discordant + 1)
+                        - math.lgamma(i + 1)
+                        - math.lgamma(discordant - i + 1)
+                        - discordant * math.log(2.0)
+                        for i in range(k + 1)]
+                top = max(logs)
+                masses = [math.exp(x - top)
+                          for x in logs]
+                scale = math.exp(top)
+                below = scale * sum(masses[:-1])
+                at_k = scale * masses[-1]
+                mid_p_sign_evidence = 1.0 - min(
+                    1.0, 2.0 * (below + 0.5 * at_k))
+            overlap_sep_mid_p_sign_evidence[pair] = \
+                mid_p_sign_evidence
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
                     * asymmetry
-                    * (sign_evidence
+                    * (mid_p_sign_evidence
+                       if mid_p_sign_evidence_shadow
+                       else sign_evidence
                        if exact_sign_evidence_shadow
                        else 1.0)
                     if u_exp else 0.0)
@@ -1561,6 +1609,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_solo_shadow = {}
         prior_overlap_sep_asymmetry = {}
         prior_overlap_sep_sign_evidence = {}
+        prior_overlap_sep_mid_p_sign_evidence = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1707,6 +1756,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_sign_evidence[s] = (
                 sum(overlap_sep_sign_evidence.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_mid_p_sign_evidence[s] = (
+                sum(overlap_sep_mid_p_sign_evidence.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2200,6 +2255,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_sign_evidence"][
                     partner] = \
                     prior_overlap_sep_sign_evidence.get(
+                        partner, 0.0)
+                t["overlap_separation_mid_p_sign_evidence"][
+                    partner] = \
+                    prior_overlap_sep_mid_p_sign_evidence.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -2800,6 +2859,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_sign_evidence"]
                                                                                                 .items())}
+                                                                                    if mid_p_sign_evidence_shadow:
+                                                                                        cand["overlap_separation_mid_p_sign_evidence"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_mid_p_sign_evidence"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2866,6 +2931,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["discordant_asymmetry_shadow"] = True
     if exact_sign_evidence_shadow:
         report["exact_sign_evidence_shadow"] = True
+    if mid_p_sign_evidence_shadow:
+        report["mid_p_sign_evidence_shadow"] = True
     return report
 
 

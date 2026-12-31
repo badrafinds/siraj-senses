@@ -820,6 +820,12 @@ def tool_schemas():
          "solo term by 1 minus the exact two-sided "
          "sign p over discordant pairs, so one "
          "discordant pair proves nothing. "
+         "mid_p_sign_evidence_shadow=true (needs "
+         "exact_sign_evidence) charges half the "
+         "observed split mass (Lancaster mid-p, "
+         "m>=3 floor), so small discordant counts "
+         "are less conservative but one pair still "
+         "proves nothing. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1920,6 +1926,15 @@ def dispatch(name, args=None, senses=None):
                                         "evidence_shadow "
                                         "must be true or "
                                         "false"}
+                    mid_p = args.get(
+                        "mid_p_sign_evidence_"
+                        "shadow", False)
+                    if not isinstance(mid_p, bool):
+                        return {"error": "bad_request",
+                                "hint": "mid_p_sign_"
+                                        "evidence_shadow "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1960,7 +1975,9 @@ def dispatch(name, args=None, senses=None):
                         discordant_asymmetry_shadow=(
                             asym),
                         exact_sign_evidence_shadow=(
-                            sign_ev))
+                            sign_ev),
+                        mid_p_sign_evidence_shadow=(
+                            mid_p))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

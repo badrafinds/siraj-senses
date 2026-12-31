@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **Mid-p sign-evidence shadow** (run #129):
+  exact sign p charges the full mass at the
+  observed split, so w is conservative at small m.
+  `mid_p_sign_evidence_shadow=True` (default off =
+  exact-sign exactly, needs it) charges half the
+  observed mass (Lancaster mid-p), m >= 3 floor so
+  b=1,c=0 still w 0 priced 0.0264 (unguarded 0.5,
+  super-uniformity loss explicit). b=3,c=0 w 0.875
+  vs exact 0.75, priced 0.0899; b=7,c=0 w 0.9922,
+  priced 0.2009; b=2,c=1 w 0.375 vs exact 0;
+  alternating/joint/clean/all-known exact;
+  monotone in b holding c. Wired through
+  journal.credibility + senses_credibility.
+  Example 129. Tests 1210 -> 1218.
 - **Exact sign-evidence shadow** (run #128):
   asymmetry |b - c| / (b + c) is scale-blind --
   b=1,c=0 and b=20,c=0 both score 1.
