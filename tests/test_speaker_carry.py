@@ -3716,5 +3716,165 @@ class OfferOverlapPriming(unittest.TestCase):
             (0.018, 0.143, ["car"]))
 
 
+class OfferOverlapPrimeRecency(unittest.TestCase):
+    # soft_probe_repair_offer_overlap_prime_recency: the
+    # lexical boost decays with lag (Branigan et al. 2008;
+    # Rodd et al. 2016), so priming is a gradient
+    # 1 - 0.5**d over a 4-turn lookback, not a cliff.
+    def setUp(self):
+        base = CumulativeProbeReceipts()
+        self.hist = base.hist
+        self.kw = base.kw
+
+    def run_recency(self, uptake, prime=None, dist=1,
+                    recency=True):
+        texts = [(0.15, "A returns"),
+                 (0.0, "you mean the big red car?"),
+                 (0.15, uptake)]
+        h = self.hist([d for d, _ in texts])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, (_, text) in zip(a_idx, texts):
+            h[i]["text"] = text
+        if prime is not None:
+            h[a_idx[1] - dist]["text"] = prime
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=True,
+                soft_probe_correction_charge=True,
+                soft_probe_repair_grading=True,
+                soft_probe_repair_escalation=True,
+                soft_probe_repair_trajectory=True,
+                soft_probe_repair_offer=True,
+                soft_probe_repair_offer_overlap=True,
+                soft_probe_repair_offer_overlap_rarity=True,
+                soft_probe_repair_offer_overlap_priming=True,
+                soft_probe_repair_offer_overlap_prime_recency=recency))
+        return [(e["bank_probe_correction_charge"],
+                 e["bank_probe_repair_offer_settlement"],
+                 e["bank_probe_repair_offer_overlap"],
+                 e["bank_probe_repair_offer_overlap_weighted"],
+                 e["bank_probe_repair_offer_primed"],
+                 e["bank_probe_repair_offer_prime_distances"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_distance_one_is_priming_exactly(self):
+        got = self.run_recency(
+            "yes the car is here now please",
+            prime="the car outside", dist=1)
+        self.assertEqual(
+            got[2], (0.018, "partial", 0.333, 0.143,
+                     ["car"], {"car": 1}))
+
+    def test_gradient_decays_with_distance(self):
+        # d=2 x0.75 -> f_w 0.2; d=3 x0.875 -> 0.226;
+        # d=4 x0.9375 -> 0.238: weaker echo discount the
+        # further back the prime sits, no cliff at d=2.
+        for dist, want in ((2, (0.017, 0.2)),
+                           (3, (0.016, 0.226)),
+                           (4, (0.016, 0.238))):
+            got = self.run_recency(
+                "yes the car is here now please",
+                prime="the car outside", dist=dist)
+            self.assertEqual(
+                (got[2][0], got[2][3], got[2][5]),
+                (want[0], want[1], {"car": dist}))
+
+    def test_beyond_lookback_undiscounted(self):
+        got = self.run_recency(
+            "yes the car is here now please",
+            prime="the car outside", dist=5)
+        # Rarity still counts the old mention (f_w 0.25),
+        # but no priming discount past the 4-turn window.
+        self.assertEqual(
+            got[2], (0.016, "partial", 0.333, 0.25,
+                     [], {}))
+
+    def test_off_is_priming_exactly(self):
+        got = self.run_recency(
+            "yes the car is here now please",
+            prime="the car outside", dist=2,
+            recency=False)
+        self.assertEqual(
+            got[2], (0.016, "partial", 0.333, 0.25,
+                     [], None))
+
+    def test_no_prime_and_uniform_cancel(self):
+        got = self.run_recency(
+            "yes the car is here now please")
+        self.assertEqual(
+            got[2], (0.014, "partial", 0.333, 0.333,
+                     [], {}))
+        got = self.run_recency(
+            "yes the car is here now please",
+            prime="the big red car outside", dist=2)
+        self.assertEqual(
+            got[2], (0.014, "partial", 0.333, 0.333,
+                     ["big", "car", "red"],
+                     {"big": 2, "car": 2, "red": 2}))
+
+    def test_full_zero_unchanged(self):
+        full = self.run_recency(
+            "yes the big red car is here",
+            prime="the car outside", dist=2)
+        self.assertEqual(
+            full[2], (None, "confirmed", 1.0, 1.0,
+                      ["car"], {"car": 2}))
+        none = self.run_recency(
+            "completely different words entirely",
+            prime="the car outside", dist=2)
+        self.assertEqual(
+            none[2], (None, "expired", 0.0, 0.0,
+                      ["car"], {"car": 2}))
+
+    def test_recency_alone_invalid_and_dispatch(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [],
+                soft_probe_repair_offer_overlap_prime_recency=True)
+        texts = [(0.15, "A returns"),
+                 (0.0, "you mean the big red car?"),
+                 (0.15, "yes the car is here now please")]
+        h = self.hist([d for d, _ in texts])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, (_, text) in zip(a_idx, texts):
+            h[i]["text"] = text
+        h[a_idx[1] - 2]["text"] = "the car outside"
+        out = dispatch("senses_context_carry", {
+            "history": h, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True,
+            "soft_probe_escrow_content_gate": True,
+            "soft_probe_correction_charge": True,
+            "soft_probe_repair_grading": True,
+            "soft_probe_repair_escalation": True,
+            "soft_probe_repair_trajectory": True,
+            "soft_probe_repair_offer": True,
+            "soft_probe_repair_offer_overlap": True,
+            "soft_probe_repair_offer_overlap_rarity": True,
+            "soft_probe_repair_offer_overlap_priming": True,
+            "soft_probe_repair_offer_overlap_prime_recency": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            (judged[2]["bank_probe_correction_charge"],
+             judged[2][
+                 "bank_probe_repair_offer_overlap_weighted"],
+             judged[2][
+                 "bank_probe_repair_offer_prime_distances"]),
+            (0.017, 0.2, {"car": 2}))
+
+
 if __name__ == "__main__":
     unittest.main()

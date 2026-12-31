@@ -1,5 +1,27 @@
 # Changelog
 ## Unreleased
+- **Prime-recency gradient** (run #112): priming was
+  binary one-turn-back, but the lexical boost decays
+  with lag while abstract priming persists (Branigan
+  et al. 2008: lexical enhancement is short-lived,
+  priming itself long-lived; Rodd et al. 2016:
+  word-meaning priming decays very rapidly), so a token
+  two or three turns back is primed weaker, not
+  unprimed, and the old cliff repriced discontinuously
+  as turns slid. `soft_probe_repair_offer_overlap_prime_recency=True`
+  (default off = priming exactly, needs it) weights a
+  candidate token last seen d turns before the offer by
+  1 - 0.5**d over a bounded 4-turn lookback, nearest
+  occurrence only so repeated priming cannot stack
+  below the d=1 floor, distances reported beside the
+  primed list. Car primed and repeated: d=1 f_w 0.143
+  collects 0.018 (priming exactly), d=2 f_w 0.2
+  collects 0.017, d=3 f_w 0.226, d=4 f_w 0.238, past
+  the window rarity alone (0.25); uniform distance
+  cancels, no prime is rarity exactly, full confirms
+  and zero expires uncharged. Wired through
+  next_context + senses_context_carry. Example 111.
+  Tests 1078 -> 1085.
 - **Soft band membership** (run #111): the stratified
   1/3 difficulty edge was a cliff -- one bystander
   verdict flipped an event easy/hard and repriced the

@@ -530,6 +530,8 @@ def tool_schemas():
                          "soft_probe_repair_offer_overlap_rarity":
                              {"type": "boolean"},
                          "soft_probe_repair_offer_overlap_priming":
+                             {"type": "boolean"},
+                         "soft_probe_repair_offer_overlap_prime_recency":
                              {"type": "boolean"}}}}},
         {"name": "senses_document_facts", "description":
          "Document container facts with zero models, before any "
@@ -1590,6 +1592,10 @@ def dispatch(name, args=None, senses=None):
                     soft_probe_repair_offer_overlap_priming=bool(
                         args.get(
                             "soft_probe_repair_offer_overlap_priming",
+                            False)),
+                    soft_probe_repair_offer_overlap_prime_recency=bool(
+                        args.get(
+                            "soft_probe_repair_offer_overlap_prime_recency",
                             False)))}
             except (ValueError, KeyError, TypeError) as e:
                 return {"error": "bad_history", "hint": str(e)}
