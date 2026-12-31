@@ -295,6 +295,26 @@ as ``soft_band_banked`` + ``_weights`` + ``_rho`` + ``_n_eff``
 + ``_expected`` + ``_bands`` + ``_entropy`` (mean normalized
 membership entropy over known-difficulty events, 0 crisp to
 1 maximally borderline) beside the stratified bank.
+
+``split_dilution_correction=True`` (needs
+``soft_band_membership``): splitting one event across both
+bands dilutes each band's product term, so soft expected can
+dip below BOTH crisp endpoints at the borderline (0.375 <
+easy 0.4 < hard 0.6667) -- an interpolation that leaves the
+interval it interpolates. The same evidence in two bands is
+perfectly correlated, not independent (partial-membership
+models make the same point: fractional membership is not
+two fractional observations). Add a co-membership covariance
+term: correction = sum over known-difficulty events of
+w(1-w) x pooled per-event rate (max at w=0.5, zero far from
+the edge and for unknown difficulty), capped so corrected
+expected never exceeds the stratified expected -- never more
+relief than stratified, never less than soft. Borderline:
++4 x 0.25 x 0.05 = +0.05, expected 0.425, between the
+endpoints again, and repricing across the edge is monotone.
+Reported as ``split_dilution_banked`` + ``_weights`` +
+``_rho`` + ``_n_eff`` + ``_expected`` + ``_correction`` +
+``_entropy`` beside the soft bank.
 """
 import math
 import time
@@ -461,7 +481,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               double_fault_clawback=False,
                               expected_coincidence_baseline=False,
                               difficulty_stratified_baseline=False,
-                              soft_band_membership=False):
+                              soft_band_membership=False,
+                              split_dilution_correction=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -535,6 +556,13 @@ def credibility_from_sessions(sessions, outcomes=(),
             not difficulty_stratified_baseline:
         raise ValueError("soft_band_membership needs "
                          "difficulty_stratified_baseline")
+    if not isinstance(split_dilution_correction, bool):
+        raise ValueError("split_dilution_correction "
+                         "must be a bool")
+    if split_dilution_correction and \
+            not soft_band_membership:
+        raise ValueError("split_dilution_correction needs "
+                         "soft_band_membership")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -616,7 +644,12 @@ def credibility_from_sessions(sessions, outcomes=(),
             "soft_weights": {}, "soft_rho": {},
             "soft_n_eff": {}, "soft_counts": {},
             "soft_bands": {}, "soft_entropy": {},
-            "co_soft": {}})
+            "co_soft": {},
+            "split_paid": {}, "split_credit": 0.0,
+            "split_weights": {}, "split_rho": {},
+            "split_n_eff": {}, "split_counts": {},
+            "split_correction": {}, "split_entropy": {},
+            "co_split": {}})
 
     for session_idx, events in enumerate(sessions):
         if not events:
@@ -691,6 +724,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         band_stats = {}  # pair -> band -> [exposed, ref_a, ref_b]
         soft_stats = {}  # same, fractional membership
         soft_entropy = {}  # pair -> [entropy sum, known events]
+        soft_split = {}  # pair -> sum of w(1-w), known events
         for ts, ev in outcome_events:
             if ts > session_start:
                 break
@@ -739,6 +773,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                                 + (1.0 - easy_w) * math.log2(
                                     1.0 - easy_w))
                         ent[1] += 1
+                        soft_split[pair] = soft_split.get(
+                            pair, 0.0) + easy_w * (1.0 - easy_w)
                     for sband, share in shares:
                         if share <= 0.0:
                             continue
@@ -751,6 +787,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         excess_counts, expected_counts = {}, {}
         strat_excess, strat_expected, strat_bands = {}, {}, {}
         soft_excess, soft_expected, soft_bands = {}, {}, {}
+        split_excess, split_expected = {}, {}
+        split_correction = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -791,6 +829,22 @@ def credibility_from_sessions(sessions, outcomes=(),
             soft_excess[pair] = max(
                 0.0, fault_counts.get(pair, 0)
                 - soft_expected[pair])
+            # Split-dilution correction: co-membership
+            # covariance w(1-w) x pooled rate, capped so
+            # corrected expected never exceeds stratified
+            # (never more relief than stratified); zero
+            # when soft already sits above stratified.
+            raw_correction = (soft_split.get(pair, 0.0)
+                              * pooled_rate)
+            correction = max(0.0, min(
+                raw_correction,
+                strat_expected[pair] - soft_expected[pair]))
+            split_correction[pair] = correction
+            split_expected[pair] = (soft_expected[pair]
+                                    + correction)
+            split_excess[pair] = max(
+                0.0, fault_counts.get(pair, 0)
+                - split_expected[pair])
         prior_exp = {s: _correlation_stats(
             slot(s), dissent_pairs, excess_counts)
             for s in seen_sources}
@@ -813,11 +867,18 @@ def credibility_from_sessions(sessions, outcomes=(),
             for s in seen_sources}
         prior_co_soft = {s: dict(slot(s)["co_soft"])
                          for s in seen_sources}
+        prior_split = {s: _correlation_stats(
+            slot(s), dissent_pairs, split_excess)
+            for s in seen_sources}
+        prior_co_split = {s: dict(slot(s)["co_split"])
+                          for s in seen_sources}
         prior_strat_counts = {}
         prior_strat_bands = {}
         prior_soft_counts = {}
         prior_soft_bands = {}
         prior_soft_entropy = {}
+        prior_split_counts = {}
+        prior_split_correction = {}
         for s in seen_sources:
             witnesses_s = list(
                 slot(s)["corr_witness_sessions"])
@@ -844,6 +905,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                         for pair in pairs_s)
             prior_soft_entropy[s] = (ent_sum / ent_n
                                      if ent_n else 0.0)
+            prior_split_counts[s] = sum(
+                split_expected.get(pair, 0.0)
+                for pair in pairs_s)
+            prior_split_correction[s] = sum(
+                split_correction.get(pair, 0.0)
+                for pair in pairs_s)
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -1197,6 +1264,35 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["soft_paid"][partner] = (
                     t["soft_paid"].get(partner, 0.0) + soft_paid)
                 t["soft_credit"] += soft_paid
+                # Split twin: same slice, dilution-corrected
+                # expected (co-membership covariance added,
+                # capped at stratified).
+                split_rho, split_n_eff, split_total = \
+                    prior_split.get(partner, (0.0, 0.0, 0.0))
+                split_independent = max(
+                    0.0, split_total
+                    - prior_co_split.get(partner, {}).get(
+                        source, 0.0))
+                split_weight = ((split_independent + 1)
+                                / (split_independent + 3))
+                t["split_weights"][partner] = split_weight
+                t["split_rho"][partner] = split_rho
+                t["split_n_eff"][partner] = split_n_eff
+                t["split_counts"][partner] = \
+                    prior_split_counts.get(partner, 0.0)
+                t["split_correction"][partner] = \
+                    prior_split_correction.get(partner, 0.0)
+                t["split_entropy"][partner] = \
+                    prior_soft_entropy.get(partner, 0.0)
+                split_room = PARTNER_CAP - t["split_paid"].get(
+                    partner, 0.0)
+                split_paid = max(
+                    0.0, min(weighted * split_weight,
+                             split_room))
+                t["split_paid"][partner] = (
+                    t["split_paid"].get(partner, 0.0)
+                    + split_paid)
+                t["split_credit"] += split_paid
                 t["partner_sessions"][partner] = repeats + 1
 
         # Journaled dissent: every pair of sources sharing a
@@ -1250,6 +1346,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 0.0, _correlation_stats(
                     t, dissent_pairs, soft_excess)[2]
                 - prior_soft.get(source, (0.0, 0.0, 0.0))[2])
+            split_delta = max(
+                0.0, _correlation_stats(
+                    t, dissent_pairs, split_excess)[2]
+                - prior_split.get(source, (0.0, 0.0, 0.0))[2])
             co = t["co_sessions"]
             co_sub = t["co_substance"]
             co_wit = t["co_witness_substance"]
@@ -1259,6 +1359,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             co_exp = t["co_exp"]
             co_strat = t["co_strat"]
             co_soft = t["co_soft"]
+            co_split = t["co_split"]
             for other in seen_sources - {source}:
                 co[other] = co.get(other, 0) + 1
                 co_sub[other] = (co_sub.get(other, 0.0)
@@ -1277,6 +1378,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                                    + strat_delta)
                 co_soft[other] = (co_soft.get(other, 0.0)
                                   + soft_delta)
+                co_split[other] = (co_split.get(other, 0.0)
+                                   + split_delta)
 
     for outcome in outcomes:
         source = outcome["source"]
@@ -1325,7 +1428,9 @@ def credibility_from_sessions(sessions, outcomes=(),
                     continue  # relabel gains nothing; own record
                 forgiven = 0.0
                 if inheritance_forgiveness:
-                    banked = (ct["soft_credit"]
+                    banked = (ct["split_credit"]
+                              if split_dilution_correction
+                              else ct["soft_credit"]
                               if soft_band_membership
                               else ct["strat_credit"]
                               if difficulty_stratified_baseline
@@ -1546,6 +1651,39 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                 for p, w in sorted(
                                                                     ct["soft_entropy"]
                                                                     .items())}
+                                                            if split_dilution_correction:
+                                                                cand["split_dilution_banked"] = \
+                                                                    round(ct["split_credit"], 4)
+                                                                cand["split_dilution_weights"] = {
+                                                                    p: round(w, 4)
+                                                                    for p, w in sorted(
+                                                                        ct["split_weights"]
+                                                                        .items())}
+                                                                cand["split_dilution_rho"] = {
+                                                                    p: round(w, 4)
+                                                                    for p, w in sorted(
+                                                                        ct["split_rho"]
+                                                                        .items())}
+                                                                cand["split_dilution_n_eff"] = {
+                                                                    p: round(w, 4)
+                                                                    for p, w in sorted(
+                                                                        ct["split_n_eff"]
+                                                                        .items())}
+                                                                cand["split_dilution_expected"] = {
+                                                                    p: round(w, 4)
+                                                                    for p, w in sorted(
+                                                                        ct["split_counts"]
+                                                                        .items())}
+                                                                cand["split_dilution_correction"] = {
+                                                                    p: round(w, 4)
+                                                                    for p, w in sorted(
+                                                                        ct["split_correction"]
+                                                                        .items())}
+                                                                cand["split_dilution_entropy"] = {
+                                                                    p: round(w, 4)
+                                                                    for p, w in sorted(
+                                                                        ct["split_entropy"]
+                                                                        .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -1582,6 +1720,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["difficulty_stratified_baseline"] = True
     if soft_band_membership:
         report["soft_band_membership"] = True
+    if split_dilution_correction:
+        report["split_dilution_correction"] = True
     return report
 
 

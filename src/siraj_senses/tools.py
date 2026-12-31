@@ -747,6 +747,10 @@ def tool_schemas():
          "membership (easy 1 at d<=1/6 to 0 at d>=1/2), "
          "fractional band counts, entropy reported, so "
          "one bystander verdict reprices continuously. "
+         "split_dilution_correction=true (needs soft) "
+         "adds the co-membership covariance w(1-w) x "
+         "pooled rate so soft expected cannot dip below "
+         "both crisp endpoints, capped at stratified. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1721,6 +1725,13 @@ def dispatch(name, args=None, senses=None):
                         return {"error": "bad_request",
                                 "hint": "soft_band_membership "
                                         "must be true or false"}
+                    split = args.get(
+                        "split_dilution_correction", False)
+                    if not isinstance(split, bool):
+                        return {"error": "bad_request",
+                                "hint": "split_dilution_"
+                                        "correction must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1736,7 +1747,8 @@ def dispatch(name, args=None, senses=None):
                         expected_coincidence_baseline=baseline,
                         difficulty_stratified_baseline=(
                             stratified),
-                        soft_band_membership=soft)
+                        soft_band_membership=soft,
+                        split_dilution_correction=split)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

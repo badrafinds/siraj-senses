@@ -1,5 +1,29 @@
 # Changelog
 ## Unreleased
+- **Split-dilution correction** (run #113): soft band
+  splitting dilutes each band's product term, so soft
+  expected dips below both crisp endpoints at the
+  borderline (0.375 < easy 0.4 < hard 0.6667) -- an
+  interpolation outside the interval it interpolates.
+  The same evidence counted in two bands is perfectly
+  correlated, not independent (partial-membership models:
+  fractional membership is not two fractional
+  observations). `split_dilution_correction=True`
+  (default off = soft exactly, needs it) adds the
+  co-membership covariance term, sum over
+  known-difficulty events of w(1-w) x pooled per-event
+  rate, capped so corrected expected never exceeds the
+  stratified expected -- never more relief than
+  stratified, never less than soft. Borderline:
+  +4 x 0.25 x 0.05 = +0.05, expected 0.425 between the
+  endpoints, rho 0.415; crossing the edge is monotone
+  (0.4 -> 0.425 -> 0.6667) instead of dipping;
+  all-borderline lands exactly on stratified (0.6667,
+  correction 0.1667); far from the edge and unknown
+  difficulty are soft exactly, correction 0. Correction
+  and entropy reported beside the soft bank; wired
+  through journal.credibility + senses_credibility.
+  Example 112. Tests 1085 -> 1092.
 - **Prime-recency gradient** (run #112): priming was
   binary one-turn-back, but the lexical boost decays
   with lag while abstract priming persists (Branigan
