@@ -1,5 +1,23 @@
 # Changelog
 ## Unreleased
+- **Known-only pooled rate** (run #123): padding
+  still moved pooled_rate itself -- unknown clean
+  events diluted it, so known-weighted shrunk still
+  fell on padding alone. `known_only_pooled_rate=
+  True` (default off = known-exposure exactly,
+  needs it): pooled_known is the same expected-
+  coincidence shrink over known-difficulty events
+  only, unknown in neither numerator nor
+  denominator, floored at split, capped at
+  stratified. Low-fault + 63 pair-only clean
+  events: known-weighted shrunk 0.0224, known-only
+  shrunk 0.0346 -- the unpadded value exactly
+  (pooled_known 0.0159, ov_n 7, n_info 1.8739,
+  sep_eff 0.4837, w 0.5163); any pad size same
+  shrunk; all-known fixtures match known-exposure
+  exactly; identical/no-known unchanged. Wired
+  through journal.credibility + senses_credibility.
+  Example 122. Tests 1155 -> 1162.
 - **Known-exposure shrink weight** (run #122):
   exposed counts unknown-difficulty events that say
   nothing about band separation, so a pair thick in

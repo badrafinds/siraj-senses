@@ -459,6 +459,24 @@ no known events -> shrunk is the 0.1 prior exactly.
 Reported as ``overlap_separation_known_exposure``
 (ov_n) beside the shrunk value; off is
 shrunk-pooled exactly.
+
+``known_only_pooled_rate=True`` (needs
+``known_exposure_shrink_weight``): padding still
+moves pooled_rate itself -- unknown clean events
+dilute it, so known-weighted shrunk still falls on
+padding alone. Price the shrink from a pooled rate
+computed over known-difficulty events only:
+expected_known = k_a x k_b / k_exp shrunk by
+k_exp/(k_exp+2) (same expected-coincidence shrink),
+pooled_known = expected_known / k_exp, unknown
+events in neither numerator nor denominator.
+All-known journals are known-exposure exactly;
+no known events -> pooled_known is the 0.1 prior.
+Reported as ``overlap_separation_pooled_known``
+beside the shrunk value; off is known-exposure
+exactly. Complete-case exclusion is not neutral
+when missingness is informative, so the known
+share stays visible beside it (known_exposure).
 """
 import math
 import time
@@ -634,7 +652,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               rate_variance_priced_separation=False,
                               pooled_relative_mass_threshold=False,
                               shrunk_pooled_threshold=False,
-                              known_exposure_shrink_weight=False):
+                              known_exposure_shrink_weight=False,
+                              known_only_pooled_rate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -771,6 +790,13 @@ def credibility_from_sessions(sessions, outcomes=(),
             not shrunk_pooled_threshold:
         raise ValueError("known_exposure_shrink_weight "
                          "needs shrunk_pooled_threshold")
+    if not isinstance(known_only_pooled_rate, bool):
+        raise ValueError("known_only_pooled_rate "
+                         "must be a bool")
+    if known_only_pooled_rate and \
+            not known_exposure_shrink_weight:
+        raise ValueError("known_only_pooled_rate needs "
+                         "known_exposure_shrink_weight")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -877,6 +903,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_mass_threshold": {},
             "overlap_separation_pooled_shrunk": {},
             "overlap_separation_known_exposure": {},
+            "overlap_separation_pooled_known": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1041,6 +1068,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_threshold = {}
         overlap_sep_pooled_shrunk = {}
         overlap_sep_known_exposure = {}
+        overlap_sep_pooled_known = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1181,7 +1209,28 @@ def credibility_from_sessions(sessions, outcomes=(),
             shrink_n = (ov_n
                         if known_exposure_shrink_weight
                         else exposed)
-            pooled_shrunk = ((shrink_n * pooled_rate
+            # Known-only pooled: same expected-
+            # coincidence shrink over known-difficulty
+            # events only; unknown padding dilutes
+            # neither numerator nor denominator.
+            k_exp = sum(band_stats.get(pair, {}).get(
+                band, [0, 0, 0])[0]
+                for band in ("easy", "hard"))
+            k_a = sum(band_stats.get(pair, {}).get(
+                band, [0, 0, 0])[1]
+                for band in ("easy", "hard"))
+            k_b = sum(band_stats.get(pair, {}).get(
+                band, [0, 0, 0])[2]
+                for band in ("easy", "hard"))
+            pooled_known = (
+                k_a * k_b / k_exp / (k_exp + 2.0)
+                if k_exp else 0.1)
+            overlap_sep_pooled_known[pair] = \
+                pooled_known
+            priced_pooled = (pooled_known
+                             if known_only_pooled_rate
+                             else pooled_rate)
+            pooled_shrunk = ((shrink_n * priced_pooled
                               + 2.0 * 0.1)
                              / (shrink_n + 2.0))
             overlap_sep_pooled_shrunk[pair] = \
@@ -1279,6 +1328,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_threshold = {}
         prior_overlap_sep_pooled_shrunk = {}
         prior_overlap_sep_known_exposure = {}
+        prior_overlap_sep_pooled_known = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1384,6 +1434,11 @@ def credibility_from_sessions(sessions, outcomes=(),
                 sum(overlap_sep_known_exposure.get(
                     pair, 0)
                     for pair in pairs_s))
+            prior_overlap_sep_pooled_known[s] = (
+                sum(overlap_sep_pooled_known.get(pair, 0.0)
+                    * soft_overlap.get(pair, [0.0, 0])[1]
+                    for pair in pairs_s) / sep_n
+                if sep_n else 0.0)
         for source in seen_sources:
             slot(source)["sessions"] += 1
         fused = fuse(events, sense_credit=unique_proof
@@ -1846,6 +1901,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                     partner] = \
                     prior_overlap_sep_known_exposure.get(
                         partner, 0)
+                t["overlap_separation_pooled_known"][
+                    partner] = \
+                    prior_overlap_sep_pooled_known.get(
+                        partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
                 overlap_room = PARTNER_CAP - t[
@@ -2404,6 +2463,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_known_exposure"]
                                                                                                 .items())}
+                                                                                    if known_only_pooled_rate:
+                                                                                        cand["overlap_separation_pooled_known"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_pooled_known"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2458,6 +2523,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["shrunk_pooled_threshold"] = True
     if known_exposure_shrink_weight:
         report["known_exposure_shrink_weight"] = True
+    if known_only_pooled_rate:
+        report["known_only_pooled_rate"] = True
     return report
 
 

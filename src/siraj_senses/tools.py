@@ -785,6 +785,10 @@ def tool_schemas():
          "shrunk) weights that shrink by known-"
          "difficulty exposure only, so unknown-"
          "difficulty padding cannot buy relief. "
+         "known_only_pooled_rate=true (needs "
+         "known_exposure) prices that shrink from a "
+         "pooled rate over known-difficulty events "
+         "only, so unknown padding cannot dilute it. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1828,6 +1832,13 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "known_exposure_"
                                         "shrink_weight must "
                                         "be true or false"}
+                    known_only = args.get(
+                        "known_only_pooled_rate", False)
+                    if not isinstance(known_only, bool):
+                        return {"error": "bad_request",
+                                "hint": "known_only_"
+                                        "pooled_rate must "
+                                        "be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1857,7 +1868,8 @@ def dispatch(name, args=None, senses=None):
                             pooled_rel),
                         shrunk_pooled_threshold=shrunk,
                         known_exposure_shrink_weight=(
-                            known_exp))
+                            known_exp),
+                        known_only_pooled_rate=known_only)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
