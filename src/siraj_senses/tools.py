@@ -805,6 +805,11 @@ def tool_schemas():
          "pattern at max(0.1, its own observed "
          "joint-fault rate), so faulting with no "
          "bystanders costs more than the prior. "
+         "one_sided_unknown_shadow=true (needs "
+         "unknown_pattern) also prices solo faulting "
+         "in the unknown band at half weight, so a "
+         "sense faulting alone with a clean partner "
+         "costs above the prior too. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1878,6 +1883,15 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "unknown_pattern_"
                                         "fault_delta must "
                                         "be true or false"}
+                    solo_shadow = args.get(
+                        "one_sided_unknown_"
+                        "shadow", False)
+                    if not isinstance(solo_shadow, bool):
+                        return {"error": "bad_request",
+                                "hint": "one_sided_"
+                                        "unknown_shadow "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1912,7 +1926,9 @@ def dispatch(name, args=None, senses=None):
                         missingness_share_priced_prior=(
                             miss_share),
                         unknown_pattern_fault_delta=(
-                            unk_delta))
+                            unk_delta),
+                        one_sided_unknown_shadow=(
+                            solo_shadow))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

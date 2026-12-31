@@ -152,6 +152,7 @@ missing and what it would unlock instead of faking a result
 - [122_known_only_pooled.py](122_known_only_pooled.py) — known-only pooled rate: shrink priced from pooled_known over known-difficulty events only; +63 unknown padding shrunk stays 0.0346 exactly, all-known exact
 - [123_missingness_share.py](123_missingness_share.py) — missingness-share priced prior: unknown share priced at the 0.1 prior (pattern-mixture); +63 unknown s 0.8986 priced 0.0915 shrunk 0.0934, all-known exact
 - [124_unknown_pattern_delta.py](124_unknown_pattern_delta.py) — unknown-pattern fault delta: unknown pattern priced at max(0.1, its observed joint-fault rate); +7 fault unknown rate 0.7778 priced 0.3968, clean padding floor exact
+- [125_one_sided_shadow.py](125_one_sided_shadow.py) — one-sided unknown shadow: solo faulting in the unknown band priced at half weight above the prior; +7 solo unknown shadow 0.7778 priced 0.2024, joint/clean exact
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the

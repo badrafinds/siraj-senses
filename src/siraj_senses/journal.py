@@ -145,7 +145,8 @@ class EventJournal:
                     known_exposure_shrink_weight=False,
                     known_only_pooled_rate=False,
                     missingness_share_priced_prior=False,
-                    unknown_pattern_fault_delta=False):
+                    unknown_pattern_fault_delta=False,
+                    one_sided_unknown_shadow=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -192,7 +193,9 @@ class EventJournal:
             missingness_share_priced_prior=(
                 missingness_share_priced_prior),
             unknown_pattern_fault_delta=(
-                unknown_pattern_fault_delta))
+                unknown_pattern_fault_delta),
+            one_sided_unknown_shadow=(
+                one_sided_unknown_shadow))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

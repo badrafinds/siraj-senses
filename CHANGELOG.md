@@ -1,5 +1,29 @@
 # Changelog
 ## Unreleased
+- **One-sided unknown shadow** (run #126):
+  u_a x u_b priced only joint unknown faults; a
+  sense faulting alone in the unknown band while
+  its partner stays clean is discordant-pair
+  evidence (McNemar: only discordant pairs carry
+  differential information) priced at the flat
+  prior. `one_sided_unknown_shadow=True` (default
+  off = unknown-pattern exactly, needs it):
+  solo_shadow = max(u_a, u_b) / (u_exp + 2) x
+  partner-clean share, priced_unknown = max(0.1,
+  unknown_rate, 0.5 x solo_shadow), floored at
+  split, capped at stratified. Low-fault + 7
+  unknown solo faults: solo_shadow 0.7778, priced
+  0.2024, shrunk 0.1796, t capped 0.1, n_info
+  1.0084, sep_eff 0.3352 (unknown-pattern alone
+  priced 0.0579; joint equivalent 0.3968 -- solo
+  half-weight, never joint); joint faults
+  unchanged (clean share zero); clean +63 padding
+  keeps floor exactly (priced 0.0915); monotone
+  in solo pad (1/7/63 -> 0.0347/0.2024/0.4385);
+  all-known exact; identical/no-known unchanged.
+  Wired through journal.credibility +
+  senses_credibility. Example 125. Tests
+  1186 -> 1194.
 - **Maintenance: share-check a whole folder** (2026-12-31):
   rescued stranded uncommitted work (`share_check_tree`,
   ~5h old in the shared tree while main moved 5 commits
