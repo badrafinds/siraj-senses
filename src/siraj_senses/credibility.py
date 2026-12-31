@@ -549,6 +549,18 @@ alternating (b = c) solo term zero so priced is
 unknown-pattern exactly, joint/clean/all-known exact.
 Reported as ``overlap_separation_discordant_asymmetry``
 beside solo_shadow; off is one-sided exactly.
+
+``exact_sign_evidence_shadow=True`` (needs
+``discordant_asymmetry_shadow``): asymmetry |b - c|/(b + c)
+is scale-blind -- b=1,c=0 and b=20,c=0 both score 1, yet
+exact McNemar evidence lives in the discordant count
+m = b + c too. Scale the solo term further by
+w = 1 - p, p = min(1, 2 x P(X <= min(b, c))) for
+X ~ Binomial(m, 1/2) (exact two-sided sign test, log-sum
+stable): one discordant pair proves nothing (w = 0),
+b=7,c=0 keeps w = 0.9844, alternating b = c gives w = 0.
+Reported as ``overlap_separation_sign_evidence`` beside
+asymmetry; off is discordant-asymmetry exactly.
 """
 import math
 import time
@@ -729,7 +741,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               missingness_share_priced_prior=False,
                               unknown_pattern_fault_delta=False,
                               one_sided_unknown_shadow=False,
-                              discordant_asymmetry_shadow=False):
+                              discordant_asymmetry_shadow=False,
+                              exact_sign_evidence_shadow=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -907,6 +920,14 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError("discordant_asymmetry_shadow "
                          "needs "
                          "one_sided_unknown_shadow")
+    if not isinstance(exact_sign_evidence_shadow, bool):
+        raise ValueError("exact_sign_evidence_shadow "
+                         "must be a bool")
+    if exact_sign_evidence_shadow and \
+            not discordant_asymmetry_shadow:
+        raise ValueError("exact_sign_evidence_shadow "
+                         "needs "
+                         "discordant_asymmetry_shadow")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1019,6 +1040,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_unknown_rate": {},
             "overlap_separation_solo_shadow": {},
             "overlap_separation_discordant_asymmetry": {},
+            "overlap_separation_sign_evidence": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1196,6 +1218,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_unknown_rate = {}
         overlap_sep_solo_shadow = {}
         overlap_sep_asymmetry = {}
+        overlap_sep_sign_evidence = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1389,10 +1412,30 @@ def credibility_from_sessions(sessions, outcomes=(),
             asymmetry = (abs(solo_a - solo_b) / discordant
                          if discordant else 0.0)
             overlap_sep_asymmetry[pair] = asymmetry
+            # Exact sign evidence: w = 1 - exact
+            # two-sided sign p over discordant pairs.
+            sign_evidence = 0.0
+            if discordant:
+                k = min(solo_a, solo_b)
+                logs = [math.lgamma(discordant + 1)
+                        - math.lgamma(i + 1)
+                        - math.lgamma(discordant - i + 1)
+                        - discordant * math.log(2.0)
+                        for i in range(k + 1)]
+                top = max(logs)
+                tail = math.exp(top) * sum(
+                    math.exp(x - top) for x in logs)
+                sign_evidence = 1.0 - min(1.0, 2.0 * tail)
+            overlap_sep_sign_evidence[pair] = \
+                sign_evidence
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
-                    * asymmetry if u_exp else 0.0)
+                    * asymmetry
+                    * (sign_evidence
+                       if exact_sign_evidence_shadow
+                       else 1.0)
+                    if u_exp else 0.0)
             overlap_sep_solo_shadow[pair] = solo_shadow
             priced_unknown = (max(0.1, unknown_rate,
                                   0.5 * solo_shadow)
@@ -1517,6 +1560,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_unknown_rate = {}
         prior_overlap_sep_solo_shadow = {}
         prior_overlap_sep_asymmetry = {}
+        prior_overlap_sep_sign_evidence = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1657,6 +1701,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_asymmetry[s] = (
                 sum(overlap_sep_asymmetry.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_sign_evidence[s] = (
+                sum(overlap_sep_sign_evidence.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2146,6 +2196,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_discordant_asymmetry"][
                     partner] = \
                     prior_overlap_sep_asymmetry.get(
+                        partner, 0.0)
+                t["overlap_separation_sign_evidence"][
+                    partner] = \
+                    prior_overlap_sep_sign_evidence.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -2740,6 +2794,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_discordant_asymmetry"]
                                                                                                 .items())}
+                                                                                    if exact_sign_evidence_shadow:
+                                                                                        cand["overlap_separation_sign_evidence"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_sign_evidence"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2804,6 +2864,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["one_sided_unknown_shadow"] = True
     if discordant_asymmetry_shadow:
         report["discordant_asymmetry_shadow"] = True
+    if exact_sign_evidence_shadow:
+        report["exact_sign_evidence_shadow"] = True
     return report
 
 

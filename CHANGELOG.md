@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Exact sign-evidence shadow** (run #128):
+  asymmetry |b - c| / (b + c) is scale-blind --
+  b=1,c=0 and b=20,c=0 both score 1.
+  `exact_sign_evidence_shadow=True` (default off =
+  discordant-asymmetry exactly, needs it) scales
+  the solo term by w = 1 - p, p = min(1, 2 x
+  P(X <= min(b, c))), X ~ Binomial(b + c, 1/2)
+  (exact two-sided sign test, log-sum stable).
+  b=1,c=0 w 0 priced 0.0264; b=7,c=0 w 0.9844,
+  shadow 0.7656, priced 0.1993; b=2,c=1 vs
+  b=20,c=10 same asymmetry 1/3, w 0 vs 0.9013;
+  alternating/joint/clean/all-known exact;
+  monotone in b holding c. Wired through
+  journal.credibility + senses_credibility.
+  Example 128. Tests 1202 -> 1210.
 - **Discordant asymmetry shadow** (run #127):
   marginal solo_shadow could not tell one-sided
   faulting from alternating solo faults (b = c).

@@ -815,6 +815,11 @@ def tool_schemas():
          "exact discordant split |b-c|/(b+c), so "
          "alternating solo faults price as "
          "unknown-pattern, not one-sided. "
+         "exact_sign_evidence_shadow=true (needs "
+         "discordant_asymmetry) further scales that "
+         "solo term by 1 minus the exact two-sided "
+         "sign p over discordant pairs, so one "
+         "discordant pair proves nothing. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1906,6 +1911,15 @@ def dispatch(name, args=None, senses=None):
                                         "asymmetry_shadow "
                                         "must be true or "
                                         "false"}
+                    sign_ev = args.get(
+                        "exact_sign_evidence_"
+                        "shadow", False)
+                    if not isinstance(sign_ev, bool):
+                        return {"error": "bad_request",
+                                "hint": "exact_sign_"
+                                        "evidence_shadow "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1944,7 +1958,9 @@ def dispatch(name, args=None, senses=None):
                         one_sided_unknown_shadow=(
                             solo_shadow),
                         discordant_asymmetry_shadow=(
-                            asym))
+                            asym),
+                        exact_sign_evidence_shadow=(
+                            sign_ev))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
