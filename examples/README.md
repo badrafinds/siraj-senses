@@ -144,6 +144,7 @@ missing and what it would unlock instead of faking a result
 - [114_kish_deflated.py](114_kish_deflated.py) — Kish-deflated band shrink: per-band n_eff = exposed − Σshare(1−share) drives thin fallback + shrink, floored at split expected; borderline hard n_eff 1 thin pooled 0.1, raw 0.269 floored to 0.425
 - [115_band_overlap.py](115_band_overlap.py) — Band-overlap blend: o = 2×mean(min(w,1−w)) blends kish expected toward pooled, floored at split, capped at stratified; borderline o 0.5 raw 0.4125 floored 0.425, spread o 0.25 1.5857 → 1.5893
 - [116_separation_overlap.py](116_separation_overlap.py) — Separation-weighted overlap: w = 1−(1−o)×sep replaces o; identical crisp raw pooled 1.6, separated crisp kish 1.5, spread sep 0.603 w 0.5478 → 1.5935
+- [117_evidence_separation.py](117_evidence_separation.py) — Evidence-weighted separation: sep_eff = sep×n_h/(n_h+2), n_h harmonic kish band n_eff; separated crisp sep 1 → 0.6667 raw 1.3, spread 0.603 → 0.3717 → 1.596
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

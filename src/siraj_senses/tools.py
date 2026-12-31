@@ -766,6 +766,10 @@ def tool_schemas():
          "the relative kish band-rate gap, so identical "
          "crisp bands blend to pooled and separated "
          "bands keep kish. "
+         "evidence_weighted_separation=true (needs "
+         "separation) shrinks sep by n_h/(n_h+2), n_h "
+         "the harmonic mean of kish band n_eff, so thin "
+         "bands cannot fake full separation on luck. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1771,6 +1775,13 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "separation_weighted_"
                                         "overlap must be true "
                                         "or false"}
+                    evidence = args.get(
+                        "evidence_weighted_separation", False)
+                    if not isinstance(evidence, bool):
+                        return {"error": "bad_request",
+                                "hint": "evidence_weighted_"
+                                        "separation must be true "
+                                        "or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1791,7 +1802,9 @@ def dispatch(name, args=None, senses=None):
                         kish_deflated_band_shrink=kish,
                         band_overlap_blend=overlap,
                         separation_weighted_overlap=(
-                            separation))
+                            separation),
+                        evidence_weighted_separation=(
+                            evidence))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

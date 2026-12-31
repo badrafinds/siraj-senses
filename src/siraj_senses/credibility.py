@@ -373,6 +373,24 @@ still floor at split, cap at stratified). No
 known-difficulty events: w=0, untouched. Reported as
 ``overlap_separation`` + ``overlap_blend_weight`` beside
 the coefficient; off is overlap exactly.
+
+``evidence_weighted_separation=True`` (needs
+``separation_weighted_overlap``): sep from thin bands is
+noisy -- two events can fake sep=1 (one band clean by
+luck) and fully protect kish from the pooled blend.
+Empirical-Bayes shrinkage says small samples shrink
+more toward the pooled mean; here the separation itself
+shrinks: sep_eff = sep x n_h/(n_h+2), n_h the harmonic
+mean of the kish band n_eff values (harmonic, so the
+thinner band dominates -- separation evidence is only
+as strong as its weaker band; same +2 shrink shape as
+everywhere else). Thick separated bands keep sep ~1;
+thin separated bands blend partway to pooled instead of
+earning full protection on luck. Identical bands sep 0
+unchanged; no known events untouched. Reported as
+``overlap_separation_effective`` +
+``overlap_separation_n_h`` beside sep; off is
+separation exactly.
 """
 import math
 import time
@@ -543,7 +561,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               split_dilution_correction=False,
                               kish_deflated_band_shrink=False,
                               band_overlap_blend=False,
-                              separation_weighted_overlap=False):
+                              separation_weighted_overlap=False,
+                              evidence_weighted_separation=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -644,6 +663,13 @@ def credibility_from_sessions(sessions, outcomes=(),
             not band_overlap_blend:
         raise ValueError("separation_weighted_overlap needs "
                          "band_overlap_blend")
+    if not isinstance(evidence_weighted_separation, bool):
+        raise ValueError("evidence_weighted_separation "
+                         "must be a bool")
+    if evidence_weighted_separation and \
+            not separation_weighted_overlap:
+        raise ValueError("evidence_weighted_separation needs "
+                         "separation_weighted_overlap")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -744,6 +770,8 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_raw_counts": {},
             "overlap_pooled_counts": {},
             "overlap_separation": {},
+            "overlap_separation_effective": {},
+            "overlap_separation_n_h": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -903,6 +931,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_coefficient, overlap_raw_expected = {}, {}
         overlap_pooled_expected = {}
         overlap_separation, overlap_blend_weight = {}, {}
+        overlap_sep_eff, overlap_sep_n_h = {}, {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1014,8 +1043,24 @@ def credibility_from_sessions(sessions, outcomes=(),
             else:
                 sep = 0.0
             overlap_separation[pair] = sep
+            # Evidence weight: harmonic mean of kish band
+            # n_eff, thinner band dominates; sep shrinks
+            # by n_h/(n_h+2) so thin bands cannot fake
+            # full separation on luck.
+            n_easy = k_neff.get("easy", 0.0)
+            n_hard = k_neff.get("hard", 0.0)
+            if ov_n and n_easy > 0 and n_hard > 0:
+                n_h = 2.0 / (1.0 / n_easy + 1.0 / n_hard)
+            else:
+                n_h = 0.0
+            overlap_sep_n_h[pair] = n_h
+            sep_eff = sep * n_h / (n_h + 2.0)
+            overlap_sep_eff[pair] = sep_eff
             if separation_weighted_overlap and ov_n:
-                weight = 1.0 - (1.0 - coeff) * sep
+                used_sep = (sep_eff
+                            if evidence_weighted_separation
+                            else sep)
+                weight = 1.0 - (1.0 - coeff) * used_sep
             else:
                 weight = coeff
             overlap_blend_weight[pair] = weight
@@ -1082,6 +1127,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_raw = {}
         prior_overlap_pooled = {}
         prior_overlap_separation = {}
+        prior_overlap_sep_eff = {}
+        prior_overlap_sep_n_h = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1155,6 +1202,16 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if sep_n else 0.0)
             prior_overlap_weight[s] = (
                 sum(overlap_blend_weight.get(pair, 0.0)
+                    * soft_overlap.get(pair, [0.0, 0])[1]
+                    for pair in pairs_s) / sep_n
+                if sep_n else 0.0)
+            prior_overlap_sep_eff[s] = (
+                sum(overlap_sep_eff.get(pair, 0.0)
+                    * soft_overlap.get(pair, [0.0, 0])[1]
+                    for pair in pairs_s) / sep_n
+                if sep_n else 0.0)
+            prior_overlap_sep_n_h[s] = (
+                sum(overlap_sep_n_h.get(pair, 0.0)
                     * soft_overlap.get(pair, [0.0, 0])[1]
                     for pair in pairs_s) / sep_n
                 if sep_n else 0.0)
@@ -1601,6 +1658,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                     prior_overlap_separation.get(partner, 0.0)
                 t["overlap_blend_weight"][partner] = \
                     prior_overlap_weight.get(partner, 0.0)
+                t["overlap_separation_effective"][partner] = \
+                    prior_overlap_sep_eff.get(partner, 0.0)
+                t["overlap_separation_n_h"][partner] = \
+                    prior_overlap_sep_n_h.get(partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
                 overlap_room = PARTNER_CAP - t[
@@ -2124,6 +2185,17 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                 for p, w in sorted(
                                                                                     ct["overlap_blend_weight"]
                                                                                     .items())}
+                                                                            if evidence_weighted_separation:
+                                                                                cand["overlap_separation_effective"] = {
+                                                                                    p: round(w, 4)
+                                                                                    for p, w in sorted(
+                                                                                        ct["overlap_separation_effective"]
+                                                                                        .items())}
+                                                                                cand["overlap_separation_n_h"] = {
+                                                                                    p: round(w, 4)
+                                                                                    for p, w in sorted(
+                                                                                        ct["overlap_separation_n_h"]
+                                                                                        .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2168,6 +2240,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["band_overlap_blend"] = True
     if separation_weighted_overlap:
         report["separation_weighted_overlap"] = True
+    if evidence_weighted_separation:
+        report["evidence_weighted_separation"] = True
     return report
 
 

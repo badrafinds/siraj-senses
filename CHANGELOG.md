@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Evidence-weighted separation** (run #118): sep from thin
+  bands is noisy -- one band clean by luck fakes sep=1 and
+  fully protects kish from the pooled blend (empirical-Bayes
+  shrinkage: small samples shrink more toward the pooled
+  mean). `evidence_weighted_separation=True` (default off =
+  separation exactly, needs it): sep_eff = sep x n_h/(n_h+2),
+  n_h the harmonic mean of kish band n_eff (thinner band
+  dominates), blend weight uses sep_eff, floored at split,
+  capped at stratified. Separated crisp sep 1 n_eff 4/4 ->
+  sep_eff 0.6667 w 0.3333 raw 1.3 (floor holds 1.5);
+  borderline n_eff 5/1 -> n_h 1.6667 sep_eff 0.1963 w
+  0.9019 raw 0.4025 floored 0.425; spread sep 0.603 ->
+  0.3717 w 0.7212 expected 1.5935 -> 1.596 toward pooled
+  1.6, rho 0.4044 -> 0.4043; identical/all-borderline/
+  no-known unchanged. Effective sep + n_h reported. Wired
+  through journal.credibility + senses_credibility.
+  Example 117. Tests 1120 -> 1127.
 - **Separation-weighted overlap** (run #117): overlap prices
   shared membership, not whether band rates differ -- crisp
   bands with identical rates earned full stratification,
