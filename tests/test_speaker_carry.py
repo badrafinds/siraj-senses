@@ -3876,5 +3876,177 @@ class OfferOverlapPrimeRecency(unittest.TestCase):
             (0.017, 0.2, {"car": 2}))
 
 
+class OfferOverlapPrimeInterference(unittest.TestCase):
+    # soft_probe_repair_offer_overlap_prime_interference:
+    # lag is intervening material, not turn count (Deacon
+    # et al. 2004 intervening-item paradigm), so effective
+    # distance d_eff = d + intervening_words/20 capped at
+    # d+1, multiplier 1 - 0.5**d_eff.
+    def setUp(self):
+        base = CumulativeProbeReceipts()
+        self.hist = base.hist
+        self.kw = base.kw
+
+    def run_interference(self, uptake, prime=None, dist=1,
+                         filler_words=None,
+                         interference=True):
+        texts = [(0.15, "A returns"),
+                 (0.0, "you mean the big red car?"),
+                 (0.15, uptake)]
+        h = self.hist([d for d, _ in texts])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, (_, text) in zip(a_idx, texts):
+            h[i]["text"] = text
+        if prime is not None:
+            h[a_idx[1] - dist]["text"] = prime
+            if filler_words is not None:
+                h[a_idx[1] - 1]["text"] = " ".join(
+                    f"filler{i}"
+                    for i in range(filler_words))
+        plan = context_carry_plan(
+            h, **self.kw(
+                soft_probe_cumulative=True,
+                soft_probe_allowance=0.05,
+                soft_probe_drain=True,
+                soft_probe_escrow=True,
+                soft_probe_escrow_content_gate=True,
+                soft_probe_correction_charge=True,
+                soft_probe_repair_grading=True,
+                soft_probe_repair_escalation=True,
+                soft_probe_repair_trajectory=True,
+                soft_probe_repair_offer=True,
+                soft_probe_repair_offer_overlap=True,
+                soft_probe_repair_offer_overlap_rarity=True,
+                soft_probe_repair_offer_overlap_priming=True,
+                soft_probe_repair_offer_overlap_prime_recency=True,
+                soft_probe_repair_offer_overlap_prime_interference=interference))
+        return [(e["bank_probe_correction_charge"],
+                 e["bank_probe_repair_offer_settlement"],
+                 e["bank_probe_repair_offer_overlap"],
+                 e["bank_probe_repair_offer_overlap_weighted"],
+                 e["bank_probe_repair_offer_primed"],
+                 e["bank_probe_repair_offer_prime_distances"],
+                 e["bank_probe_repair_offer_prime_interference"])
+                for e in plan
+                if e["bank_probe_workload"] is not None]
+
+    def test_distance_one_is_recency_exactly(self):
+        # No intervening turn at d=1: interference 0,
+        # f_w 0.143 exactly as priming/recency.
+        got = self.run_interference(
+            "yes the car is here now please",
+            prime="the car outside", dist=1)
+        self.assertEqual(
+            got[2], (0.018, "partial", 0.333, 0.143,
+                     ["car"], {"car": 1}, {"car": 0}))
+
+    def test_short_filler_prices_near_recency(self):
+        # d=2, one intervening word: d_eff 2.05,
+        # f_w 0.202, just above recency's 0.2.
+        got = self.run_interference(
+            "yes the car is here now please",
+            prime="the car outside", dist=2)
+        self.assertEqual(
+            got[2], (0.017, "partial", 0.333, 0.202,
+                     ["car"], {"car": 2}, {"car": 1}))
+
+    def test_long_filler_one_step_weaker(self):
+        # d=2, 20 intervening words: d_eff capped at 3,
+        # f_w 0.226 -- the d=3 price, distance still 2.
+        got = self.run_interference(
+            "yes the car is here now please",
+            prime="the car outside", dist=2,
+            filler_words=20)
+        self.assertEqual(
+            got[2], (0.016, "partial", 0.333, 0.226,
+                     ["car"], {"car": 2}, {"car": 20}))
+
+    def test_cap_never_crosses_next_integer(self):
+        # 100 intervening words price exactly as 20:
+        # interference weakens the echo discount by at
+        # most one step, never past it.
+        got = self.run_interference(
+            "yes the car is here now please",
+            prime="the car outside", dist=2,
+            filler_words=100)
+        self.assertEqual(
+            (got[2][0], got[2][3], got[2][6]),
+            (0.016, 0.226, {"car": 100}))
+
+    def test_off_is_recency_exactly(self):
+        # Same long filler, interference off: recency
+        # f_w 0.2 and no interference report.
+        got = self.run_interference(
+            "yes the car is here now please",
+            prime="the car outside", dist=2,
+            filler_words=20, interference=False)
+        self.assertEqual(
+            got[2], (0.017, "partial", 0.333, 0.2,
+                     ["car"], {"car": 2}, None))
+
+    def test_no_prime_and_uniform_cancel(self):
+        got = self.run_interference(
+            "yes the car is here now please")
+        self.assertEqual(
+            got[2], (0.014, "partial", 0.333, 0.333,
+                     [], {}, {}))
+        got = self.run_interference(
+            "yes the car is here now please",
+            prime="the big red car outside", dist=2)
+        self.assertEqual(
+            got[2], (0.014, "partial", 0.333, 0.333,
+                     ["big", "car", "red"],
+                     {"big": 2, "car": 2, "red": 2},
+                     {"big": 1, "car": 1, "red": 1}))
+
+    def test_interference_alone_invalid_and_dispatch(self):
+        with self.assertRaises(ValueError):
+            context_carry_plan(
+                [],
+                soft_probe_repair_offer_overlap_prime_interference=True)
+        texts = [(0.15, "A returns"),
+                 (0.0, "you mean the big red car?"),
+                 (0.15, "yes the car is here now please")]
+        h = self.hist([d for d, _ in texts])
+        a_idx = [i for i, x in enumerate(h)
+                 if x["speaker"] == "A"][2:]
+        for i, (_, text) in zip(a_idx, texts):
+            h[i]["text"] = text
+        h[a_idx[1] - 2]["text"] = "the car outside"
+        h[a_idx[1] - 1]["text"] = " ".join(
+            f"filler{i}" for i in range(20))
+        out = dispatch("senses_context_carry", {
+            "history": h, "soft_flap_penalty": 0.25,
+            "soft_reuse_split": True,
+            "soft_probe_credit": True,
+            "soft_probe_workload": True,
+            "soft_probe_cumulative": True,
+            "soft_probe_allowance": 0.05,
+            "soft_probe_drain": True,
+            "soft_probe_escrow": True,
+            "soft_probe_escrow_content_gate": True,
+            "soft_probe_correction_charge": True,
+            "soft_probe_repair_grading": True,
+            "soft_probe_repair_escalation": True,
+            "soft_probe_repair_trajectory": True,
+            "soft_probe_repair_offer": True,
+            "soft_probe_repair_offer_overlap": True,
+            "soft_probe_repair_offer_overlap_rarity": True,
+            "soft_probe_repair_offer_overlap_priming": True,
+            "soft_probe_repair_offer_overlap_prime_recency": True,
+            "soft_probe_repair_offer_overlap_prime_interference": True})
+        judged = [e for e in out["plan"]
+                  if e["bank_probe_workload"] is not None]
+        self.assertEqual(
+            (judged[2]["bank_probe_correction_charge"],
+             judged[2][
+                 "bank_probe_repair_offer_overlap_weighted"],
+             judged[2][
+                 "bank_probe_repair_offer_prime_interference"]),
+            (0.016, 0.226, {"car": 20}))
+
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -140,6 +140,7 @@ missing and what it would unlock instead of faking a result
 - [110_soft_band.py](110_soft_band.py) — soft band membership: fuzzy easy/hard membership (1 at d<=1/6 to 0 at d>=1/2) replaces the 1/3 difficulty cliff, fractional band counts, entropy reported
 - [111_prime_recency.py](111_prime_recency.py) — prime-recency gradient: candidate token last seen d turns before the offer weighted 1 - 0.5**d (4-turn lookback, nearest only, distances reported); d=1 priming exactly, discount fades smoothly, past window rarity alone
 - [112_split_dilution.py](112_split_dilution.py) — split-dilution correction: co-membership covariance w(1-w) x pooled rate added to soft expected (capped at stratified), so borderline expected 0.425 sits between the crisp endpoints instead of dipping to 0.375; far from edge soft exactly
+- [113_prime_interference.py](113_prime_interference.py) — interference-weighted recency: effective distance d_eff = d + intervening_words/20 capped at d+1 (lag is intervening material, Deacon et al. 2004), multiplier 1 - 0.5**d_eff, words reported; d=1 recency exactly, long filler one step weaker, cap never crosses next integer
 
 The same list with longer descriptions lives in the
 [main README](../README.md#examples-all-verified-runnable).

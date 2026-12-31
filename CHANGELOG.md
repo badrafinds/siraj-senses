@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Interference-weighted recency** (run #114): the
+  prime-recency gradient counted turns, but lag in the
+  priming literature is intervening material -- an
+  unrelated intervening item disrupts priming, and the
+  effect is semantic, not passage of time (Deacon et
+  al. 2004 intervening-item paradigm; Masson 1988).
+  `soft_probe_repair_offer_overlap_prime_interference=True`
+  (default off = prime-recency exactly, needs it)
+  prices effective distance
+  d_eff = d + intervening_words/20 capped at d+1, so
+  interference never crosses the next integer's price,
+  multiplier 1 - 0.5**d_eff, intervening words (turns
+  strictly between prime and offer) reported beside
+  the distances. d=1 has no intervening turn and is
+  recency exactly (f_w 0.143, interference 0); d=2
+  with 1 intervening word f_w 0.202, with 20 words
+  the cap f_w 0.226 (the d=3 price, distance still
+  2), 100 words capped the same; uniform cancels, no
+  prime is rarity exactly. Wired through next_context
+  + senses_context_carry. Example 113.
+  Tests 1092 -> 1099.
 - **Split-dilution correction** (run #113): soft band
   splitting dilutes each band's product term, so soft
   expected dips below both crisp endpoints at the

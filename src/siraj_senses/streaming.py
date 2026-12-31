@@ -532,7 +532,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                        soft_probe_repair_offer_overlap=False,
                        soft_probe_repair_offer_overlap_rarity=False,
                        soft_probe_repair_offer_overlap_priming=False,
-                       soft_probe_repair_offer_overlap_prime_recency=False):
+                       soft_probe_repair_offer_overlap_prime_recency=False,
+                       soft_probe_repair_offer_overlap_prime_interference=False):
     """Trust-gated context carry: what may seed the next decode.
 
     Encoder-decoder ASR decodes each window conditioned on the
@@ -1204,6 +1205,27 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
     beside the primed list, which then names every
     lookback token; no token in the lookback is priming
     exactly.
+    Interference-weighted recency
+    (``soft_probe_repair_offer_overlap_prime_interference``,
+    default off = prime-recency exactly, needs it): the
+    gradient counts turns, but lag in the priming
+    literature is intervening material, not turn count --
+    an unrelated intervening item disrupts priming, and
+    the effect is semantic, not passage of time (Deacon
+    et al. 2004, intervening-item paradigm; Masson 1988).
+    A two-word continuer and a forty-word turn between
+    prime and offer decay the prime very differently, yet
+    both priced d=2. Effective distance is
+    d_eff = d + intervening_words/20, capped at d+1 so
+    interference never crosses the next integer's price,
+    multiplier 1 - 0.5**d_eff; intervening words are the
+    word occurrences in turns strictly between the prime
+    turn and the offer. d=1 has no intervening turn and
+    is recency exactly; short filler prices near recency,
+    long filler up to one step weaker. Entries report
+    ``bank_probe_repair_offer_prime_interference``
+    ({token: intervening words}) beside the distances;
+    lookup only, never a new discount past the cap.
     Soft-bank ageing (``soft_bank_decay``, default on): proof
     and freshness are different doubts, so both are priced.
     A soft tail restored near the edge of the return window
@@ -1471,6 +1493,18 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
             "soft_probe_repair_offer_overlap_prime_"
             "recency needs "
             "soft_probe_repair_offer_overlap_priming")
+    if not isinstance(
+            soft_probe_repair_offer_overlap_prime_interference,
+            bool):
+        raise ValueError(
+            "soft_probe_repair_offer_overlap_prime_"
+            "interference must be a bool")
+    if (soft_probe_repair_offer_overlap_prime_interference
+            and not soft_probe_repair_offer_overlap_prime_recency):
+        raise ValueError(
+            "soft_probe_repair_offer_overlap_prime_"
+            "interference needs "
+            "soft_probe_repair_offer_overlap_prime_recency")
     if boundary_solid_s < boundary_fragility_s:
         raise ValueError(
             "boundary_solid_s must be >= boundary_fragility_s")
@@ -1667,6 +1701,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_offer_primed":
                              None,
                          "bank_probe_repair_offer_prime_distances":
+                             None,
+                         "bank_probe_repair_offer_prime_interference":
                              None,
                          "bank_ratio": 1.0,
                          "bank_stored_ratio": 1.0,
@@ -1877,6 +1913,8 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                          "bank_probe_repair_offer_primed":
                              None,
                          "bank_probe_repair_offer_prime_distances":
+                             None,
+                         "bank_probe_repair_offer_prime_interference":
                              None,
                          "bank_ratio": round(bank_ratio, 3),
                          "bank_stored_ratio": round(
@@ -2250,6 +2288,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         weighted = overlap
                                         primed = []
                                         prime_distances = {}
+                                        prime_interference = {}
                                         if (soft_probe_repair_offer_overlap_rarity
                                                 and cand):
                                             counts = {}
@@ -2275,11 +2314,29 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                                         if t in cand}
                                                     primed = sorted(
                                                         prime_distances)
+                                                    if soft_probe_repair_offer_overlap_prime_interference:
+                                                        offer_index = pending_offer.get(
+                                                            "offer_index", index)
+                                                        prime_interference = {
+                                                            t: sum(
+                                                                len(str(history[j].get(
+                                                                    "text") or "").split())
+                                                                for j in range(
+                                                                    offer_index - d + 1,
+                                                                    offer_index)
+                                                                if 0 <= j < len(history))
+                                                            for t, d in
+                                                            prime_distances.items()}
                                                     for t, d in \
                                                             prime_distances.items():
+                                                        d_eff = d
+                                                        if soft_probe_repair_offer_overlap_prime_interference:
+                                                            d_eff = min(
+                                                                d + 1.0,
+                                                                d + prime_interference.get(t, 0) / 20.0)
                                                         raw[t] *= (
                                                             1.0
-                                                            - 0.5 ** d)
+                                                            - 0.5 ** d_eff)
                                                 else:
                                                     primed = sorted(
                                                         cand & pending_offer.get(
@@ -2338,6 +2395,11 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                                 "bank_probe_repair_offer_prime_distances"] = \
                                                 dict(sorted(
                                                     prime_distances.items()))
+                                        if soft_probe_repair_offer_overlap_prime_interference:
+                                            plan[index][
+                                                "bank_probe_repair_offer_prime_interference"] = \
+                                                dict(sorted(
+                                                    prime_interference.items()))
                                     elif (repair_grade
                                             is not None
                                             or offer_tokens
@@ -2443,6 +2505,7 @@ def context_carry_plan(history, max_gap_s=1.5, max_prompt_chars=200,
                                         probe_repair_offer[spk] = {
                                             "base": base,
                                             "held": held,
+                                            "offer_index": index,
                                             "tokens":
                                                 offer_tokens,
                                             "primed": (
@@ -2621,7 +2684,8 @@ def next_context(history, next_start, max_gap_s=1.5,
                  soft_probe_repair_offer_overlap=False,
                        soft_probe_repair_offer_overlap_rarity=False,
                        soft_probe_repair_offer_overlap_priming=False,
-                       soft_probe_repair_offer_overlap_prime_recency=False):
+                       soft_probe_repair_offer_overlap_prime_recency=False,
+                       soft_probe_repair_offer_overlap_prime_interference=False):
     """Context decision for the upcoming segment at ``next_start``.
 
     Same rules as :func:`context_carry_plan`, applied to a
@@ -2696,7 +2760,9 @@ def next_context(history, next_start, max_gap_s=1.5,
         soft_probe_repair_offer_overlap_priming=
         soft_probe_repair_offer_overlap_priming,
         soft_probe_repair_offer_overlap_prime_recency=
-        soft_probe_repair_offer_overlap_prime_recency)[-1]
+        soft_probe_repair_offer_overlap_prime_recency,
+        soft_probe_repair_offer_overlap_prime_interference=
+        soft_probe_repair_offer_overlap_prime_interference)[-1]
 
 
 def listen_stream(chunks, sample_rate=16000, transcriber=None, vad=None,

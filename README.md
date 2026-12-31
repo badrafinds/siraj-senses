@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1092 tests, 48 MCP tools, 112 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1099 tests, 48 MCP tools, 113 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -217,6 +217,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/110_soft_band.py](examples/110_soft_band.py) — soft band membership: no cliff at the difficulty edge — the stratified 1/3 edge let one bystander verdict flip an event easy/hard and reprice discontinuously; crisp bins are discontinuous estimators, fuzzy membership (Zadeh 1965) replaces the binary partition with degrees summing to 1; `soft_band_membership=True` (needs stratified) sets easy membership 1 at d<=1/6 falling linearly to 0 at d>=1/2 (50/50 at the old edge), fractional band counts, thin fractional bands at the pooled rate, unknown unchanged, mean membership entropy reported: far from the edge it is stratified exactly (easy faults 1.3333, hard faults 1.5, entropy 0), borderline double faults at d=1/3 expect 0.375 vs crisp-hard 0.6667 (rho 0.4183 vs 0.4, entropy 0.5) — splitting dilutes both bands' base rates, so a label flip never forgives; off is stratified exactly
 - [examples/111_prime_recency.py](examples/111_prime_recency.py) — prime-recency gradient: priming decays, it does not switch off — priming was binary one-turn-back, but the lexical boost decays with lag while abstract priming persists (Branigan et al. 2008; Rodd et al. 2016, word-meaning priming decays very rapidly); `soft_probe_repair_offer_overlap_prime_recency=True` (needs priming) weights a candidate token last seen d turns before the offer by 1 - 0.5**d over a 4-turn lookback, nearest occurrence only, distances reported: d=1 is priming exactly (f_w 0.143), d=2 f_w 0.2, d=3 0.226, past the window rarity alone (0.25), uniform distance cancels, no prime is rarity exactly; off is priming exactly
 - [examples/112_split_dilution.py](examples/112_split_dilution.py) — split-dilution correction: interpolation stays in bounds — soft band splitting dilutes both bands' product terms, so soft expected dips below both crisp endpoints at the borderline (0.375 < easy 0.4 < hard 0.6667); the same evidence in two bands is perfectly correlated, not independent, so `split_dilution_correction=True` (needs soft) adds the co-membership covariance sum of w(1-w) x pooled per-event rate over known-difficulty events, capped at the stratified expected: borderline +0.05 -> 0.425 between the endpoints (rho 0.415), edge crossing monotone 0.4 -> 0.425 -> 0.6667, all-borderline lands exactly on stratified, far from the edge and unknown difficulty are soft exactly; off is soft exactly
+- [examples/113_prime_interference.py](examples/113_prime_interference.py) — interference-weighted recency: lag is material, not turns — an unrelated intervening item disrupts priming semantically, not by passage of time (Deacon et al. 2004; Masson 1988), so a two-word continuer and a forty-word turn between prime and offer decay the prime differently yet both priced d=2; `soft_probe_repair_offer_overlap_prime_interference=True` (needs prime-recency) prices d_eff = d + intervening_words/20 capped at d+1, multiplier 1 - 0.5**d_eff, intervening words reported beside distances: d=1 is recency exactly (f_w 0.143, interference 0), d=2 with 1 intervening word f_w 0.202, with 20 words the cap f_w 0.226 (the d=3 price, distance still 2), 100 words capped the same, uniform cancels, no prime is rarity exactly; off is recency exactly
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
 (fusion of 300 events ≈ 4.6 ms median; local DOCX read ≈ 22 ms).
@@ -390,7 +391,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1092 tests, 48 MCP tools, 112 examples.
+1099 tests, 48 MCP tools, 113 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 
