@@ -120,11 +120,19 @@ class DocsConsistency(unittest.TestCase):
         # methods (matches unittest discovery; no imports, so
         # optional-dependency skips cannot skew it).
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        m = re.search(r"(\d+) tests, (\d+) MCP tools, "
-                      r"(\d+) examples\.", readme)
-        self.assertIsNotNone(m, "README headline counts not found")
+        # Maintenance 2026-12-31: the guard used re.search, so
+        # only the first (headline) claim was checked while the
+        # README footer repeated the counts and drifted to
+        # 1099 tests / 113 examples unnoticed. Check every
+        # claim in the file, not just the first.
+        claims = re.findall(r"(\d+) tests, (\d+) MCP tools, "
+                            r"(\d+) examples\.", readme)
+        self.assertTrue(claims, "README headline counts not found")
+        claimed = {(int(t), int(n), int(e)) for t, n, e in claims}
+        self.assertEqual(1, len(claimed),
+                         f"README count claims disagree: {claimed}")
         claimed_tests, claimed_tools, claimed_examples = (
-            int(g) for g in m.groups())
+            claimed.pop())
         actual_tests = 0
         for path in sorted((ROOT / "tests").glob("test_*.py")):
             tree = ast.parse(path.read_text(encoding="utf-8"))

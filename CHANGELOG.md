@@ -1,5 +1,11 @@
 # Changelog
 ## Unreleased
+- **Maintenance: README footer counts** (2026-12-31): the
+  footer repeated the headline counts but had drifted to
+  1099 tests / 113 examples (real: 1134 / 118). The docs
+  guard only checked the first claim (`re.search`); it now
+  checks every count claim in the README and fails if they
+  disagree with each other or with the repo.
 - **Rate-variance-priced separation** (run #119): sep_eff
   priced event count, not fault mass -- sep=1 from rates
   0.01 vs 0 shrank exactly like 0.5 vs 0 (Fisher
