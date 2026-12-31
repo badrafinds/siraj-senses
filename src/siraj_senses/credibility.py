@@ -531,6 +531,24 @@ unknown_rate alone. Clean padding and all-known journals
 are unknown-pattern exactly. Reported as
 ``overlap_separation_solo_shadow`` beside unknown_rate;
 off is unknown-pattern exactly.
+
+``discordant_asymmetry_shadow=True`` (needs
+``one_sided_unknown_shadow``): the marginal solo_shadow
+cannot tell one-sided faulting from alternating solo
+faults (b = c, symmetric mutual flakiness), and
+marginals cannot separate joint/solo/clean exactly.
+Track the exact unknown 2x2 (joint, solo_a = b,
+solo_b = c, clean) and scale by McNemar asymmetry
+|b - c| / (b + c) -- conditionally on discordant pairs
+the split is a fair coin under symmetry, so only the
+imbalance is one-sided evidence. solo_shadow becomes
+max(b, c) / (u_exp + 2) x asymmetry, priced_unknown =
+max(0.1, unknown_rate, 0.5 x solo_shadow): pure
+one-sided (c = 0) is one-sided-shadow exactly,
+alternating (b = c) solo term zero so priced is
+unknown-pattern exactly, joint/clean/all-known exact.
+Reported as ``overlap_separation_discordant_asymmetry``
+beside solo_shadow; off is one-sided exactly.
 """
 import math
 import time
@@ -710,7 +728,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               known_only_pooled_rate=False,
                               missingness_share_priced_prior=False,
                               unknown_pattern_fault_delta=False,
-                              one_sided_unknown_shadow=False):
+                              one_sided_unknown_shadow=False,
+                              discordant_asymmetry_shadow=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -880,6 +899,14 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError("one_sided_unknown_shadow "
                          "needs "
                          "unknown_pattern_fault_delta")
+    if not isinstance(discordant_asymmetry_shadow, bool):
+        raise ValueError("discordant_asymmetry_shadow "
+                         "must be a bool")
+    if discordant_asymmetry_shadow and \
+            not one_sided_unknown_shadow:
+        raise ValueError("discordant_asymmetry_shadow "
+                         "needs "
+                         "one_sided_unknown_shadow")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -991,6 +1018,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_priced_pooled": {},
             "overlap_separation_unknown_rate": {},
             "overlap_separation_solo_shadow": {},
+            "overlap_separation_discordant_asymmetry": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1065,6 +1093,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         # claw back dissent credit.
         pair_stats = {}
         band_stats = {}  # pair -> band -> [exposed, ref_a, ref_b]
+        unknown_2x2 = {}  # pair -> [joint, solo_a, solo_b, clean]
         soft_stats = {}  # same, fractional membership
         soft_entropy = {}  # pair -> [entropy sum, known events]
         soft_split = {}  # pair -> sum of w(1-w), known events
@@ -1097,6 +1126,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                     bst[0] += 1
                     bst[1] += 1 if ev[a] else 0
                     bst[2] += 1 if ev[b] else 0
+                    if band == "unknown":
+                        cell = unknown_2x2.setdefault(
+                            pair, [0, 0, 0, 0])
+                        cell[(0 if ev[a] and ev[b] else
+                              1 if ev[a] else
+                              2 if ev[b] else 3)] += 1
                     # Soft twin: easy membership 1 at
                     # d <= 1/6, 0 at d >= 1/2, linear
                     # between (50/50 at the old 1/3 edge);
@@ -1160,6 +1195,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_priced_pooled = {}
         overlap_sep_unknown_rate = {}
         overlap_sep_solo_shadow = {}
+        overlap_sep_asymmetry = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1344,6 +1380,19 @@ def credibility_from_sessions(sessions, outcomes=(),
                 max(u_a, u_b) / (u_exp + 2.0)
                 * (1.0 - min(u_a, u_b) / u_exp)
                 if u_exp else 0.0)
+            # Discordant asymmetry: exact solo split
+            # b/c from the unknown 2x2; only imbalance
+            # over the fair-coin split is one-sided.
+            _, solo_a, solo_b, _ = unknown_2x2.get(
+                pair, [0, 0, 0, 0])
+            discordant = solo_a + solo_b
+            asymmetry = (abs(solo_a - solo_b) / discordant
+                         if discordant else 0.0)
+            overlap_sep_asymmetry[pair] = asymmetry
+            if discordant_asymmetry_shadow:
+                solo_shadow = (
+                    max(solo_a, solo_b) / (u_exp + 2.0)
+                    * asymmetry if u_exp else 0.0)
             overlap_sep_solo_shadow[pair] = solo_shadow
             priced_unknown = (max(0.1, unknown_rate,
                                   0.5 * solo_shadow)
@@ -1467,6 +1516,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_priced_pooled = {}
         prior_overlap_sep_unknown_rate = {}
         prior_overlap_sep_solo_shadow = {}
+        prior_overlap_sep_asymmetry = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1601,6 +1651,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_solo_shadow[s] = (
                 sum(overlap_sep_solo_shadow.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_asymmetry[s] = (
+                sum(overlap_sep_asymmetry.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2086,6 +2142,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_solo_shadow"][
                     partner] = \
                     prior_overlap_sep_solo_shadow.get(
+                        partner, 0.0)
+                t["overlap_separation_discordant_asymmetry"][
+                    partner] = \
+                    prior_overlap_sep_asymmetry.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -2674,6 +2734,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_solo_shadow"]
                                                                                                 .items())}
+                                                                                    if discordant_asymmetry_shadow:
+                                                                                        cand["overlap_separation_discordant_asymmetry"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_discordant_asymmetry"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -2736,6 +2802,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["unknown_pattern_fault_delta"] = True
     if one_sided_unknown_shadow:
         report["one_sided_unknown_shadow"] = True
+    if discordant_asymmetry_shadow:
+        report["discordant_asymmetry_shadow"] = True
     return report
 
 

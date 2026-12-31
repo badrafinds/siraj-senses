@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1194 tests, 48 MCP tools, 126 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1202 tests, 48 MCP tools, 127 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -230,6 +230,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/123_missingness_share.py](examples/123_missingness_share.py) — missingness-share priced prior: unknown padding costs relief instead of being excluded free — `missingness_share_priced_prior=True` (needs known-only) is pattern-mixture pricing, priced = (1−s)×pooled_known + s×0.1 prior with s the unknown share, floored at split, capped at stratified: low-fault + 63 unknown events s 0.8986 → priced 0.0915, shrunk/t 0.0934 (known-only stayed 0.0346), n_info 1.058, sep_eff 0.346, monotone in pad size, all-known s=0 is known-only exactly, identical/no-known unchanged; off is known-only exactly
 - [examples/124_unknown_pattern_delta.py](examples/124_unknown_pattern_delta.py) — unknown-pattern fault delta: joint faults with no bystanders price above the flat prior — `unknown_pattern_fault_delta=True` (needs missingness-share) prices the unknown pattern at max(0.1, u_a×u_b/u_exp/(u_exp+2)) since its verdicts are observed (shadow variable), floored at split, capped at stratified: low-fault + 7 unknown joint faults unknown_rate 0.7778 → priced 0.3968, shrunk 0.3309, t capped 0.1, n_info 1.0084, sep_eff 0.3352 (missingness-share alone priced 0.0579), clean +63 padding keeps the floor exactly (priced 0.0915), monotone in fault pad, all-known exact, identical/no-known unchanged; off is missingness-share exactly
 - [examples/125_one_sided_shadow.py](examples/125_one_sided_shadow.py) — one-sided unknown shadow: solo faulting with a clean partner prices above the flat prior — `one_sided_unknown_shadow=True` (needs unknown-pattern) prices priced_unknown = max(0.1, unknown_rate, 0.5×solo_shadow), solo_shadow = max(u_a,u_b)/(u_exp+2) × partner-clean share (discordant-pair evidence, McNemar), floored at split, capped at stratified: low-fault + 7 unknown solo faults solo_shadow 0.7778 → priced 0.2024, shrunk 0.1796, t capped 0.1, n_info 1.0084, sep_eff 0.3352 (unknown-pattern alone priced 0.0579; joint equivalent 0.3968, solo half-weight never joint), joint faults unchanged (clean share zero), clean +63 padding keeps the floor exactly (priced 0.0915), monotone in solo pad, all-known exact, identical/no-known unchanged; off is unknown-pattern exactly
+- [examples/127_discordant_asymmetry.py](examples/127_discordant_asymmetry.py) — discordant asymmetry shadow: alternating solo faults are not one-sided evidence — `discordant_asymmetry_shadow=True` (needs one-sided) tracks the exact unknown 2×2 and scales solo_shadow = max(b,c)/(u_exp+2) × |b−c|/(b+c) (McNemar fair-coin split), floored at split, capped at stratified: pure b=7,c=0 priced 0.2024 exactly, alternating b=c=4 asymmetry/shadow 0 priced 0.1141 = unknown-pattern exactly, mixed b=6,c=1 asymmetry 0.7143 shadow 0.4762 priced 0.127 (one-sided 0.1508), joint/clean/all-known exact, monotone in b holding c; off is one-sided exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -404,7 +405,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1194 tests, 48 MCP tools, 126 examples.
+1202 tests, 48 MCP tools, 127 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

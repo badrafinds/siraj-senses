@@ -153,6 +153,7 @@ missing and what it would unlock instead of faking a result
 - [123_missingness_share.py](123_missingness_share.py) — missingness-share priced prior: unknown share priced at the 0.1 prior (pattern-mixture); +63 unknown s 0.8986 priced 0.0915 shrunk 0.0934, all-known exact
 - [124_unknown_pattern_delta.py](124_unknown_pattern_delta.py) — unknown-pattern fault delta: unknown pattern priced at max(0.1, its observed joint-fault rate); +7 fault unknown rate 0.7778 priced 0.3968, clean padding floor exact
 - [125_one_sided_shadow.py](125_one_sided_shadow.py) — one-sided unknown shadow: solo faulting in the unknown band priced at half weight above the prior; +7 solo unknown shadow 0.7778 priced 0.2024, joint/clean exact
+- [127_discordant_asymmetry.py](127_discordant_asymmetry.py) — discordant asymmetry shadow: exact unknown 2×2 solo split scaled by |b−c|/(b+c); alternating b=c=4 shadow 0 priced 0.1141, pure 7/0 exact, mixed 6/1 priced 0.127
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the

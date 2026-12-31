@@ -810,6 +810,11 @@ def tool_schemas():
          "in the unknown band at half weight, so a "
          "sense faulting alone with a clean partner "
          "costs above the prior too. "
+         "discordant_asymmetry_shadow=true (needs "
+         "one_sided) scales that solo term by the "
+         "exact discordant split |b-c|/(b+c), so "
+         "alternating solo faults price as "
+         "unknown-pattern, not one-sided. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1892,6 +1897,15 @@ def dispatch(name, args=None, senses=None):
                                         "unknown_shadow "
                                         "must be true or "
                                         "false"}
+                    asym = args.get(
+                        "discordant_asymmetry_"
+                        "shadow", False)
+                    if not isinstance(asym, bool):
+                        return {"error": "bad_request",
+                                "hint": "discordant_"
+                                        "asymmetry_shadow "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -1928,7 +1942,9 @@ def dispatch(name, args=None, senses=None):
                         unknown_pattern_fault_delta=(
                             unk_delta),
                         one_sided_unknown_shadow=(
-                            solo_shadow))
+                            solo_shadow),
+                        discordant_asymmetry_shadow=(
+                            asym))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

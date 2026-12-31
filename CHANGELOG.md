@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Discordant asymmetry shadow** (run #127):
+  marginal solo_shadow could not tell one-sided
+  faulting from alternating solo faults (b = c).
+  `discordant_asymmetry_shadow=True` (default off =
+  one-sided exactly, needs it) tracks the exact
+  unknown 2x2 and scales solo_shadow = max(b, c) /
+  (u_exp + 2) x |b - c| / (b + c) (McNemar: the
+  discordant split is a fair coin under symmetry).
+  Pure b=7,c=0 priced 0.2024 exactly; alternating
+  b=c=4 asymmetry/shadow 0, priced 0.1141 =
+  unknown-pattern exactly; mixed b=6,c=1 asymmetry
+  0.7143, shadow 0.4762, priced 0.127 (one-sided
+  0.1508); joint/clean/all-known exact; monotone
+  in b holding c. Wired through journal.credibility
+  + senses_credibility. Example 127. Tests
+  1194 -> 1202.
 - **One-sided unknown shadow** (run #126):
   u_a x u_b priced only joint unknown faults; a
   sense faulting alone in the unknown band while
