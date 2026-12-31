@@ -277,6 +277,25 @@ class DocsConsistency(unittest.TestCase):
         self.assertEqual([], found,
                          f"hype words back in README: {found}")
 
+    def test_security_policy_routes_reports_privately(self):
+        # Maintenance 2026-12-31: SUPPORT.md said "do not open a
+        # public issue, follow SECURITY.md" while SECURITY.md
+        # itself said "report via GitHub issues" -- even though
+        # private vulnerability reporting is enabled on the
+        # repo. A reporter following either file could disclose
+        # a flaw publicly. Guard the private route in both.
+        security = (ROOT / "SECURITY.md").read_text(
+            encoding="utf-8")
+        self.assertIn(
+            "https://github.com/badrafinds/siraj-senses/"
+            "security/advisories/new", security,
+            "SECURITY.md lost the private reporting route")
+        self.assertNotIn("Report issues via GitHub issues",
+                         security)
+        support = (ROOT / "SUPPORT.md").read_text(encoding="utf-8")
+        self.assertIn("do not open a public issue",
+                      support.lower())
+
     def test_tool_names_are_unique(self):
         # A duplicated tool name would silently shadow the
         # earlier schema for MCP clients; fail CI instead.

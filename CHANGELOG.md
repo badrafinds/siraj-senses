@@ -1,5 +1,14 @@
 # Changelog
 ## Unreleased
+- **Private security reporting** (maintenance 2026-12-31):
+  SUPPORT.md told reporters not to open a public issue and to
+  follow SECURITY.md, but SECURITY.md itself said to report via
+  GitHub issues -- while private vulnerability reporting was
+  already enabled on the repo. SECURITY.md now names supported
+  versions (0.12.x / main), routes reports to the private
+  advisory form, and says what a report needs; a docs guard
+  keeps the two files from contradicting each other again.
+  Tests 1049 -> 1050.
 - **Expected-coincidence baseline** (run #107): clawback
   charged every double fault, but coincidence is expected
   under independence at the pair's own refutation base
