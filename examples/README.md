@@ -172,6 +172,7 @@ missing and what it would unlock instead of faking a result
 - [143_transition_kurtosis.py](143_transition_kurtosis.py) — transition-kurtosis certificate: K=[ln(eps_{eta=4}/eps_{eta=2})+ln(eps_{eta=0.5}/eps_{eta=0.25})]/W, Moors octile kurtosis beside S4, pricing unchanged; b=3,c=0 1.0327, b=7,c=0 1.1037, b=2,c=1 0.9906
 - [144_transition_l_kurtosis.py](144_transition_l_kurtosis.py) — transition L-kurtosis certificate: tau4=lambda4/lambda2, Hosking L-kurtosis of log-eps crossings beside K, pricing unchanged; b=3,c=0 -0.4088, b=7,c=0 -0.3678, b=2,c=1 -0.4344
 - [145_transition_l_skewness.py](145_transition_l_skewness.py) — transition L-skewness certificate: tau3=lambda3/lambda2, Hosking L-skewness of log-eps crossings beside tau4, pricing unchanged; b=3,c=0 -0.2073, b=7,c=0 -0.2160, b=2,c=1 -0.2019
+- [146_transition_trimmed_l_skewness.py](146_transition_trimmed_l_skewness.py) — transition trimmed L-skewness certificate: inner-three L-skewness, extremes zero-weighted, beside tau3, pricing unchanged; b=3,c=0 -0.1704, b=7,c=0 -0.1714, b=2,c=1 -0.1698
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the

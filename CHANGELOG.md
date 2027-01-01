@@ -1,5 +1,26 @@
 # Changelog
 ## 0.13.0 — 2027-01-01
+- **Transition trimmed L-skewness certificate**
+  (run #145): where does the lean live, inner or
+  outer layers?
+  `transition_trimmed_l_skewness_certificate=True`
+  (default off = transition L-skewness exactly,
+  needs it) reports the inner three crossings'
+  (eta .5/1/2, n=3 PWM) L-skewness -- Elamir &
+  Seheult (2003) trimmed L-moments, extremes of the
+  five crossings (eta .25/.5/1/2/4) zero-weighted,
+  beside tau3. Pricing unchanged, m >= 3 floor, 0
+  when w0 = 0. b=3,c=0 -0.1704 priced 0.0644
+  (tau3 -0.2073); b=7,c=0 -0.1714; b=6,c=1 -0.1705;
+  b=20,c=10 -0.1700; b=2,c=1 -0.1698; b=15,c=1
+  -0.1716 -- trimming moves skew -0.21 -> -0.17
+  near-constant: the asymmetry lives in the outer
+  layers, the inner window barely leans.
+  alternating/joint/clean/all-known exact; trimmed
+  tau3 checked by independent bisection of eta in
+  tests. Wired through journal.credibility +
+  senses_credibility. Example 146. Tests 1346 ->
+  1354.
 - **Transition L-skewness certificate** (daily
   evolution, 2027-01-01): does the linear side agree
   the window leans left?

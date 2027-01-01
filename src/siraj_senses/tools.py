@@ -910,6 +910,11 @@ def tool_schemas():
          "reports tau3=lambda3/lambda2, Hosking "
          "L-skewness of the log-eps crossings; pricing "
          "unchanged. "
+         "transition_trimmed_l_skewness_certificate=true "
+         "(needs transition_l_skewness_certificate) also "
+         "reports trimmed tau3 of the inner three "
+         "crossings (eta .5/1/2), extremes zero-weighted; "
+         "pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2170,6 +2175,16 @@ def dispatch(name, args=None, senses=None):
                                         "certificate "
                                         "must be true or "
                                         "false"}
+                    trim_l_skew_cert = args.get(
+                        "transition_trimmed_l_skewness_"
+                        "certificate", False)
+                    if not isinstance(trim_l_skew_cert,
+                                      bool):
+                        return {"error": "bad_request",
+                                "hint": "transition_trimmed_"
+                                        "l_skewness_certificate "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2243,7 +2258,9 @@ def dispatch(name, args=None, senses=None):
                         transition_l_kurtosis_certificate=(
                             l_kurt_cert),
                         transition_l_skewness_certificate=(
-                            l_skew_cert))
+                            l_skew_cert),
+                        transition_trimmed_l_skewness_certificate=(
+                            trim_l_skew_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
