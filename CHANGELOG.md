@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Transition-skew certificate** (run #141):
+  is the window lopsided around eps_1?
+  `transition_skew_certificate=True` (default off =
+  transition width exactly, needs it) reports
+  S = ln(eps_{eta=2} / eps_1) /
+  ln(eps_1 / eps_{eta=0.5}), upper vs lower
+  half-width in log-eps -- the Bowley quantile-skew
+  idea (three points, no moments) on the elasticity
+  crossing, where W only says how wide. S = 1 is
+  log-symmetric; S < 1 upper half narrower.
+  Pricing unchanged, m >= 3 floor, 0 when w0 = 0.
+  b=3,c=0 0.7088 priced 0.0644; b=7,c=0 0.7074;
+  b=6,c=1 0.7086; b=20,c=10 0.7094; b=2,c=1 0.7097;
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 141. Tests 1306 -> 1314.
 - **Transition-width certificate** (run #140):
   sharp cliff or coarse fade, as a finite window.
   `transition_width_certificate=True` (default off =

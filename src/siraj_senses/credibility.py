@@ -762,6 +762,22 @@ unchanged, m >= 3 floor, 0 when w0 = 0. b=3,c=0
 b=20,c=10 0.6698; b=2,c=1 0.7256 (coarsest probed);
 b=15,c=1 0.0643 (razor). Off is turning-point
 curvature exactly.
+
+``transition_skew_certificate=True`` (needs
+``transition_width_certificate``): W says how wide
+the window is, not whether it is lopsided around
+eps_1 -- report S = ln(eps_{eta=2} / eps_1) /
+ln(eps_1 / eps_{eta=0.5}), upper vs lower half-width
+in log-eps, the Bowley quantile-skew idea (three
+points, no moments) on the elasticity crossing.
+S = 1 is log-symmetric; S < 1 means the upper half
+is narrower: past eps_1, eta runs away faster than
+it approached. Report-only beside W, pricing
+unchanged, m >= 3 floor, 0 when w0 = 0. b=3,c=0
+0.7088 priced 0.0644; b=7,c=0 0.7074; b=6,c=1
+0.7086; b=20,c=10 0.7094; b=2,c=1 0.7097;
+b=15,c=1 0.7071 -- near 1/sqrt(2) everywhere probed.
+Off is transition width exactly.
 """
 import math
 import time
@@ -994,7 +1010,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               unit_elastic_point_certificate=False,
                               elasticity_curvature_certificate=False,
                               turning_point_curvature_certificate=False,
-                              transition_width_certificate=False):
+                              transition_width_certificate=False,
+                              transition_skew_certificate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1297,6 +1314,16 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError(
             "transition_width_certificate needs "
             "turning_point_curvature_certificate")
+    if not isinstance(transition_skew_certificate,
+                      bool):
+        raise ValueError(
+            "transition_skew_certificate "
+            "must be a bool")
+    if transition_skew_certificate and \
+            not transition_width_certificate:
+        raise ValueError(
+            "transition_skew_certificate needs "
+            "transition_width_certificate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1425,6 +1452,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_elasticity_curvature": {},
             "overlap_separation_turning_point_curvature": {},
             "overlap_separation_transition_width": {},
+            "overlap_separation_transition_skew": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1618,6 +1646,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_elasticity_curvature = {}
         overlap_sep_turning_point_curvature = {}
         overlap_sep_transition_width = {}
+        overlap_sep_transition_skew = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1882,6 +1911,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             elasticity_curvature = 0.0
             turning_point_curvature = 0.0
             transition_width = 0.0
+            transition_skew = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -2034,6 +2064,15 @@ def credibility_from_sessions(sessions, outcomes=(),
                                 (lo_e + hi_e) / 2.0)
                     transition_width = math.log(
                         eps_cross[1] / eps_cross[0])
+                    # Transition skew: upper vs lower
+                    # half-width around eps_1 in log-eps.
+                    lower_half = math.log(
+                        unit_elastic_point / eps_cross[0])
+                    if lower_half > 0.0:
+                        transition_skew = (
+                            math.log(eps_cross[1]
+                                     / unit_elastic_point)
+                            / lower_half)
                 else:
                     maximum_bias_area = 0.0
                 maximum_bias_gap = (
@@ -2063,6 +2102,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                 turning_point_curvature
             overlap_sep_transition_width[pair] = \
                 transition_width
+            overlap_sep_transition_skew[pair] = \
+                transition_skew
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
@@ -2219,6 +2260,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_elasticity_curvature = {}
         prior_overlap_sep_turning_point_curvature = {}
         prior_overlap_sep_transition_width = {}
+        prior_overlap_sep_transition_skew = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -2455,6 +2497,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_transition_width[s] = (
                 sum(overlap_sep_transition_width.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_transition_skew[s] = (
+                sum(overlap_sep_transition_skew.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -3008,6 +3056,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_transition_width"][
                     partner] = \
                     prior_overlap_sep_transition_width.get(
+                        partner, 0.0)
+                t["overlap_separation_transition_skew"][
+                    partner] = \
+                    prior_overlap_sep_transition_skew.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -3695,6 +3747,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_transition_width"]
                                                                                                 .items())}
+                                                                                    if transition_skew_certificate:
+                                                                                        cand["overlap_separation_transition_skew"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_transition_skew"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -3785,6 +3843,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["turning_point_curvature_certificate"] = True
     if transition_width_certificate:
         report["transition_width_certificate"] = True
+    if transition_skew_certificate:
+        report["transition_skew_certificate"] = True
     return report
 
 

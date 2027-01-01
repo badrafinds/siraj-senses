@@ -885,6 +885,11 @@ def tool_schemas():
          "also reports W=ln(eps_eta2/eps_eta0.5), the "
          "finite sharp-vs-coarse window; pricing "
          "unchanged. "
+         "transition_skew_certificate=true "
+         "(needs transition_width_certificate) also "
+         "reports S=ln(eps_eta2/eps_1)/"
+         "ln(eps_1/eps_eta0.5), upper vs lower "
+         "half-width; pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2095,6 +2100,16 @@ def dispatch(name, args=None, senses=None):
                                         "certificate "
                                         "must be true or "
                                         "false"}
+                    skew_cert = args.get(
+                        "transition_skew_"
+                        "certificate", False)
+                    if not isinstance(skew_cert,
+                                      bool):
+                        return {"error": "bad_request",
+                                "hint": "transition_skew_"
+                                        "certificate "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2158,7 +2173,9 @@ def dispatch(name, args=None, senses=None):
                         turning_point_curvature_certificate=(
                             turning_cert),
                         transition_width_certificate=(
-                            width_cert))
+                            width_cert),
+                        transition_skew_certificate=(
+                            skew_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
