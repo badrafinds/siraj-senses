@@ -867,6 +867,10 @@ def tool_schemas():
          "eta=-eps*w'(eps)/w(eps) at eps=0.1, relative "
          "fragility at the priced slice; pricing "
          "unchanged. "
+         "unit_elastic_point_certificate=true (needs "
+         "distrust_elasticity_certificate) also reports "
+         "eps_1=p/(q+sqrt(q*gamma)), where eta turns "
+         "elastic; pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2037,6 +2041,16 @@ def dispatch(name, args=None, senses=None):
                                         "elasticity_certificate "
                                         "must be true or "
                                         "false"}
+                    unit_elastic_cert = args.get(
+                        "unit_elastic_point_"
+                        "certificate", False)
+                    if not isinstance(unit_elastic_cert,
+                                      bool):
+                        return {"error": "bad_request",
+                                "hint": "unit_elastic_"
+                                        "point_certificate "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2092,7 +2106,9 @@ def dispatch(name, args=None, senses=None):
                         evidence_half_life_certificate=(
                             half_life_cert),
                         distrust_elasticity_certificate=(
-                            elasticity_cert))
+                            elasticity_cert),
+                        unit_elastic_point_certificate=(
+                            unit_elastic_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

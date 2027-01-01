@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **Unit-elastic point certificate** (run #137):
+  where evidence turns elastic.
+  `unit_elastic_point_certificate=True` (default off
+  = distrust elasticity exactly, needs it) reports
+  eps_1 = p/(q + sqrt(q*gamma)), the smallest prior
+  contamination with eta(eps_1) = 1 -- past it every
+  extra 1% of distrust costs more than 1% of what is
+  left. Pricing unchanged, m >= 3 floor, 0 when
+  w0 = 0. b=3,c=0 0.3486 priced 0.0644; b=7,c=0
+  0.7002; b=6,c=1 0.3808; b=20,c=10 0.2632;
+  b=2,c=1 0.0976, just under the slice;
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 137. Tests 1274 -> 1282.
 - **Distrust elasticity certificate** (run #136):
   relative fragility at the priced slice.
   `distrust_elasticity_certificate=True` (default off

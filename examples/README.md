@@ -163,6 +163,7 @@ missing and what it would unlock instead of faking a result
 - [134_gross_error_sensitivity.py](134_gross_error_sensitivity.py) — gross-error sensitivity certificate: γ=-w'(0)=2·P_U·K beside area + eps*, pricing unchanged; b=3,c=0 0.9375, b=20,c=10 1.6735 locally fragile
 - [135_evidence_half_life.py](135_evidence_half_life.py) — evidence half-life certificate: eps_half=p/(2q+p·r), contamination halving w, beside the Huber trio, pricing unchanged; b=3,c=0 0.3784, b=7,c=0 0.8414, b=20,c=10 0.2678
 - [136_distrust_elasticity.py](136_distrust_elasticity.py) — distrust elasticity certificate: eta=-eps·w'(eps)/w(eps) at eps=0.1, relative fragility at the priced slice, beside half-life, pricing unchanged; b=3,c=0 0.1338, b=7,c=0 0.0155, b=2,c=1 1.0476 elastic
+- [137_unit_elastic_point.py](137_unit_elastic_point.py) — unit-elastic point certificate: eps_1=p/(q+√(q·γ)), where eta turns elastic, beside elasticity, pricing unchanged; b=3,c=0 0.3486, b=7,c=0 0.7002, b=2,c=1 0.0976
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the
