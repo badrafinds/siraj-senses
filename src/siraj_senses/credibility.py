@@ -971,6 +971,23 @@ sharpness like PPCC's 1-r, not falls like Wilk's
 1-W: the correlation lenses agree, the GLS lens
 is the outlier. Off is transition Shapiro-Wilk
 exactly.
+
+``transition_anderson_darling_certificate=True``
+(needs ``transition_shapiro_francia_certificate``):
+Anderson-Darling (1952/54) A^2 = -5 - (1/5)
+sum (2i-1)[ln Phi(z_i) + ln(1-Phi(z_{6-i}))]
+on the five log-eps crossings (eta .25/.5/1/2/4)
+standardized by mean and sample sd (n-1), the
+first tail-weighted EDF normality lens beside
+three correlation/GLS lenses. Report-only beside
+W', pricing unchanged, m >= 3 floor, 0 when
+w0 = 0. b=3,c=0 0.2059 priced 0.0644; b=7,c=0
+0.2066; b=6,c=1 0.2060; b=20,c=10 0.2059;
+b=2,c=1 0.2060; b=15,c=1 0.2069 -- A^2 ~ 0.206
+near-constant and rises with sharpness (razor
+highest), agreeing with the correlation lenses
+against Wilk. Off is transition Shapiro-Francia
+exactly.
 """
 import math
 import time
@@ -1216,7 +1233,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               transition_tau5_certificate=False,
                               transition_filliben_ppcc_certificate=False,
                               transition_shapiro_wilk_certificate=False,
-                              transition_shapiro_francia_certificate=False):
+                              transition_shapiro_francia_certificate=False,
+                              transition_anderson_darling_certificate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1642,6 +1660,14 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError(
             "transition_shapiro_francia_certificate needs "
             "transition_shapiro_wilk_certificate")
+    if not isinstance(transition_anderson_darling_certificate, bool):
+        raise ValueError(
+            "transition_anderson_darling_certificate must be a bool")
+    if transition_anderson_darling_certificate and \
+            not transition_shapiro_francia_certificate:
+        raise ValueError(
+            "transition_anderson_darling_certificate needs "
+            "transition_shapiro_francia_certificate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1783,6 +1809,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_transition_filliben_ppcc": {},
             "overlap_separation_transition_shapiro_wilk": {},
             "overlap_separation_transition_shapiro_francia": {},
+            "overlap_separation_transition_anderson_darling": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1989,6 +2016,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_transition_filliben_ppcc = {}
         overlap_sep_transition_shapiro_wilk = {}
         overlap_sep_transition_shapiro_francia = {}
+        overlap_sep_transition_anderson_darling = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -2266,6 +2294,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             transition_filliben_ppcc = 0.0
             transition_shapiro_wilk = 0.0
             transition_shapiro_francia = 0.0
+            transition_anderson_darling = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -2580,6 +2609,25 @@ def credibility_from_sessions(sessions, outcomes=(),
                                 in zip(_m, five)) ** 2
                             / (sum(mi * mi for mi in _m)
                                * _ss))
+                    # Anderson-Darling A^2: tail-
+                    # weighted EDF lens, standardized
+                    # by mean and sample sd (n-1).
+                    _ss = sum((x - fb0) ** 2
+                              for x in five)
+                    if _ss > 0.0:
+                        _sd = math.sqrt(_ss / 4.0)
+                        _z = sorted((x - fb0) / _sd
+                                    for x in five)
+                        _phi = [0.5 * (1.0 + math.erf(
+                            zi / math.sqrt(2.0)))
+                            for zi in _z]
+                        transition_anderson_darling = (
+                            -5.0 - sum(
+                                (2 * i + 1) * (
+                                    math.log(_phi[i])
+                                    + math.log(
+                                        1.0 - _phi[4 - i]))
+                                for i in range(5)) / 5.0)
                 else:
                     maximum_bias_area = 0.0
                 maximum_bias_gap = (
@@ -2635,6 +2683,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                 transition_shapiro_wilk
             overlap_sep_transition_shapiro_francia[pair] = \
                 transition_shapiro_francia
+            overlap_sep_transition_anderson_darling[pair] = \
+                transition_anderson_darling
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
@@ -2804,6 +2854,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_transition_filliben_ppcc = {}
         prior_overlap_sep_transition_shapiro_wilk = {}
         prior_overlap_sep_transition_shapiro_francia = {}
+        prior_overlap_sep_transition_anderson_darling = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -3118,6 +3169,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_transition_shapiro_francia[s] = (
                 sum(overlap_sep_transition_shapiro_francia.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_transition_anderson_darling[s] = (
+                sum(overlap_sep_transition_anderson_darling.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -3723,6 +3780,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_transition_shapiro_francia"][
                     partner] = \
                     prior_overlap_sep_transition_shapiro_francia.get(
+                        partner, 0.0)
+                t["overlap_separation_transition_anderson_darling"][
+                    partner] = \
+                    prior_overlap_sep_transition_anderson_darling.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -4488,6 +4549,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_transition_shapiro_francia"]
                                                                                                 .items())}
+                                                                                    if transition_anderson_darling_certificate:
+                                                                                        cand["overlap_separation_transition_anderson_darling"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_transition_anderson_darling"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -4604,6 +4671,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["transition_shapiro_wilk_certificate"] = True
     if transition_shapiro_francia_certificate:
         report["transition_shapiro_francia_certificate"] = True
+    if transition_anderson_darling_certificate:
+        report["transition_anderson_darling_certificate"] = True
     return report
 
 

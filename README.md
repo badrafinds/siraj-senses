@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1411 tests, 48 MCP tools, 153 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1419 tests, 48 MCP tools, 154 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -257,6 +257,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/151_transition_filliben_ppcc.py](examples/151_transition_filliben_ppcc.py) — transition Filliben PPCC certificate: are the crossings normal-shaped — `transition_filliben_ppcc_certificate=True` (needs transition tau5) reports r, Filliben probability plot correlation of the five log-eps crossings vs normal medians, beside tau5, pricing unchanged, m≥3 floor: b=3,c=0 0.9808 priced 0.0644, b=7,c=0 0.9801, b=2,c=1 0.9810, b=15,c=1 0.9800, always near-normal and 1-r rises slightly with sharpness, alternating/joint/clean/all-known exact; off is transition tau5 exactly
 - [examples/152_transition_shapiro_wilk.py](examples/152_transition_shapiro_wilk.py) — transition Shapiro-Wilk certificate: do the two normality lenses disagree — `transition_shapiro_wilk_certificate=True` (needs transition Filliben PPCC) reports W, Shapiro-Wilk statistic of the five log-eps crossings with n=5 coefficients, beside r, pricing unchanged, m≥3 floor: b=3,c=0 0.9529 priced 0.0644, b=7,c=0 0.9531, b=2,c=1 0.9525, b=15,c=1 0.9531, W near-constant and 1-W falls slightly with sharpness, opposite sign to PPCC's 1-r, alternating/joint/clean/all-known exact; off is transition Filliben PPCC exactly
 - [examples/153_transition_shapiro_francia.py](examples/153_transition_shapiro_francia.py) — transition Shapiro-Francia certificate: do the correlation lenses agree against Wilk — `transition_shapiro_francia_certificate=True` (needs transition Shapiro-Wilk) reports W', Shapiro-Francia statistic of the five log-eps crossings with Blom scores, beside W, pricing unchanged, m≥3 floor: b=3,c=0 0.9611 priced 0.0644, b=7,c=0 0.9601, b=2,c=1 0.9616, b=15,c=1 0.9598, W' between r^2 and W and 1-W' rises with sharpness like PPCC, alternating/joint/clean/all-known exact; off is transition Shapiro-Wilk exactly
+- [examples/154_transition_anderson_darling.py](examples/154_transition_anderson_darling.py) — transition Anderson-Darling certificate: does the tail-weighted lens side with correlation or Wilk — `transition_anderson_darling_certificate=True` (needs transition Shapiro-Francia) reports A^2, Anderson-Darling statistic of the five log-eps crossings standardized by mean/sample sd, beside W', pricing unchanged, m≥3 floor: b=3,c=0 0.2059 priced 0.0644, b=7,c=0 0.2066, b=2,c=1 0.2060, b=15,c=1 0.2069, A^2 rises with sharpness like correlation lenses, alternating/joint/clean/all-known exact; off is transition Shapiro-Francia exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -431,7 +432,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1411 tests, 48 MCP tools, 153 examples.
+1419 tests, 48 MCP tools, 154 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Transition Anderson-Darling certificate**
+  (run #153): does the tail-weighted lens side
+  with correlation or Wilk?
+  `transition_anderson_darling_certificate=True`
+  (default off = transition Shapiro-Francia
+  exactly, needs it) reports A^2, Anderson-Darling
+  (1952/54) statistic on the five log-eps
+  crossings (eta .25/.5/1/2/4) standardized by
+  mean and sample sd, beside W'. Pricing
+  unchanged, m >= 3 floor, 0 when w0 = 0.
+  b=3,c=0 0.2059 priced 0.0644; b=7,c=0 0.2066;
+  b=6,c=1 0.2060; b=20,c=10 0.2059; b=2,c=1
+  0.2060; b=15,c=1 0.2069 -- A^2 ~ 0.206
+  near-constant and rises with sharpness (razor
+  highest), agreeing with correlation lenses
+  against Wilk. alternating/joint/clean/
+  all-known exact; A^2 checked by independent
+  bisection of eta in tests. Wired through
+  journal.credibility + senses_credibility.
+  Example 154. Tests 1411 -> 1419.
 - **Transition Shapiro-Francia certificate**
   (run #152): do the correlation lenses agree
   against Wilk? `transition_shapiro_francia_certificate=True`

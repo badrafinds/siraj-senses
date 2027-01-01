@@ -173,7 +173,8 @@ class EventJournal:
                     transition_tau5_certificate=False,
                     transition_filliben_ppcc_certificate=False,
                     transition_shapiro_wilk_certificate=False,
-                    transition_shapiro_francia_certificate=False):
+                    transition_shapiro_francia_certificate=False,
+                    transition_anderson_darling_certificate=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -276,7 +277,9 @@ class EventJournal:
             transition_shapiro_wilk_certificate=(
                 transition_shapiro_wilk_certificate),
             transition_shapiro_francia_certificate=(
-                transition_shapiro_francia_certificate))
+                transition_shapiro_francia_certificate),
+            transition_anderson_darling_certificate=(
+                transition_anderson_darling_certificate))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):
