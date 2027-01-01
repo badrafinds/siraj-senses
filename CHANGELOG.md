@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Transition-kurtosis certificate** (run #143):
+  how much spread lives in the outer layers?
+  `transition_kurtosis_certificate=True` (default off =
+  wide-window skew exactly, needs it) reports
+  K = [ln(eps_{eta=4} / eps_{eta=2}) +
+  ln(eps_{eta=0.5} / eps_{eta=0.25})] / W, the Moors
+  (1988) octile-kurtosis idea on the elasticity
+  crossing, where S/S4 only read asymmetry. K > 1:
+  outer layers carry more spread than the middle
+  window. Pricing unchanged, m >= 3 floor, 0 when
+  w0 = 0. b=3,c=0 1.0327 priced 0.0644; b=7,c=0
+  1.1037; b=6,c=1 1.0399; b=20,c=10 1.0067; b=2,c=1
+  0.9906; b=15,c=1 1.1200 -- K separates strong/sharp
+  from weak/coarse. alternating/joint/clean/all-known
+  exact. Wired through journal.credibility +
+  senses_credibility. Example 143. Tests 1322 -> 1330.
 - **Wide-window skew certificate** (run #142):
   does asymmetry grow into the tails?
   `wide_window_skew_certificate=True` (default off =
