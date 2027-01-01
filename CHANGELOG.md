@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Turning-point curvature certificate** (run #139):
+  how violently evidence turns elastic once it turns.
+  `turning_point_curvature_certificate=True` (default
+  off = elasticity curvature exactly, needs it)
+  reports kappa(eps_1) = 1 - eps_1*r/(1 + r eps_1)
+  + eps_1*q/(p - q eps_1), curvature at the turning
+  point, not the priced slice. A threshold's location
+  and its sharpness are different facts: strong
+  evidence looks calm at the slice yet turns sharply.
+  Pricing unchanged, m >= 3 floor, 0 when w0 = 0.
+  b=3,c=0 2.4221 priced 0.0644; b=7,c=0 5.8209
+  (slice kappa only 1.2224); b=6,c=1 2.5451;
+  b=20,c=10 2.0723; b=2,c=1 1.9069;
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 139. Tests 1290 -> 1298.
 - **Elasticity curvature certificate** (run #138):
   how fast fragility itself accelerates.
   `elasticity_curvature_certificate=True` (default off

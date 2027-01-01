@@ -875,6 +875,11 @@ def tool_schemas():
          "unit_elastic_point_certificate) also reports "
          "kappa=d ln eta/d ln eps at eps=0.1, how fast "
          "fragility accelerates; pricing unchanged. "
+         "turning_point_curvature_certificate=true "
+         "(needs elasticity_curvature_certificate) also "
+         "reports kappa(eps_1), how violently evidence "
+         "turns elastic once it turns; pricing "
+         "unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2065,6 +2070,16 @@ def dispatch(name, args=None, senses=None):
                                         "curvature_certificate "
                                         "must be true or "
                                         "false"}
+                    turning_cert = args.get(
+                        "turning_point_curvature_"
+                        "certificate", False)
+                    if not isinstance(turning_cert,
+                                      bool):
+                        return {"error": "bad_request",
+                                "hint": "turning_point_"
+                                        "curvature_certificate "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2124,7 +2139,9 @@ def dispatch(name, args=None, senses=None):
                         unit_elastic_point_certificate=(
                             unit_elastic_cert),
                         elasticity_curvature_certificate=(
-                            curvature_cert))
+                            curvature_cert),
+                        turning_point_curvature_certificate=(
+                            turning_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

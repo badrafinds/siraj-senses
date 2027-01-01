@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1290 tests, 48 MCP tools, 138 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1298 tests, 48 MCP tools, 139 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -242,6 +242,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/136_distrust_elasticity.py](examples/136_distrust_elasticity.py) — distrust elasticity certificate: relative fragility at the priced slice — `distrust_elasticity_certificate=True` (needs evidence half-life) reports eta=-eps·w'(eps)/w(eps) at eps=0.1, % of remaining evidence lost per 1% more prior distrust, beside half-life, pricing unchanged, m≥3 floor: b=3,c=0 0.1338 priced 0.0644, b=7,c=0 0.0155, b=6,c=1 0.1128, b=20,c=10 0.2263, b=2,c=1 1.0476 (elastic), alternating/joint/clean/all-known exact; off is half-life exactly
 - [examples/137_unit_elastic_point.py](examples/137_unit_elastic_point.py) — unit-elastic point certificate: where evidence turns elastic — `unit_elastic_point_certificate=True` (needs distrust elasticity) reports eps_1=p/(q+√(q·γ)), smallest prior contamination with eta(eps_1)=1, past which every extra 1% distrust costs >1% of what is left, beside elasticity, pricing unchanged, m≥3 floor: b=3,c=0 0.3486 priced 0.0644, b=7,c=0 0.7002, b=6,c=1 0.3808, b=20,c=10 0.2632, b=2,c=1 0.0976 (just under the slice), alternating/joint/clean/all-known exact; off is elasticity exactly
 - [examples/138_elasticity_curvature.py](examples/138_elasticity_curvature.py) — elasticity curvature certificate: how fast fragility accelerates — `elasticity_curvature_certificate=True` (needs unit-elastic point) reports kappa=d ln eta/d ln eps at eps=0.1, kappa>1 means eta convex in log-log so slice eta understates nearby growth, beside eps_1, pricing unchanged, m≥3 floor: b=3,c=0 1.2391 priced 0.0644, b=7,c=0 1.2224, b=6,c=1 1.232, b=20,c=10 1.2531, b=2,c=1 1.9524, alternating/joint/clean/all-known exact; off is unit-elastic exactly
+- [examples/139_turning_point_curvature.py](examples/139_turning_point_curvature.py) — turning-point curvature certificate: how violently evidence turns elastic once it turns — `turning_point_curvature_certificate=True` (needs elasticity curvature) reports kappa(eps_1), curvature at the turning point not the priced slice; strong evidence looks calm at the slice yet turns sharply, beside slice kappa, pricing unchanged, m≥3 floor: b=3,c=0 2.4221 priced 0.0644, b=7,c=0 5.8209 (slice kappa only 1.2224), b=6,c=1 2.5451, b=20,c=10 2.0723, b=2,c=1 1.9069, alternating/joint/clean/all-known exact; off is elasticity curvature exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -416,7 +417,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1290 tests, 48 MCP tools, 138 examples.
+1298 tests, 48 MCP tools, 139 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

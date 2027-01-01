@@ -730,6 +730,22 @@ b=3,c=0 1.2391; b=7,c=0 1.2224; b=6,c=1 1.232;
 b=20,c=10 1.2531; b=2,c=1 1.9524 -- near eps_1, eta
 almost doubles per doubling of eps. Off is
 unit-elastic point exactly.
+
+``turning_point_curvature_certificate=True`` (needs
+``elasticity_curvature_certificate``): slice kappa
+says how fragility accelerates where we price; report
+kappa at the turning point itself, kappa(eps_1) =
+1 - eps_1*r/(1 + r eps_1) + eps_1*q/(p - q eps_1) --
+how violently evidence turns elastic once it turns.
+A threshold's location (eps_1) and its sharpness are
+different facts: strong evidence can look calm at the
+slice yet turn sharply. Report-only beside slice
+kappa, pricing unchanged, m >= 3 floor, 0 when
+w0 = 0. b=3,c=0 2.4221; b=7,c=0 5.8209 (slice kappa
+only 1.2224); b=6,c=1 2.5451; b=20,c=10 2.0723;
+b=2,c=1 1.9069 -- already near its turn, so turning
+kappa is close to slice kappa. Off is elasticity
+curvature exactly.
 """
 import math
 import time
@@ -960,7 +976,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               evidence_half_life_certificate=False,
                               distrust_elasticity_certificate=False,
                               unit_elastic_point_certificate=False,
-                              elasticity_curvature_certificate=False):
+                              elasticity_curvature_certificate=False,
+                              turning_point_curvature_certificate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1243,6 +1260,16 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError(
             "elasticity_curvature_certificate needs "
             "unit_elastic_point_certificate")
+    if not isinstance(turning_point_curvature_certificate,
+                      bool):
+        raise ValueError(
+            "turning_point_curvature_certificate "
+            "must be a bool")
+    if turning_point_curvature_certificate and \
+            not elasticity_curvature_certificate:
+        raise ValueError(
+            "turning_point_curvature_certificate needs "
+            "elasticity_curvature_certificate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1369,6 +1396,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_distrust_elasticity": {},
             "overlap_separation_unit_elastic_point": {},
             "overlap_separation_elasticity_curvature": {},
+            "overlap_separation_turning_point_curvature": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1560,6 +1588,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_distrust_elasticity = {}
         overlap_sep_unit_elastic_point = {}
         overlap_sep_elasticity_curvature = {}
+        overlap_sep_turning_point_curvature = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1822,6 +1851,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             distrust_elasticity = 0.0
             unit_elastic_point = 0.0
             elasticity_curvature = 0.0
+            turning_point_curvature = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -1916,6 +1946,16 @@ def credibility_from_sessions(sessions, outcomes=(),
                             / (1.0 + 0.1 * r_area)
                             + 0.1 * q_area
                             / (p_area - 0.1 * q_area))
+                    # Turning-point curvature: kappa at
+                    # eps_1 (always below p/q, so the
+                    # denominator stays positive).
+                    turning_point_curvature = (
+                        1.0 - unit_elastic_point * r_area
+                        / (1.0 + unit_elastic_point
+                           * r_area)
+                        + unit_elastic_point * q_area
+                        / (p_area - unit_elastic_point
+                           * q_area))
                 else:
                     maximum_bias_area = 0.0
                 maximum_bias_gap = (
@@ -1941,6 +1981,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                 unit_elastic_point
             overlap_sep_elasticity_curvature[pair] = \
                 elasticity_curvature
+            overlap_sep_turning_point_curvature[pair] = \
+                turning_point_curvature
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
@@ -2095,6 +2137,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_distrust_elasticity = {}
         prior_overlap_sep_unit_elastic_point = {}
         prior_overlap_sep_elasticity_curvature = {}
+        prior_overlap_sep_turning_point_curvature = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -2319,6 +2362,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_elasticity_curvature[s] = (
                 sum(overlap_sep_elasticity_curvature.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_turning_point_curvature[s] = (
+                sum(overlap_sep_turning_point_curvature.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2864,6 +2913,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_elasticity_curvature"][
                     partner] = \
                     prior_overlap_sep_elasticity_curvature.get(
+                        partner, 0.0)
+                t["overlap_separation_turning_point_curvature"][
+                    partner] = \
+                    prior_overlap_sep_turning_point_curvature.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -3539,6 +3592,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_elasticity_curvature"]
                                                                                                 .items())}
+                                                                                    if turning_point_curvature_certificate:
+                                                                                        cand["overlap_separation_turning_point_curvature"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_turning_point_curvature"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -3625,6 +3684,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["unit_elastic_point_certificate"] = True
     if elasticity_curvature_certificate:
         report["elasticity_curvature_certificate"] = True
+    if turning_point_curvature_certificate:
+        report["turning_point_curvature_certificate"] = True
     return report
 
 

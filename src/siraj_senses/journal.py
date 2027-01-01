@@ -158,7 +158,8 @@ class EventJournal:
                     evidence_half_life_certificate=False,
                     distrust_elasticity_certificate=False,
                     unit_elastic_point_certificate=False,
-                    elasticity_curvature_certificate=False):
+                    elasticity_curvature_certificate=False,
+                    turning_point_curvature_certificate=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -231,7 +232,9 @@ class EventJournal:
             unit_elastic_point_certificate=(
                 unit_elastic_point_certificate),
             elasticity_curvature_certificate=(
-                elasticity_curvature_certificate))
+                elasticity_curvature_certificate),
+            turning_point_curvature_certificate=(
+                turning_point_curvature_certificate))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):
