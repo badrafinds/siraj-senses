@@ -847,6 +847,11 @@ def tool_schemas():
          "contamination that would push the "
          "contamination w to 0.5 (breakdown point); "
          "pricing unchanged. "
+         "maximum_bias_area_shadow=true (needs "
+         "contamination_breakdown_certificate) prices "
+         "by the mean of the maximum-bias curve w(eps) "
+         "over eps in [0, 1/2] instead of the eps=0.1 "
+         "slice, gap reported beside it. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1983,6 +1988,13 @@ def dispatch(name, args=None, senses=None):
                                         "breakdown_"
                                         "certificate must be "
                                         "true or false"}
+                    max_bias = args.get(
+                        "maximum_bias_area_shadow", False)
+                    if not isinstance(max_bias, bool):
+                        return {"error": "bad_request",
+                                "hint": "maximum_bias_"
+                                        "area_shadow must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2031,7 +2043,8 @@ def dispatch(name, args=None, senses=None):
                         epsilon_contamination_sign_shadow=(
                             eps_contam),
                         contamination_breakdown_certificate=(
-                            breakdown))
+                            breakdown),
+                        maximum_bias_area_shadow=max_bias)
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

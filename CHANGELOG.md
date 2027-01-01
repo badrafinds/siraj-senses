@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **Maximum-bias area shadow** (run #133): eps* is
+  one point on the maximum-bias curve; price by the
+  whole curve. `maximum_bias_area_shadow=True`
+  (default off = breakdown exactly, needs it) prices
+  by the mean of w(eps) over eps in [0, 1/2] (Huber
+  1964), closed form, m >= 3 floor, gap reported.
+  b=3,c=0 mean w 0.5924 vs eps=0.1 w 0.7763 priced
+  0.0644; b=7,c=0 0.9458 priced 0.1918; b=6,c=1
+  0.6682 priced 0.0875; b=20,c=10 0.4914 vs 0.7596
+  -- large-m discount stronger than fixed-eps or
+  eps* alone; alternating/joint/clean/all-known
+  exact; monotone in b holding c. Wired through
+  journal.credibility + senses_credibility.
+  Example 133. Tests 1242 -> 1250.
 - **Contamination breakdown certificate** (run #132):
   eps = 0.1 is a choice; report the breakdown point.
   `contamination_breakdown_certificate=True` (default

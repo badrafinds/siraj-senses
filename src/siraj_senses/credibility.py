@@ -628,6 +628,23 @@ unchanged, off is epsilon-contamination exactly.
 b=3,c=0 eps* 0.3333, b=6,c=1 0.3957, b=20,c=10
 0.2481 (same posterior as b=6,c=1, far more fragile
 at large m -- the certificate says so), b=2,c=1 0.
+
+``maximum_bias_area_shadow=True`` (needs
+``contamination_breakdown_certificate``): eps* is one
+point on the maximum-bias curve w(eps) (Huber 1964:
+the whole curve, not breakdown alone, is the complete
+robustness picture); price by its mean over eps in
+[0, 1/2] instead of the single eps = 0.1 slice --
+local influence and global breakdown in one number.
+Closed form: w(eps) = max(0, (p - q eps)/(1 + r eps))
+with p = 2 P_U - 1, K = 1/(2^m B(hi+1, lo+1)),
+q = p + K, r = K - 1, clipped where the numerator
+hits 0; priced w = min(epsilon-contamination w, mean
+w), gap reported beside it, m >= 3 floor. b=3,c=0
+mean w 0.5924 vs eps=0.1 w 0.7763; b=7,c=0 0.9458;
+b=6,c=1 0.6682; b=20,c=10 0.4914 -- the large-m
+discount is stronger than either the fixed-eps price
+or eps* alone suggests. Off is breakdown exactly.
 """
 import math
 import time
@@ -852,7 +869,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               mid_p_sign_evidence_shadow=False,
                               prior_sensitivity_sign_shadow=False,
                               epsilon_contamination_sign_shadow=False,
-                              contamination_breakdown_certificate=False):
+                              contamination_breakdown_certificate=False,
+                              maximum_bias_area_shadow=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1077,6 +1095,14 @@ def credibility_from_sessions(sessions, outcomes=(),
             "contamination_breakdown_certificate "
             "needs "
             "epsilon_contamination_sign_shadow")
+    if not isinstance(maximum_bias_area_shadow, bool):
+        raise ValueError(
+            "maximum_bias_area_shadow must be a bool")
+    if maximum_bias_area_shadow and \
+            not contamination_breakdown_certificate:
+        raise ValueError(
+            "maximum_bias_area_shadow needs "
+            "contamination_breakdown_certificate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1196,6 +1222,8 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_epsilon_contamination_sign_evidence": {},
             "overlap_separation_contamination_gap": {},
             "overlap_separation_contamination_breakdown": {},
+            "overlap_separation_maximum_bias_area": {},
+            "overlap_separation_maximum_bias_gap": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1380,6 +1408,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_epsilon_contamination = {}
         overlap_sep_contamination_gap = {}
         overlap_sep_contamination_breakdown = {}
+        overlap_sep_maximum_bias_area = {}
+        overlap_sep_maximum_bias_gap = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1635,6 +1665,8 @@ def credibility_from_sessions(sessions, outcomes=(),
             epsilon_contamination = prior_sensitivity
             contamination_gap = 0.0
             contamination_breakdown = 0.0
+            maximum_bias_area = epsilon_contamination
+            maximum_bias_gap = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -1667,17 +1699,59 @@ def credibility_from_sessions(sessions, outcomes=(),
                         1.0 / (1.0 + math.exp(
                             -min(700.0, log_odds)))
                         if log_odds > -700.0 else 0.0)
+                # Maximum-bias area: mean of w(eps) over
+                # eps in [0, 1/2], closed form. w(eps) =
+                # max(0, (p - q eps)/(1 + r eps)) with
+                # p = 2 P_U - 1, K = 1/(2^m B), q = p+K,
+                # r = K - 1; clip at numerator zero.
+                p_area = 2.0 * p_uniform - 1.0
+                if p_area > 0.0:
+                    log_k = (-discordant * math.log(2.0)
+                             - log_beta)
+                    k_area = math.exp(min(700.0, log_k))
+                    q_area = p_area + k_area
+                    r_area = k_area - 1.0
+                    e_top = min(0.5, p_area / q_area)
+                    if abs(r_area * e_top) < 1e-4:
+                        # Series: (p - q e)(1 - r e + ...)
+                        integral = (
+                            p_area * e_top
+                            - (q_area + p_area * r_area)
+                            * e_top ** 2 / 2.0
+                            + (q_area * r_area
+                               + p_area * r_area ** 2)
+                            * e_top ** 3 / 3.0)
+                    else:
+                        integral = (
+                            -q_area / r_area * e_top
+                            + (p_area + q_area / r_area)
+                            / r_area
+                            * math.log1p(r_area * e_top))
+                    maximum_bias_area = min(
+                        epsilon_contamination,
+                        max(0.0, 2.0 * integral))
+                else:
+                    maximum_bias_area = 0.0
+                maximum_bias_gap = (
+                    epsilon_contamination
+                    - maximum_bias_area)
             overlap_sep_epsilon_contamination[pair] = \
                 epsilon_contamination
             overlap_sep_contamination_gap[pair] = \
                 contamination_gap
             overlap_sep_contamination_breakdown[pair] = \
                 contamination_breakdown
+            overlap_sep_maximum_bias_area[pair] = \
+                maximum_bias_area
+            overlap_sep_maximum_bias_gap[pair] = \
+                maximum_bias_gap
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
                     * asymmetry
-                    * (epsilon_contamination
+                    * (maximum_bias_area
+                       if maximum_bias_area_shadow
+                       else epsilon_contamination
                        if epsilon_contamination_sign_shadow
                        else prior_sensitivity
                        if prior_sensitivity_sign_shadow
@@ -1818,6 +1892,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_epsilon_contamination = {}
         prior_overlap_sep_contamination_gap = {}
         prior_overlap_sep_contamination_breakdown = {}
+        prior_overlap_sep_maximum_bias_area = {}
+        prior_overlap_sep_maximum_bias_gap = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -2000,6 +2076,18 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_contamination_breakdown[s] = (
                 sum(overlap_sep_contamination_breakdown.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_maximum_bias_area[s] = (
+                sum(overlap_sep_maximum_bias_area.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_maximum_bias_gap[s] = (
+                sum(overlap_sep_maximum_bias_gap.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2517,6 +2605,14 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_contamination_breakdown"][
                     partner] = \
                     prior_overlap_sep_contamination_breakdown.get(
+                        partner, 0.0)
+                t["overlap_separation_maximum_bias_area"][
+                    partner] = \
+                    prior_overlap_sep_maximum_bias_area.get(
+                        partner, 0.0)
+                t["overlap_separation_maximum_bias_gap"][
+                    partner] = \
+                    prior_overlap_sep_maximum_bias_gap.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -3151,6 +3247,17 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_contamination_breakdown"]
                                                                                                 .items())}
+                                                                                    if maximum_bias_area_shadow:
+                                                                                        cand["overlap_separation_maximum_bias_area"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_maximum_bias_area"]
+                                                                                                .items())}
+                                                                                        cand["overlap_separation_maximum_bias_gap"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_maximum_bias_gap"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -3225,6 +3332,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["epsilon_contamination_sign_shadow"] = True
     if contamination_breakdown_certificate:
         report["contamination_breakdown_certificate"] = True
+    if maximum_bias_area_shadow:
+        report["maximum_bias_area_shadow"] = True
     return report
 
 
