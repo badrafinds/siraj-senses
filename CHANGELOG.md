@@ -1,5 +1,22 @@
 # Changelog
 ## Unreleased
+- **Wide-window skew certificate** (run #142):
+  does asymmetry grow into the tails?
+  `wide_window_skew_certificate=True` (default off =
+  transition skew exactly, needs it) reports
+  S4 = ln(eps_{eta=4} / eps_1) /
+  ln(eps_1 / eps_{eta=0.25}), the Hinkley/Kelly
+  widening of Bowley skew on the elasticity
+  crossing, where S only sees the near window.
+  S4 < S: the far upper tail compresses faster in
+  log-eps than the near one. Pricing unchanged,
+  m >= 3 floor, 0 when w0 = 0. b=3,c=0 0.5093
+  priced 0.0644 (S 0.7088); b=7,c=0 0.5018;
+  b=6,c=1 0.5085; b=20,c=10 0.5122; b=2,c=1 0.5140;
+  b=15,c=1 0.5001 -- strong evidence near 1/2.
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 142. Tests 1314 -> 1322.
 - **Transition-skew certificate** (run #141):
   is the window lopsided around eps_1?
   `transition_skew_certificate=True` (default off =

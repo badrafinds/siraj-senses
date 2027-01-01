@@ -168,6 +168,7 @@ missing and what it would unlock instead of faking a result
 - [139_turning_point_curvature.py](139_turning_point_curvature.py) — turning-point curvature certificate: kappa(eps_1), how violently evidence turns elastic once it turns, beside slice kappa, pricing unchanged; b=3,c=0 2.4221, b=7,c=0 5.8209, b=2,c=1 1.9069
 - [140_transition_width.py](140_transition_width.py) — transition-width certificate: W=ln(eps_{eta=2}/eps_{eta=0.5}), sharp cliff vs coarse fade, beside turning kappa, pricing unchanged; b=3,c=0 0.5759, b=7,c=0 0.2424, b=2,c=1 0.7256
 - [141_transition_skew.py](141_transition_skew.py) — transition-skew certificate: S=ln(eps_{eta=2}/eps_1)/ln(eps_1/eps_{eta=0.5}), upper vs lower half-width, beside W, pricing unchanged; b=3,c=0 0.7088, b=7,c=0 0.7074, b=2,c=1 0.7097
+- [142_wide_window_skew.py](142_wide_window_skew.py) — wide-window skew certificate: S4=ln(eps_{eta=4}/eps_1)/ln(eps_1/eps_{eta=0.25}), Hinkley/Kelly widening beside S, pricing unchanged; b=3,c=0 0.5093, b=7,c=0 0.5018, b=2,c=1 0.5140
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the

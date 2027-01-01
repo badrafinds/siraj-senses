@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1314 tests, 48 MCP tools, 141 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1322 tests, 48 MCP tools, 142 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -245,6 +245,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/139_turning_point_curvature.py](examples/139_turning_point_curvature.py) — turning-point curvature certificate: how violently evidence turns elastic once it turns — `turning_point_curvature_certificate=True` (needs elasticity curvature) reports kappa(eps_1), curvature at the turning point not the priced slice; strong evidence looks calm at the slice yet turns sharply, beside slice kappa, pricing unchanged, m≥3 floor: b=3,c=0 2.4221 priced 0.0644, b=7,c=0 5.8209 (slice kappa only 1.2224), b=6,c=1 2.5451, b=20,c=10 2.0723, b=2,c=1 1.9069, alternating/joint/clean/all-known exact; off is elasticity curvature exactly
 - [examples/140_transition_width.py](examples/140_transition_width.py) — transition-width certificate: sharp cliff or coarse fade as a finite window — `transition_width_certificate=True` (needs turning-point curvature) reports W=ln(eps_{eta=2}/eps_{eta=0.5}), the 10-90 rise-time idea in log-eps; small W sharp, large W coarse, beside turning kappa, pricing unchanged, m≥3 floor: b=3,c=0 0.5759 priced 0.0644, b=7,c=0 0.2424 (sharp), b=6,c=1 0.5487, b=20,c=10 0.6698, b=2,c=1 0.7256 (coarsest probed), alternating/joint/clean/all-known exact; off is turning-point curvature exactly
 - [examples/141_transition_skew.py](examples/141_transition_skew.py) — transition-skew certificate: is the window lopsided — `transition_skew_certificate=True` (needs transition width) reports S=ln(eps_{eta=2}/eps_1)/ln(eps_1/eps_{eta=0.5}), upper vs lower half-width in log-eps, the Bowley quantile-skew idea on the elasticity crossing; S=1 log-symmetric, S<1 upper half narrower, beside W, pricing unchanged, m≥3 floor: b=3,c=0 0.7088 priced 0.0644, b=7,c=0 0.7074, b=6,c=1 0.7086, b=20,c=10 0.7094, b=2,c=1 0.7097, alternating/joint/clean/all-known exact; off is transition width exactly
+- [examples/142_wide_window_skew.py](examples/142_wide_window_skew.py) — wide-window skew certificate: does asymmetry grow into the tails — `wide_window_skew_certificate=True` (needs transition skew) reports S4=ln(eps_{eta=4}/eps_1)/ln(eps_1/eps_{eta=0.25}), the Hinkley/Kelly widening of Bowley skew; S4<S means the far upper tail compresses faster in log-eps, beside S, pricing unchanged, m≥3 floor: b=3,c=0 0.5093 priced 0.0644 (S 0.7088), b=7,c=0 0.5018, b=6,c=1 0.5085, b=20,c=10 0.5122, b=2,c=1 0.5140, alternating/joint/clean/all-known exact; off is transition skew exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -419,7 +420,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1314 tests, 48 MCP tools, 141 examples.
+1322 tests, 48 MCP tools, 142 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

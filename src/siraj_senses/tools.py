@@ -890,6 +890,11 @@ def tool_schemas():
          "reports S=ln(eps_eta2/eps_1)/"
          "ln(eps_1/eps_eta0.5), upper vs lower "
          "half-width; pricing unchanged. "
+         "wide_window_skew_certificate=true "
+         "(needs transition_skew_certificate) also "
+         "reports S4=ln(eps_eta4/eps_1)/"
+         "ln(eps_1/eps_eta0.25), skew over the wider "
+         "window; pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2110,6 +2115,16 @@ def dispatch(name, args=None, senses=None):
                                         "certificate "
                                         "must be true or "
                                         "false"}
+                    wide_cert = args.get(
+                        "wide_window_skew_"
+                        "certificate", False)
+                    if not isinstance(wide_cert,
+                                      bool):
+                        return {"error": "bad_request",
+                                "hint": "wide_window_skew_"
+                                        "certificate "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2175,7 +2190,9 @@ def dispatch(name, args=None, senses=None):
                         transition_width_certificate=(
                             width_cert),
                         transition_skew_certificate=(
-                            skew_cert))
+                            skew_cert),
+                        wide_window_skew_certificate=(
+                            wide_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
