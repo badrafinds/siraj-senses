@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1362 tests, 48 MCP tools, 147 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1370 tests, 48 MCP tools, 148 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -251,6 +251,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/145_transition_l_skewness.py](examples/145_transition_l_skewness.py) — transition L-skewness certificate: does the linear side agree the window leans left — `transition_l_skewness_certificate=True` (needs transition L-kurtosis) reports tau3=lambda3/lambda2, Hosking L-skewness of the four log-eps crossings as order statistics; tau3<0 echoing S<1 and falls with sharpness as tau4 rises, beside tau4, pricing unchanged, m≥3 floor: b=3,c=0 -0.2073 priced 0.0644, b=7,c=0 -0.2160, b=6,c=1 -0.2082, b=20,c=10 -0.2040, b=2,c=1 -0.2019, alternating/joint/clean/all-known exact; off is transition L-kurtosis exactly
 - [examples/146_transition_trimmed_l_skewness.py](examples/146_transition_trimmed_l_skewness.py) — transition trimmed L-skewness certificate: where does the lean live — `transition_trimmed_l_skewness_certificate=True` (needs transition L-skewness) reports inner-three (eta .5/1/2) L-skewness of the five log-eps crossings, extremes zero-weighted (Elamir & Seheult); trimming moves skew -0.21 → -0.17 near-constant, asymmetry lives in the outer layers, beside tau3, pricing unchanged, m≥3 floor: b=3,c=0 -0.1704 priced 0.0644, b=7,c=0 -0.1714, b=2,c=1 -0.1698, alternating/joint/clean/all-known exact; off is transition L-skewness exactly
 - [examples/147_transition_l_ratio_diagram_gap.py](examples/147_transition_l_ratio_diagram_gap.py) — transition L-ratio-diagram gap certificate: how close is sharp evidence to a real distribution — `transition_l_ratio_diagram_gap_certificate=True` (needs transition trimmed L-skewness) reports G=tau4-(5*tau3^2-1)/4, signed gap of the (tau3,tau4) point below the Hosking-Wallis feasible-region floor, beside trimmed tau3, pricing unchanged, m≥3 floor: b=3,c=0 -0.2125 priced 0.0644, b=7,c=0 -0.1761, b=2,c=1 -0.2353, always negative and rising toward 0 with sharpness, alternating/joint/clean/all-known exact; off is transition trimmed L-skewness exactly
+- [examples/148_transition_asymmetric_trim_split.py](examples/148_transition_asymmetric_trim_split.py) — transition asymmetric-trim split certificate: do the two tails lean differently — `transition_asymmetric_trim_split_certificate=True` (needs transition L-ratio-diagram gap) reports D=tau3_TL(1,0)-tau3_TL(0,1), upper-four minus lower-four L-skew of the five log-eps crossings, beside G, pricing unchanged, m≥3 floor: b=3,c=0 -0.0456 priced 0.0644, b=7,c=0 -0.0089, b=2,c=1 -0.0682, b=15,c=1 -0.0006, D collapses to 0 with sharpness, alternating/joint/clean/all-known exact; off is transition L-ratio-diagram gap exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -425,7 +426,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1362 tests, 48 MCP tools, 147 examples.
+1370 tests, 48 MCP tools, 148 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

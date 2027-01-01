@@ -181,3 +181,4 @@ Found a counterexample to any rule above? That is exactly what
 [Discussions](https://github.com/badrafinds/siraj-senses/discussions)
 and [issues](https://github.com/badrafinds/siraj-senses/issues) are for.
 - [147_transition_l_ratio_diagram_gap.py](147_transition_l_ratio_diagram_gap.py) — transition L-ratio-diagram gap certificate: G=tau4-(5*tau3^2-1)/4 below the Hosking-Wallis floor, beside trimmed tau3, pricing unchanged; b=3,c=0 -0.2125, b=7,c=0 -0.1761, b=2,c=1 -0.2353
+- [148_transition_asymmetric_trim_split.py](148_transition_asymmetric_trim_split.py) — transition asymmetric-trim split certificate: D=tau3_TL(1,0)-tau3_TL(0,1) upper-four minus lower-four L-skew, beside G, pricing unchanged; b=3,c=0 -0.0456, b=7,c=0 -0.0089, b=2,c=1 -0.0682

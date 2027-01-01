@@ -870,6 +870,22 @@ any distribution) and G rises toward 0 with
 sharpness: sharp evidence sits closest to a real
 distribution's shape.
 Off is transition trimmed L-skewness exactly.
+
+``transition_asymmetric_trim_split_certificate=True``
+(needs ``transition_l_ratio_diagram_gap_certificate``):
+asymmetric trimmed L-moments TL(t1,t2) -- Elamir &
+Seheult trimming can be one-sided. On the five
+crossings (eta .25/.5/1/2/4) report
+D = tau3_TL(1,0) - tau3_TL(0,1): L-skew of the upper
+four (drop smallest) minus L-skew of the lower four
+(drop largest), n=4 PWM each, beside G. Report-only,
+pricing unchanged, m >= 3 floor, 0 when w0 = 0.
+b=3,c=0 -0.0456 priced 0.0644; b=7,c=0 -0.0089;
+b=6,c=1 -0.0418; b=20,c=10 -0.0595; b=2,c=1 -0.0682;
+b=15,c=1 -0.0006 -- D collapses to 0 with sharpness:
+weak evidence leans differently in its two tails,
+sharp evidence is tail-symmetric.
+Off is transition L-ratio-diagram gap exactly.
 """
 import math
 import time
@@ -1109,7 +1125,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               transition_l_kurtosis_certificate=False,
                               transition_l_skewness_certificate=False,
                               transition_trimmed_l_skewness_certificate=False,
-                              transition_l_ratio_diagram_gap_certificate=False):
+                              transition_l_ratio_diagram_gap_certificate=False,
+                              transition_asymmetric_trim_split_certificate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1484,6 +1501,17 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError(
             "transition_l_ratio_diagram_gap_certificate "
             "needs transition_trimmed_l_skewness_certificate")
+    if not isinstance(
+            transition_asymmetric_trim_split_certificate,
+            bool):
+        raise ValueError(
+            "transition_asymmetric_trim_split_certificate "
+            "must be a bool")
+    if transition_asymmetric_trim_split_certificate and \
+            not transition_l_ratio_diagram_gap_certificate:
+        raise ValueError(
+            "transition_asymmetric_trim_split_certificate "
+            "needs transition_l_ratio_diagram_gap_certificate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1619,6 +1647,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_transition_l_skewness": {},
             "overlap_separation_transition_trimmed_l_skewness": {},
             "overlap_separation_transition_l_ratio_diagram_gap": {},
+            "overlap_separation_transition_asymmetric_trim_split": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1819,6 +1848,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_transition_l_skewness = {}
         overlap_sep_transition_trimmed_l_skewness = {}
         overlap_sep_transition_l_ratio_diagram_gap = {}
+        overlap_sep_transition_asymmetric_trim_split = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -2090,6 +2120,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             transition_l_skewness = 0.0
             transition_trimmed_l_skewness = 0.0
             transition_l_ratio_diagram_gap = 0.0
+            transition_asymmetric_trim_split = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -2315,6 +2346,26 @@ def credibility_from_sessions(sessions, outcomes=(),
                             - (5.0
                                * transition_l_skewness ** 2
                                - 1.0) / 4.0)
+                    # Asymmetric-trim split: TL(1,0)
+                    # upper four vs TL(0,1) lower four
+                    # of the five crossings, tau3 each
+                    # (n=4 PWM), D = upper - lower.
+                    five = [xs[0], xs[1],
+                            math.log(unit_elastic_point),
+                            xs[2], xs[3]]
+                    def _tau3(ys):
+                        yb0 = sum(ys) / 4.0
+                        yb1 = (ys[1] / 3.0
+                               + 2.0 * ys[2] / 3.0
+                               + ys[3]) / 4.0
+                        yb2 = (ys[2] / 3.0 + ys[3]) / 4.0
+                        ylam2 = 2.0 * yb1 - yb0
+                        if ylam2 <= 0.0:
+                            return 0.0
+                        return ((6.0 * yb2 - 6.0 * yb1
+                                 + yb0) / ylam2)
+                    transition_asymmetric_trim_split = (
+                        _tau3(five[1:]) - _tau3(five[:4]))
                 else:
                     maximum_bias_area = 0.0
                 maximum_bias_gap = (
@@ -2358,6 +2409,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                 pair] = transition_trimmed_l_skewness
             overlap_sep_transition_l_ratio_diagram_gap[
                 pair] = transition_l_ratio_diagram_gap
+            overlap_sep_transition_asymmetric_trim_split[
+                pair] = transition_asymmetric_trim_split
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
@@ -2521,6 +2574,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_transition_l_skewness = {}
         prior_overlap_sep_transition_trimmed_l_skewness = {}
         prior_overlap_sep_transition_l_ratio_diagram_gap = {}
+        prior_overlap_sep_transition_asymmetric_trim_split = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -2799,6 +2853,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_transition_l_ratio_diagram_gap[s] = (
                 sum(overlap_sep_transition_l_ratio_diagram_gap.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_transition_asymmetric_trim_split[s] = (
+                sum(overlap_sep_transition_asymmetric_trim_split.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -3380,6 +3440,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_transition_l_ratio_diagram_gap"][
                     partner] = \
                     prior_overlap_sep_transition_l_ratio_diagram_gap.get(
+                        partner, 0.0)
+                t["overlap_separation_transition_asymmetric_trim_split"][
+                    partner] = \
+                    prior_overlap_sep_transition_asymmetric_trim_split.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -4109,6 +4173,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_transition_l_ratio_diagram_gap"]
                                                                                                 .items())}
+                                                                                    if transition_asymmetric_trim_split_certificate:
+                                                                                        cand["overlap_separation_transition_asymmetric_trim_split"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_transition_asymmetric_trim_split"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -4213,6 +4283,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["transition_trimmed_l_skewness_certificate"] = True
     if transition_l_ratio_diagram_gap_certificate:
         report["transition_l_ratio_diagram_gap_certificate"] = True
+    if transition_asymmetric_trim_split_certificate:
+        report["transition_asymmetric_trim_split_certificate"] = True
     return report
 
 

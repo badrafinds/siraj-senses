@@ -1,5 +1,24 @@
 # Changelog
 ## Unreleased
+- **Transition asymmetric-trim split certificate**
+  (run #147): do the two tails lean differently?
+  `transition_asymmetric_trim_split_certificate=True`
+  (default off = transition L-ratio-diagram gap
+  exactly, needs it) reports
+  D = tau3_TL(1,0) - tau3_TL(0,1): L-skew of the
+  upper four crossings minus L-skew of the lower
+  four (eta .25/.5/1/2/4, n=4 PWM each), beside G.
+  Pricing unchanged, m >= 3 floor, 0 when w0 = 0.
+  b=3,c=0 -0.0456 priced 0.0644; b=7,c=0 -0.0089;
+  b=6,c=1 -0.0418; b=20,c=10 -0.0595; b=2,c=1
+  -0.0682; b=15,c=1 -0.0006 -- D collapses to 0
+  with sharpness: weak evidence leans differently
+  in its two tails, sharp evidence is
+  tail-symmetric.
+  alternating/joint/clean/all-known exact; D checked
+  by independent bisection of eta in tests. Wired
+  through journal.credibility + senses_credibility.
+  Example 148. Tests 1362 -> 1370.
 - **Transition L-ratio-diagram gap certificate**
   (run #146): how close is sharp evidence to a real
   distribution?

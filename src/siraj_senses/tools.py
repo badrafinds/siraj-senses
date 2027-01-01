@@ -920,6 +920,11 @@ def tool_schemas():
          "also reports G=tau4-(5*tau3^2-1)/4, signed gap "
          "below the Hosking-Wallis feasible-region floor; "
          "pricing unchanged. "
+         "transition_asymmetric_trim_split_certificate=true "
+         "(needs transition_l_ratio_diagram_gap_certificate) "
+         "also reports D=tau3_TL(1,0)-tau3_TL(0,1), upper-four "
+         "minus lower-four L-skew of the five crossings; "
+         "pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2199,6 +2204,15 @@ def dispatch(name, args=None, senses=None):
                                         "diagram_gap_certificate "
                                         "must be true or "
                                         "false"}
+                    split_cert = args.get(
+                        "transition_asymmetric_trim_"
+                        "split_certificate", False)
+                    if not isinstance(split_cert, bool):
+                        return {"error": "bad_request",
+                                "hint": "transition_asymmetric_"
+                                        "trim_split_certificate "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2276,7 +2290,9 @@ def dispatch(name, args=None, senses=None):
                         transition_trimmed_l_skewness_certificate=(
                             trim_l_skew_cert),
                         transition_l_ratio_diagram_gap_certificate=(
-                            gap_cert))
+                            gap_cert),
+                        transition_asymmetric_trim_split_certificate=(
+                            split_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
