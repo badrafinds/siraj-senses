@@ -1,4 +1,27 @@
 # Changelog
+## Unreleased
+- **Transition L-ratio-diagram gap certificate**
+  (run #146): how close is sharp evidence to a real
+  distribution?
+  `transition_l_ratio_diagram_gap_certificate=True`
+  (default off = transition trimmed L-skewness
+  exactly, needs it) reports
+  G = tau4 - (5*tau3^2 - 1)/4, signed distance of
+  the (tau3, tau4) point below the Hosking-Wallis
+  feasible-region floor tau4 >= (5*tau3^2 - 1)/4,
+  beside trimmed tau3. Pricing unchanged, m >= 3
+  floor, 0 when w0 = 0. b=3,c=0 -0.2125 priced
+  0.0644; b=7,c=0 -0.1761; b=6,c=1 -0.2087;
+  b=20,c=10 -0.2265; b=2,c=1 -0.2353; b=15,c=1
+  -0.1681 -- always negative (four crossings are a
+  bounded window, not a sample from any
+  distribution) and G rises toward 0 with
+  sharpness: sharp evidence sits closest to a real
+  distribution's shape.
+  alternating/joint/clean/all-known exact; G checked
+  by independent bisection of eta in tests. Wired
+  through journal.credibility + senses_credibility.
+  Example 147. Tests 1354 -> 1362.
 ## 0.13.0 — 2027-01-01
 - **Transition trimmed L-skewness certificate**
   (run #145): where does the lean live, inner or

@@ -180,3 +180,4 @@ The same list with longer descriptions lives in the
 Found a counterexample to any rule above? That is exactly what
 [Discussions](https://github.com/badrafinds/siraj-senses/discussions)
 and [issues](https://github.com/badrafinds/siraj-senses/issues) are for.
+- [147_transition_l_ratio_diagram_gap.py](147_transition_l_ratio_diagram_gap.py) — transition L-ratio-diagram gap certificate: G=tau4-(5*tau3^2-1)/4 below the Hosking-Wallis floor, beside trimmed tau3, pricing unchanged; b=3,c=0 -0.2125, b=7,c=0 -0.1761, b=2,c=1 -0.2353

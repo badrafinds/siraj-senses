@@ -915,6 +915,11 @@ def tool_schemas():
          "reports trimmed tau3 of the inner three "
          "crossings (eta .5/1/2), extremes zero-weighted; "
          "pricing unchanged. "
+         "transition_l_ratio_diagram_gap_certificate=true "
+         "(needs transition_trimmed_l_skewness_certificate) "
+         "also reports G=tau4-(5*tau3^2-1)/4, signed gap "
+         "below the Hosking-Wallis feasible-region floor; "
+         "pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2185,6 +2190,15 @@ def dispatch(name, args=None, senses=None):
                                         "l_skewness_certificate "
                                         "must be true or "
                                         "false"}
+                    gap_cert = args.get(
+                        "transition_l_ratio_diagram_gap_"
+                        "certificate", False)
+                    if not isinstance(gap_cert, bool):
+                        return {"error": "bad_request",
+                                "hint": "transition_l_ratio_"
+                                        "diagram_gap_certificate "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2260,7 +2274,9 @@ def dispatch(name, args=None, senses=None):
                         transition_l_skewness_certificate=(
                             l_skew_cert),
                         transition_trimmed_l_skewness_certificate=(
-                            trim_l_skew_cert))
+                            trim_l_skew_cert),
+                        transition_l_ratio_diagram_gap_certificate=(
+                            gap_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
