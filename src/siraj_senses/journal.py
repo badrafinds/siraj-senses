@@ -151,7 +151,8 @@ class EventJournal:
                     exact_sign_evidence_shadow=False,
                     mid_p_sign_evidence_shadow=False,
                     prior_sensitivity_sign_shadow=False,
-                    epsilon_contamination_sign_shadow=False):
+                    epsilon_contamination_sign_shadow=False,
+                    contamination_breakdown_certificate=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -210,7 +211,9 @@ class EventJournal:
             prior_sensitivity_sign_shadow=(
                 prior_sensitivity_sign_shadow),
             epsilon_contamination_sign_shadow=(
-                epsilon_contamination_sign_shadow))
+                epsilon_contamination_sign_shadow),
+            contamination_breakdown_certificate=(
+                contamination_breakdown_certificate))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

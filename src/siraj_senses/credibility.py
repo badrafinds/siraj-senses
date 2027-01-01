@@ -609,6 +609,25 @@ m with a moderate split (b=20,c=10 w 0.7596 vs robust
 ``overlap_separation_contamination_gap`` beside
 ``overlap_separation_epsilon_contamination_sign_evidence``,
 never silent; off is prior-sensitivity exactly.
+
+``contamination_breakdown_certificate=True`` (needs
+``epsilon_contamination_sign_shadow``): eps = 0.1 is a
+choice; report the breakdown point instead -- the
+smallest contamination eps* that pushes the
+contamination w to 0.5, in closed form. With r =
+P_U / 0.75 - 1 (P_U the uniform-prior posterior),
+odds = r B(hi + 1, lo + 1) 2^m and eps* = odds /
+(1 + odds); eps* = 0 when w is already at or below
+0.5 uncontaminated or below the m >= 3 floor. Like
+the Donoho-Huber breakdown point it prices how much
+distrust the evidence survives, but prior
+contamination has no 1/2 ceiling (b=7,c=0 eps* 0.84).
+Reported as ``overlap_separation_contamination_
+breakdown`` beside the contamination w; pricing is
+unchanged, off is epsilon-contamination exactly.
+b=3,c=0 eps* 0.3333, b=6,c=1 0.3957, b=20,c=10
+0.2481 (same posterior as b=6,c=1, far more fragile
+at large m -- the certificate says so), b=2,c=1 0.
 """
 import math
 import time
@@ -832,7 +851,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               exact_sign_evidence_shadow=False,
                               mid_p_sign_evidence_shadow=False,
                               prior_sensitivity_sign_shadow=False,
-                              epsilon_contamination_sign_shadow=False):
+                              epsilon_contamination_sign_shadow=False,
+                              contamination_breakdown_certificate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1046,6 +1066,17 @@ def credibility_from_sessions(sessions, outcomes=(),
             "epsilon_contamination_sign_shadow "
             "needs "
             "prior_sensitivity_sign_shadow")
+    if not isinstance(contamination_breakdown_certificate,
+                      bool):
+        raise ValueError(
+            "contamination_breakdown_certificate "
+            "must be a bool")
+    if contamination_breakdown_certificate and \
+            not epsilon_contamination_sign_shadow:
+        raise ValueError(
+            "contamination_breakdown_certificate "
+            "needs "
+            "epsilon_contamination_sign_shadow")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1164,6 +1195,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_prior_gap": {},
             "overlap_separation_epsilon_contamination_sign_evidence": {},
             "overlap_separation_contamination_gap": {},
+            "overlap_separation_contamination_breakdown": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1347,6 +1379,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_prior_gap = {}
         overlap_sep_epsilon_contamination = {}
         overlap_sep_contamination_gap = {}
+        overlap_sep_contamination_breakdown = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1601,6 +1634,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             # m >= 3 floor keeps prior-sensitivity below.
             epsilon_contamination = prior_sensitivity
             contamination_gap = 0.0
+            contamination_breakdown = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -1621,10 +1655,24 @@ def credibility_from_sessions(sessions, outcomes=(),
                 contamination_gap = (
                     prior_sensitivity
                     - epsilon_contamination)
+                # Breakdown certificate: smallest eps
+                # pushing contamination w to 0.5.
+                r_break = p_uniform / 0.75 - 1.0
+                if r_break > 0.0:
+                    log_odds = (math.log(r_break)
+                                + log_beta
+                                + discordant
+                                * math.log(2.0))
+                    contamination_breakdown = (
+                        1.0 / (1.0 + math.exp(
+                            -min(700.0, log_odds)))
+                        if log_odds > -700.0 else 0.0)
             overlap_sep_epsilon_contamination[pair] = \
                 epsilon_contamination
             overlap_sep_contamination_gap[pair] = \
                 contamination_gap
+            overlap_sep_contamination_breakdown[pair] = \
+                contamination_breakdown
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
@@ -1769,6 +1817,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_prior_gap = {}
         prior_overlap_sep_epsilon_contamination = {}
         prior_overlap_sep_contamination_gap = {}
+        prior_overlap_sep_contamination_breakdown = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -1945,6 +1994,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_contamination_gap[s] = (
                 sum(overlap_sep_contamination_gap.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_contamination_breakdown[s] = (
+                sum(overlap_sep_contamination_breakdown.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2458,6 +2513,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_contamination_gap"][
                     partner] = \
                     prior_overlap_sep_contamination_gap.get(
+                        partner, 0.0)
+                t["overlap_separation_contamination_breakdown"][
+                    partner] = \
+                    prior_overlap_sep_contamination_breakdown.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -3086,6 +3145,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_contamination_gap"]
                                                                                                 .items())}
+                                                                                    if contamination_breakdown_certificate:
+                                                                                        cand["overlap_separation_contamination_breakdown"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_contamination_breakdown"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -3158,6 +3223,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["prior_sensitivity_sign_shadow"] = True
     if epsilon_contamination_sign_shadow:
         report["epsilon_contamination_sign_shadow"] = True
+    if contamination_breakdown_certificate:
+        report["contamination_breakdown_certificate"] = True
     return report
 
 

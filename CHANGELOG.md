@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Contamination breakdown certificate** (run #132):
+  eps = 0.1 is a choice; report the breakdown point.
+  `contamination_breakdown_certificate=True` (default
+  off = epsilon-contamination exactly, needs it)
+  reports eps*, the smallest Berger-Berliner
+  contamination pushing w to 0.5, closed form
+  (r = P_U/0.75 - 1, odds = r B 2^m), m >= 3 floor,
+  pricing unchanged. b=3,c=0 eps* 0.3333 priced
+  0.081; b=7,c=0 eps* 0.84 (no 1/2 ceiling: prior
+  contamination is not data replacement); b=6,c=1
+  eps* 0.3957 vs b=20,c=10 eps* 0.2481 at ~the same
+  posterior -- large-m fragility the fixed-eps price
+  hides; b=2,c=1 eps* 0; alternating/joint/clean/
+  all-known exact; monotone in b holding c. Wired
+  through journal.credibility + senses_credibility.
+  Example 132. Tests 1234 -> 1242.
 - **Epsilon-contamination sign shadow** (run #131):
   the Beta(a, a) class is polite; Berger-Berliner
   contamination is not. `epsilon_contamination_sign_

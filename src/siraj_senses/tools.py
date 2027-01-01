@@ -841,6 +841,12 @@ def tool_schemas():
          "only survives a polite prior class is "
          "discounted and the contamination gap is "
          "reported beside it. "
+         "contamination_breakdown_certificate=true "
+         "(needs epsilon_contamination_sign_shadow) "
+         "also reports eps*, the smallest prior "
+         "contamination that would push the "
+         "contamination w to 0.5 (breakdown point); "
+         "pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1968,6 +1974,15 @@ def dispatch(name, args=None, senses=None):
                                         "contamination_sign_"
                                         "shadow must be "
                                         "true or false"}
+                    breakdown = args.get(
+                        "contamination_breakdown_"
+                        "certificate", False)
+                    if not isinstance(breakdown, bool):
+                        return {"error": "bad_request",
+                                "hint": "contamination_"
+                                        "breakdown_"
+                                        "certificate must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2014,7 +2029,9 @@ def dispatch(name, args=None, senses=None):
                         prior_sensitivity_sign_shadow=(
                             prior_sens),
                         epsilon_contamination_sign_shadow=(
-                            eps_contam))
+                            eps_contam),
+                        contamination_breakdown_certificate=(
+                            breakdown))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
