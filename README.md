@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1338 tests, 48 MCP tools, 144 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1346 tests, 48 MCP tools, 145 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -248,6 +248,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/142_wide_window_skew.py](examples/142_wide_window_skew.py) — wide-window skew certificate: does asymmetry grow into the tails — `wide_window_skew_certificate=True` (needs transition skew) reports S4=ln(eps_{eta=4}/eps_1)/ln(eps_1/eps_{eta=0.25}), the Hinkley/Kelly widening of Bowley skew; S4<S means the far upper tail compresses faster in log-eps, beside S, pricing unchanged, m≥3 floor: b=3,c=0 0.5093 priced 0.0644 (S 0.7088), b=7,c=0 0.5018, b=6,c=1 0.5085, b=20,c=10 0.5122, b=2,c=1 0.5140, alternating/joint/clean/all-known exact; off is transition skew exactly
 - [examples/143_transition_kurtosis.py](examples/143_transition_kurtosis.py) — transition-kurtosis certificate: how much spread lives in the outer layers — `transition_kurtosis_certificate=True` (needs wide-window skew) reports K=[ln(eps_{eta=4}/eps_{eta=2})+ln(eps_{eta=0.5}/eps_{eta=0.25})]/W, Moors octile kurtosis in log-eps; K separates strong/sharp from weak/coarse where S/S4 stay near-constant, beside S4, pricing unchanged, m≥3 floor: b=3,c=0 1.0327 priced 0.0644, b=7,c=0 1.1037, b=6,c=1 1.0399, b=20,c=10 1.0067, b=2,c=1 0.9906, alternating/joint/clean/all-known exact; off is wide-window skew exactly
 - [examples/144_transition_l_kurtosis.py](examples/144_transition_l_kurtosis.py) — transition L-kurtosis certificate: shape from linear combinations — `transition_l_kurtosis_certificate=True` (needs transition kurtosis) reports tau4=lambda4/lambda2, Hosking L-kurtosis of the four log-eps crossings as order statistics; tau4 rises with sharpness mirroring K from the linear side, beside K, pricing unchanged, m≥3 floor: b=3,c=0 -0.4088 priced 0.0644, b=7,c=0 -0.3678, b=6,c=1 -0.4046, b=20,c=10 -0.4245, b=2,c=1 -0.4344, alternating/joint/clean/all-known exact; off is transition kurtosis exactly
+- [examples/145_transition_l_skewness.py](examples/145_transition_l_skewness.py) — transition L-skewness certificate: does the linear side agree the window leans left — `transition_l_skewness_certificate=True` (needs transition L-kurtosis) reports tau3=lambda3/lambda2, Hosking L-skewness of the four log-eps crossings as order statistics; tau3<0 echoing S<1 and falls with sharpness as tau4 rises, beside tau4, pricing unchanged, m≥3 floor: b=3,c=0 -0.2073 priced 0.0644, b=7,c=0 -0.2160, b=6,c=1 -0.2082, b=20,c=10 -0.2040, b=2,c=1 -0.2019, alternating/joint/clean/all-known exact; off is transition L-kurtosis exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -380,7 +381,7 @@ flowchart LR
 
 ## Status
 
-v0.12.0 — one share gate for any file (`share-check`: magic-byte routing to every container census, lying extensions escalate, unknown is never clean), plus zero-model eyes, ears and documents: image/audio/document facts before any model runs, honest degradation on every sense (stdlib image facts: EXIF display dimensions, animation frames, progressive JPEG; look() degrades per-sense with named install hints), and streaming ears (live PCM -> utterances as they close,
+v0.13.0 — credibility-certificate line (transition width/skew/kurtosis + Hosking L-kurtosis/L-skewness of the elasticity crossing, report-only beside priced evidence) on top of v0.12.0's one share gate for any file (`share-check`: magic-byte routing to every container census, lying extensions escalate, unknown is never clean), plus zero-model eyes, ears and documents: image/audio/document facts before any model runs, honest degradation on every sense (stdlib image facts: EXIF display dimensions, animation frames, progressive JPEG; look() degrades per-sense with named install hints), and streaming ears (live PCM -> utterances as they close,
 Whisper per utterance, chunk-size independent), corroboration + conflict
 fusion, fusion core, registry, safety gates, CLI, localhost API,
 SQLite event journal + replay, MCP tool schema/dispatch served over a
@@ -422,7 +423,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1338 tests, 48 MCP tools, 144 examples.
+1346 tests, 48 MCP tools, 145 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

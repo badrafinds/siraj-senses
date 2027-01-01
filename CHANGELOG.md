@@ -1,5 +1,26 @@
 # Changelog
-## Unreleased
+## 0.13.0 — 2027-01-01
+- **Transition L-skewness certificate** (daily
+  evolution, 2027-01-01): does the linear side agree
+  the window leans left?
+  `transition_l_skewness_certificate=True` (default
+  off = transition L-kurtosis exactly, needs it)
+  reports tau3 = lambda3/lambda2, Hosking (1990)
+  L-skewness of the four log-eps crossings (eta
+  .25/.5/2/4) as order statistics, PWM b_r (n=4),
+  beside tau4. Pricing unchanged, m >= 3 floor, 0
+  when w0 = 0. b=3,c=0 -0.2073 priced 0.0644;
+  b=7,c=0 -0.2160; b=6,c=1 -0.2082; b=20,c=10
+  -0.2040; b=2,c=1 -0.2019; b=15,c=1 -0.2180 --
+  tau3 < 0 (left lean, echoing S < 1) and falls
+  with sharpness as tau4 rises.
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 145. Tests 1338 -> 1346.
+  Version bump 0.12.0 -> 0.13.0 (pyproject,
+  __init__, CITATION.cff, server.json) shipping the
+  accumulated credibility-certificate line since
+  0.12.0.
 - **Transition L-kurtosis certificate** (run #144):
   shape from linear combinations, not ratios?
   `transition_l_kurtosis_certificate=True` (default

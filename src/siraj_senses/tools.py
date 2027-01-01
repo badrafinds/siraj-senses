@@ -905,6 +905,11 @@ def tool_schemas():
          "reports tau4=lambda4/lambda2, Hosking "
          "L-kurtosis of the log-eps crossings; pricing "
          "unchanged. "
+         "transition_l_skewness_certificate=true "
+         "(needs transition_l_kurtosis_certificate) also "
+         "reports tau3=lambda3/lambda2, Hosking "
+         "L-skewness of the log-eps crossings; pricing "
+         "unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2155,6 +2160,16 @@ def dispatch(name, args=None, senses=None):
                                         "certificate "
                                         "must be true or "
                                         "false"}
+                    l_skew_cert = args.get(
+                        "transition_l_skewness_"
+                        "certificate", False)
+                    if not isinstance(l_skew_cert,
+                                      bool):
+                        return {"error": "bad_request",
+                                "hint": "transition_l_skewness_"
+                                        "certificate "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2226,7 +2241,9 @@ def dispatch(name, args=None, senses=None):
                         transition_kurtosis_certificate=(
                             kurt_cert),
                         transition_l_kurtosis_certificate=(
-                            l_kurt_cert))
+                            l_kurt_cert),
+                        transition_l_skewness_certificate=(
+                            l_skew_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
