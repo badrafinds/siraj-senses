@@ -170,7 +170,8 @@ class EventJournal:
                     transition_l_ratio_diagram_gap_certificate=False,
                     transition_asymmetric_trim_split_certificate=False,
                     transition_l_cv_certificate=False,
-                    transition_tau5_certificate=False):
+                    transition_tau5_certificate=False,
+                    transition_filliben_ppcc_certificate=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -267,7 +268,9 @@ class EventJournal:
             transition_l_cv_certificate=(
                 transition_l_cv_certificate),
             transition_tau5_certificate=(
-                transition_tau5_certificate))
+                transition_tau5_certificate),
+            transition_filliben_ppcc_certificate=(
+                transition_filliben_ppcc_certificate))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

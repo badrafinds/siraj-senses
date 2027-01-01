@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Transition Filliben PPCC certificate**
+  (run #150): are the crossings normal-shaped?
+  `transition_filliben_ppcc_certificate=True`
+  (default off = transition tau5 exactly, needs
+  it) reports r, Filliben (1975) probability
+  plot correlation coefficient between the five
+  log-eps crossings (eta .25/.5/1/2/4) and the
+  normal order-statistic medians for n=5,
+  beside tau5. Pricing unchanged, m >= 3 floor,
+  0 when w0 = 0. b=3,c=0 0.9808 priced 0.0644;
+  b=7,c=0 0.9801; b=6,c=1 0.9807; b=20,c=10
+  0.9810; b=2,c=1 0.9810; b=15,c=1 0.9800 --
+  crossings are always near-normal in shape
+  (r ~ 0.98, never 1), and 1-r rises slightly
+  with sharpness (0.0190 weak -> 0.0200 sharp).
+  alternating/joint/clean/all-known exact; r
+  checked by independent bisection of eta in
+  tests. Wired through journal.credibility +
+  senses_credibility. Example 151. Tests 1387 ->
+  1395.
 - **Maintenance: SECURITY supported-version guard**
   (2027-01-01): SECURITY.md still listed 0.12.x as
   the supported line after the 0.13.0 bump; fixed to

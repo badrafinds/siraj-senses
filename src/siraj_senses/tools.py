@@ -934,6 +934,11 @@ def tool_schemas():
          "also reports tau5=lambda5/lambda2, fifth "
          "L-moment ratio of the five log-eps crossings; "
          "pricing unchanged. "
+         "transition_filliben_ppcc_certificate=true "
+         "(needs transition_tau5_certificate) "
+         "also reports r, Filliben PPCC of the five "
+         "log-eps crossings vs normal medians; "
+         "pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2238,6 +2243,14 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "transition_tau5_"
                                         "certificate must be "
                                         "true or false"}
+                    ppcc_cert = args.get(
+                        "transition_filliben_ppcc_certificate",
+                        False)
+                    if not isinstance(ppcc_cert, bool):
+                        return {"error": "bad_request",
+                                "hint": "transition_filliben_"
+                                        "ppcc_certificate must "
+                                        "be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2321,7 +2334,9 @@ def dispatch(name, args=None, senses=None):
                         transition_l_cv_certificate=(
                             l_cv_cert),
                         transition_tau5_certificate=(
-                            tau5_cert))
+                            tau5_cert),
+                        transition_filliben_ppcc_certificate=(
+                            ppcc_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

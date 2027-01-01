@@ -915,6 +915,25 @@ sign with sharpness: weak evidence positive,
 sharp evidence negative, a sign certificate no
 earlier ratio gives. Off is transition L-CV
 exactly.
+
+``transition_filliben_ppcc_certificate=True``
+(needs ``transition_tau5_certificate``): Filliben
+(1975) probability plot correlation coefficient
+r between the five log-eps crossings (eta
+.25/.5/1/2/4) and the normal order-statistic
+medians for n=5, M = (-1.129, -0.4857, 0,
+0.4857, 1.129). Location/scale invariant, r near
+1 = probability plot linear. Report-only beside
+tau5, pricing unchanged, m >= 3 floor, 0 when
+w0 = 0. b=3,c=0 0.9808 priced 0.0644; b=7,c=0
+0.9801; b=6,c=1 0.9807; b=20,c=10 0.9810;
+b=2,c=1 0.9810; b=15,c=1 0.9800 -- crossings
+are always near-normal in shape (r ~ 0.98,
+never 1), and 1-r rises slightly with
+sharpness (0.0190 weak -> 0.0200 sharp): sharp
+evidence bends a touch further from a normal
+probability plot. Off is transition tau5
+exactly.
 """
 import math
 import time
@@ -1157,7 +1176,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               transition_l_ratio_diagram_gap_certificate=False,
                               transition_asymmetric_trim_split_certificate=False,
                               transition_l_cv_certificate=False,
-                              transition_tau5_certificate=False):
+                              transition_tau5_certificate=False,
+                              transition_filliben_ppcc_certificate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1559,6 +1579,14 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError(
             "transition_tau5_certificate needs "
             "transition_l_cv_certificate")
+    if not isinstance(transition_filliben_ppcc_certificate, bool):
+        raise ValueError(
+            "transition_filliben_ppcc_certificate must be a bool")
+    if transition_filliben_ppcc_certificate and \
+            not transition_tau5_certificate:
+        raise ValueError(
+            "transition_filliben_ppcc_certificate needs "
+            "transition_tau5_certificate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1697,6 +1725,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_transition_asymmetric_trim_split": {},
             "overlap_separation_transition_l_cv": {},
             "overlap_separation_transition_tau5": {},
+            "overlap_separation_transition_filliben_ppcc": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1900,6 +1929,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_transition_asymmetric_trim_split = {}
         overlap_sep_transition_l_cv = {}
         overlap_sep_transition_tau5 = {}
+        overlap_sep_transition_filliben_ppcc = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -2174,6 +2204,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             transition_asymmetric_trim_split = 0.0
             transition_l_cv = 0.0
             transition_tau5 = 0.0
+            transition_filliben_ppcc = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -2450,6 +2481,21 @@ def credibility_from_sessions(sessions, outcomes=(),
                             (70.0 * fb4 - 140.0 * fb3
                              + 90.0 * fb2 - 20.0 * fb1
                              + fb0) / flam2)
+                    # Filliben PPCC: Pearson r of the
+                    # five log-eps crossings against
+                    # normal medians M (n=5, mean 0).
+                    _med = (-1.128998, -0.485653, 0.0,
+                            0.485653, 1.128998)
+                    _num = sum((x - fb0) * mi
+                               for x, mi
+                               in zip(five, _med))
+                    _den = math.sqrt(
+                        sum((x - fb0) ** 2
+                            for x in five)
+                        * sum(mi * mi for mi in _med))
+                    if _den > 0.0:
+                        transition_filliben_ppcc = (
+                            _num / _den)
                 else:
                     maximum_bias_area = 0.0
                 maximum_bias_gap = (
@@ -2499,6 +2545,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                 transition_l_cv
             overlap_sep_transition_tau5[pair] = \
                 transition_tau5
+            overlap_sep_transition_filliben_ppcc[pair] = \
+                transition_filliben_ppcc
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
@@ -2665,6 +2713,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_transition_asymmetric_trim_split = {}
         prior_overlap_sep_transition_l_cv = {}
         prior_overlap_sep_transition_tau5 = {}
+        prior_overlap_sep_transition_filliben_ppcc = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -2961,6 +3010,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_transition_tau5[s] = (
                 sum(overlap_sep_transition_tau5.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_transition_filliben_ppcc[s] = (
+                sum(overlap_sep_transition_filliben_ppcc.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -3554,6 +3609,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_transition_tau5"][
                     partner] = \
                     prior_overlap_sep_transition_tau5.get(
+                        partner, 0.0)
+                t["overlap_separation_transition_filliben_ppcc"][
+                    partner] = \
+                    prior_overlap_sep_transition_filliben_ppcc.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -4301,6 +4360,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_transition_tau5"]
                                                                                                 .items())}
+                                                                                    if transition_filliben_ppcc_certificate:
+                                                                                        cand["overlap_separation_transition_filliben_ppcc"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_transition_filliben_ppcc"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -4411,6 +4476,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["transition_l_cv_certificate"] = True
     if transition_tau5_certificate:
         report["transition_tau5_certificate"] = True
+    if transition_filliben_ppcc_certificate:
+        report["transition_filliben_ppcc_certificate"] = True
     return report
 
 
