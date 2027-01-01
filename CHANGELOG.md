@@ -1,5 +1,24 @@
 # Changelog
 ## Unreleased
+- **Transition L-CV certificate** (run #148): how
+  wide do the crossings spread relative to their
+  mean? `transition_l_cv_certificate=True` (default
+  off = transition asymmetric-trim split exactly,
+  needs it) reports tau = lambda2/lambda1, Hosking
+  L-CV of the five eps crossings (eta .25/.5/1/2/4,
+  n=5 PWM; eps positive, tau in (0,1)), beside D.
+  Pricing unchanged, m >= 3 floor, 0 when w0 = 0.
+  b=3,c=0 0.2642 priced 0.0644; b=7,c=0 0.1217;
+  b=6,c=1 0.2538; b=20,c=10 0.2985; b=2,c=1
+  0.3178; b=15,c=1 0.0334 -- tau collapses toward
+  0 with sharpness: sharp evidence's crossings
+  huddle near eps=1, weak evidence's spread wide
+  relative to their mean.
+  alternating/joint/clean/all-known exact; tau
+  checked by independent bisection of eta in tests.
+  Wired through journal.credibility +
+  senses_credibility. Example 149. Tests 1370 ->
+  1378.
 - **Transition asymmetric-trim split certificate**
   (run #147): do the two tails lean differently?
   `transition_asymmetric_trim_split_certificate=True`

@@ -925,6 +925,10 @@ def tool_schemas():
          "also reports D=tau3_TL(1,0)-tau3_TL(0,1), upper-four "
          "minus lower-four L-skew of the five crossings; "
          "pricing unchanged. "
+         "transition_l_cv_certificate=true "
+         "(needs transition_asymmetric_trim_split_certificate) "
+         "also reports tau=lambda2/lambda1, Hosking L-CV "
+         "of the five eps crossings; pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2213,6 +2217,14 @@ def dispatch(name, args=None, senses=None):
                                         "trim_split_certificate "
                                         "must be true or "
                                         "false"}
+                    l_cv_cert = args.get(
+                        "transition_l_cv_certificate",
+                        False)
+                    if not isinstance(l_cv_cert, bool):
+                        return {"error": "bad_request",
+                                "hint": "transition_l_cv_"
+                                        "certificate must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2292,7 +2304,9 @@ def dispatch(name, args=None, senses=None):
                         transition_l_ratio_diagram_gap_certificate=(
                             gap_cert),
                         transition_asymmetric_trim_split_certificate=(
-                            split_cert))
+                            split_cert),
+                        transition_l_cv_certificate=(
+                            l_cv_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}
