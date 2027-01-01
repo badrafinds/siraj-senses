@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1250 tests, 48 MCP tools, 133 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1258 tests, 48 MCP tools, 134 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -237,6 +237,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/131_epsilon_contamination_sign.py](examples/131_epsilon_contamination_sign.py) — epsilon-contamination sign shadow: price past the polite prior class, report the contamination gap — `epsilon_contamination_sign_shadow=True` (needs prior-sensitivity) prices by min(robust w, eps=0.1 Berger-Berliner contamination w, worst q a point mass at theta=1/2), m≥3 floor: b=1,c=0 still w 0 priced 0.0264, b=3,c=0 w 0.7763 gap 0.0049 priced 0.081, b=7,c=0 w 0.9784 priced 0.1982, b=2,c=1 w 0.1786, b=20,c=10 w 0.7596 vs robust 0.9199 gap 0.1602, alternating/joint/clean/all-known exact, monotone in b holding c; off is prior-sensitivity exactly
 - [examples/132_contamination_breakdown.py](examples/132_contamination_breakdown.py) — contamination breakdown certificate: how much prior distrust the evidence survives — `contamination_breakdown_certificate=True` (needs epsilon-contamination) reports eps*, the smallest Berger-Berliner contamination pushing w to 0.5, closed form, pricing unchanged, m≥3 floor: b=3,c=0 eps* 0.3333, b=7,c=0 eps* 0.84 (no 1/2 ceiling — prior contamination is not data replacement), b=6,c=1 eps* 0.3957 vs b=20,c=10 eps* 0.2481 at ~the same posterior (large-m fragility), b=2,c=1 eps* 0, alternating/joint/clean/all-known exact, monotone in b holding c; off is epsilon-contamination exactly
 - [examples/133_maximum_bias_area.py](examples/133_maximum_bias_area.py) — maximum-bias area shadow: price by the whole maximum-bias curve — `maximum_bias_area_shadow=True` (needs breakdown certificate) prices by the mean of w(eps) over eps∈[0, 1/2] (Huber 1964 maximum-bias curve), closed form, m≥3 floor, gap reported: b=3,c=0 mean w 0.5924 vs eps=0.1 w 0.7763 priced 0.0644, b=7,c=0 0.9458 priced 0.1918, b=6,c=1 0.6682, b=20,c=10 0.4914 vs 0.7596 (large-m discount stronger than fixed-eps or eps* alone), alternating/joint/clean/all-known exact, monotone in b holding c; off is breakdown exactly
+- [examples/134_gross_error_sensitivity.py](examples/134_gross_error_sensitivity.py) — gross-error sensitivity certificate: local slope of the maximum-bias curve — `gross_error_sensitivity_certificate=True` (needs maximum-bias area) reports γ=-w'(0)=2·P_U·K (Hampel) beside area + eps*, pricing unchanged, m≥3 floor: b=3,c=0 γ 0.9375 priced 0.0644, b=7,c=0 0.1245, b=6,c=1 0.8442, b=20,c=10 1.6735 (locally fragile despite middling area), b=2,c=1 2.0625 peak at small m, alternating/joint/clean/all-known exact; off is area exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -411,7 +412,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1250 tests, 48 MCP tools, 133 examples.
+1258 tests, 48 MCP tools, 134 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

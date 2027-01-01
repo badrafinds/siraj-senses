@@ -852,6 +852,11 @@ def tool_schemas():
          "by the mean of the maximum-bias curve w(eps) "
          "over eps in [0, 1/2] instead of the eps=0.1 "
          "slice, gap reported beside it. "
+         "gross_error_sensitivity_certificate=true "
+         "(needs maximum_bias_area_shadow) also reports "
+         "gamma=-w'(0)=2*P_U*K, how fast the first drop "
+         "of prior distrust eats the evidence; pricing "
+         "unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -1995,6 +2000,15 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "maximum_bias_"
                                         "area_shadow must be "
                                         "true or false"}
+                    gross_err = args.get(
+                        "gross_error_sensitivity_"
+                        "certificate", False)
+                    if not isinstance(gross_err, bool):
+                        return {"error": "bad_request",
+                                "hint": "gross_error_"
+                                        "sensitivity_"
+                                        "certificate must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2044,7 +2058,9 @@ def dispatch(name, args=None, senses=None):
                             eps_contam),
                         contamination_breakdown_certificate=(
                             breakdown),
-                        maximum_bias_area_shadow=max_bias)
+                        maximum_bias_area_shadow=max_bias,
+                        gross_error_sensitivity_certificate=(
+                            gross_err))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

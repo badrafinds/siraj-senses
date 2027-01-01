@@ -1,5 +1,17 @@
 # Changelog
 ## Unreleased
+- **Gross-error sensitivity certificate** (run #134):
+  complete the Huber trio -- local slope, whole curve,
+  breakdown. `gross_error_sensitivity_certificate=True`
+  (default off = maximum-bias area exactly, needs it)
+  reports gamma = -w'(0) = 2 P_U K (Hampel), pricing
+  unchanged, m >= 3 floor. b=3,c=0 gamma 0.9375 priced
+  0.0644; b=7,c=0 0.1245; b=6,c=1 0.8442; b=20,c=10
+  1.6735 -- locally fragile despite middling area;
+  b=2,c=1 2.0625, peak at small m, not monotone;
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 134. Tests 1250 -> 1258.
 - **Maximum-bias area shadow** (run #133): eps* is
   one point on the maximum-bias curve; price by the
   whole curve. `maximum_bias_area_shadow=True`

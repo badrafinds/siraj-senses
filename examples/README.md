@@ -160,6 +160,7 @@ missing and what it would unlock instead of faking a result
 - [131_epsilon_contamination_sign.py](131_epsilon_contamination_sign.py) — epsilon-contamination sign shadow: min(robust w, eps=0.1 contamination w, worst q point mass at theta=1/2), gap reported, m≥3 floor; b=1,c=0 w 0, b=3,c=0 w 0.7763 gap 0.0049, b=20,c=10 w 0.7596 vs robust 0.9199
 - [132_contamination_breakdown.py](132_contamination_breakdown.py) — contamination breakdown certificate: eps* smallest prior contamination pushing w to 0.5, closed form, pricing unchanged; b=3,c=0 eps* 0.3333, b=7,c=0 eps* 0.84, b=20,c=10 eps* 0.2481 vs b=6,c=1 0.3957
 - [133_maximum_bias_area.py](133_maximum_bias_area.py) — maximum-bias area shadow: mean of w(eps) over eps in [0, 1/2], closed form; b=3,c=0 0.5924 vs eps=0.1 0.7763, b=20,c=10 0.4914 vs 0.7596
+- [134_gross_error_sensitivity.py](134_gross_error_sensitivity.py) — gross-error sensitivity certificate: γ=-w'(0)=2·P_U·K beside area + eps*, pricing unchanged; b=3,c=0 0.9375, b=20,c=10 1.6735 locally fragile
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the
