@@ -185,3 +185,4 @@ and [issues](https://github.com/badrafinds/siraj-senses/issues) are for.
 - [149_transition_l_cv.py](149_transition_l_cv.py) — transition L-CV certificate: tau=lambda2/lambda1 Hosking L-CV of five eps crossings, beside D, pricing unchanged; b=3,c=0 0.2642, b=7,c=0 0.1217, b=2,c=1 0.3178
 - [150_transition_tau5.py](150_transition_tau5.py) — transition tau5 certificate: tau5=lambda5/lambda2 fifth L-moment ratio of five log-eps crossings, beside tau, pricing unchanged; b=3,c=0 0.0082, b=7,c=0 -0.0048, b=2,c=1 0.0161
 - [151_transition_filliben_ppcc.py](151_transition_filliben_ppcc.py) — transition Filliben PPCC certificate: r of five log-eps crossings vs normal medians, beside tau5, pricing unchanged; b=3,c=0 0.9808, b=7,c=0 0.9801, b=2,c=1 0.9810
+- [152_transition_shapiro_wilk.py](152_transition_shapiro_wilk.py) — transition Shapiro-Wilk certificate: W of five log-eps crossings, beside PPCC r, pricing unchanged; b=3,c=0 0.9529, b=7,c=0 0.9531, b=2,c=1 0.9525

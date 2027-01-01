@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1395 tests, 48 MCP tools, 151 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1403 tests, 48 MCP tools, 152 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -255,6 +255,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/149_transition_l_cv.py](examples/149_transition_l_cv.py) — transition L-CV certificate: how wide do the crossings spread relative to their mean — `transition_l_cv_certificate=True` (needs transition asymmetric-trim split) reports tau=lambda2/lambda1, Hosking L-CV of the five eps crossings (positive, tau in (0,1)), beside D, pricing unchanged, m≥3 floor: b=3,c=0 0.2642 priced 0.0644, b=7,c=0 0.1217, b=2,c=1 0.3178, b=15,c=1 0.0334, tau collapses toward 0 with sharpness, alternating/joint/clean/all-known exact; off is transition asymmetric-trim split exactly
 - [examples/150_transition_tau5.py](examples/150_transition_tau5.py) — transition tau5 certificate: does the fifth L-ratio flip sign with sharpness — `transition_tau5_certificate=True` (needs transition L-CV) reports tau5=lambda5/lambda2, fifth L-moment ratio of the five log-eps crossings (n=5 PWM, minimum sample), beside tau, pricing unchanged, m≥3 floor: b=3,c=0 0.0082 priced 0.0644, b=7,c=0 -0.0048, b=2,c=1 0.0161, b=15,c=1 -0.0077, tau5 flips sign with sharpness, alternating/joint/clean/all-known exact; off is transition L-CV exactly
 - [examples/151_transition_filliben_ppcc.py](examples/151_transition_filliben_ppcc.py) — transition Filliben PPCC certificate: are the crossings normal-shaped — `transition_filliben_ppcc_certificate=True` (needs transition tau5) reports r, Filliben probability plot correlation of the five log-eps crossings vs normal medians, beside tau5, pricing unchanged, m≥3 floor: b=3,c=0 0.9808 priced 0.0644, b=7,c=0 0.9801, b=2,c=1 0.9810, b=15,c=1 0.9800, always near-normal and 1-r rises slightly with sharpness, alternating/joint/clean/all-known exact; off is transition tau5 exactly
+- [examples/152_transition_shapiro_wilk.py](examples/152_transition_shapiro_wilk.py) — transition Shapiro-Wilk certificate: do the two normality lenses disagree — `transition_shapiro_wilk_certificate=True` (needs transition Filliben PPCC) reports W, Shapiro-Wilk statistic of the five log-eps crossings with n=5 coefficients, beside r, pricing unchanged, m≥3 floor: b=3,c=0 0.9529 priced 0.0644, b=7,c=0 0.9531, b=2,c=1 0.9525, b=15,c=1 0.9531, W near-constant and 1-W falls slightly with sharpness, opposite sign to PPCC's 1-r, alternating/joint/clean/all-known exact; off is transition Filliben PPCC exactly
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -429,7 +430,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1395 tests, 48 MCP tools, 151 examples.
+1403 tests, 48 MCP tools, 152 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

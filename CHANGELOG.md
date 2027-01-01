@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Transition Shapiro-Wilk certificate**
+  (run #151): do the two normality lenses
+  disagree? `transition_shapiro_wilk_certificate=True`
+  (default off = transition Filliben PPCC exactly,
+  needs it) reports W, Shapiro-Wilk (1965)
+  statistic on the five log-eps crossings (eta
+  .25/.5/1/2/4) with n=5 coefficients
+  a = (-0.6646, -0.2413, 0, 0.2413, 0.6646),
+  beside r. Pricing unchanged, m >= 3 floor, 0
+  when w0 = 0. b=3,c=0 0.9529 priced 0.0644;
+  b=7,c=0 0.9531; b=6,c=1 0.9529; b=20,c=10
+  0.9526; b=2,c=1 0.9525; b=15,c=1 0.9531 --
+  W ~ 0.953 near-constant and 1-W falls slightly
+  with sharpness (0.0475 weak -> 0.0469 sharp),
+  opposite sign to PPCC's 1-r.
+  alternating/joint/clean/all-known exact; W
+  checked by independent bisection of eta in
+  tests. Wired through journal.credibility +
+  senses_credibility. Example 152. Tests 1395 ->
+  1403.
 - **Transition Filliben PPCC certificate**
   (run #150): are the crossings normal-shaped?
   `transition_filliben_ppcc_certificate=True`
