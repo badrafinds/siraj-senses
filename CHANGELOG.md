@@ -1,5 +1,20 @@
 # Changelog
 ## Unreleased
+- **Transition-width certificate** (run #140):
+  sharp cliff or coarse fade, as a finite window.
+  `transition_width_certificate=True` (default off =
+  turning-point curvature exactly, needs it) reports
+  W = ln(eps_{eta=2} / eps_{eta=0.5}), solving
+  t(1 + r eps)(p - q eps) = gamma eps for t in
+  {0.5, 2} -- the 10-90 rise-time idea in log-eps,
+  where kappa(eps_1) is only local sharpness.
+  Pricing unchanged, m >= 3 floor, 0 when w0 = 0.
+  b=3,c=0 0.5759 priced 0.0644; b=7,c=0 0.2424
+  (sharp); b=6,c=1 0.5487; b=20,c=10 0.6698;
+  b=2,c=1 0.7256 (coarsest probed);
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 140. Tests 1298 -> 1306.
 - **Turning-point curvature certificate** (run #139):
   how violently evidence turns elastic once it turns.
   `turning_point_curvature_certificate=True` (default

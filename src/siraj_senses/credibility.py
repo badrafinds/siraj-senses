@@ -746,6 +746,22 @@ only 1.2224); b=6,c=1 2.5451; b=20,c=10 2.0723;
 b=2,c=1 1.9069 -- already near its turn, so turning
 kappa is close to slice kappa. Off is elasticity
 curvature exactly.
+
+``transition_width_certificate=True`` (needs
+``turning_point_curvature_certificate``): kappa(eps_1)
+is local sharpness; report the finite window over
+which eta crosses from half-elastic to double-elastic,
+W = ln(eps_{eta=2} / eps_{eta=0.5}), solving
+t(1 + r eps)(p - q eps) = gamma eps for t in
+{0.5, 2} (smallest positive root below p/q) -- the
+10-90 rise-time idea in log-eps. Small W = sharp
+cliff, large W = coarse fade, dimensionless like
+kappa. Report-only beside turning kappa, pricing
+unchanged, m >= 3 floor, 0 when w0 = 0. b=3,c=0
+0.5759; b=7,c=0 0.2424 (sharp); b=6,c=1 0.5487;
+b=20,c=10 0.6698; b=2,c=1 0.7256 (coarsest probed);
+b=15,c=1 0.0643 (razor). Off is turning-point
+curvature exactly.
 """
 import math
 import time
@@ -977,7 +993,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               distrust_elasticity_certificate=False,
                               unit_elastic_point_certificate=False,
                               elasticity_curvature_certificate=False,
-                              turning_point_curvature_certificate=False):
+                              turning_point_curvature_certificate=False,
+                              transition_width_certificate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1270,6 +1287,16 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError(
             "turning_point_curvature_certificate needs "
             "elasticity_curvature_certificate")
+    if not isinstance(transition_width_certificate,
+                      bool):
+        raise ValueError(
+            "transition_width_certificate "
+            "must be a bool")
+    if transition_width_certificate and \
+            not turning_point_curvature_certificate:
+        raise ValueError(
+            "transition_width_certificate needs "
+            "turning_point_curvature_certificate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1397,6 +1424,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_unit_elastic_point": {},
             "overlap_separation_elasticity_curvature": {},
             "overlap_separation_turning_point_curvature": {},
+            "overlap_separation_transition_width": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1589,6 +1617,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_unit_elastic_point = {}
         overlap_sep_elasticity_curvature = {}
         overlap_sep_turning_point_curvature = {}
+        overlap_sep_transition_width = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1852,6 +1881,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             unit_elastic_point = 0.0
             elasticity_curvature = 0.0
             turning_point_curvature = 0.0
+            transition_width = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -1956,6 +1986,54 @@ def credibility_from_sessions(sessions, outcomes=(),
                         + unit_elastic_point * q_area
                         / (p_area - unit_elastic_point
                            * q_area))
+                    # Transition width: ln ratio of
+                    # eps where eta = 2 vs eta = 0.5,
+                    # roots of t(1+re)(p-qe) = gamma e
+                    # in (0, p/q).
+                    eps_cross = []
+                    for t_level in (0.5, 2.0):
+                        a_q = -t_level * r_area * q_area
+                        b_q = (t_level * (p_area * r_area
+                                          - q_area)
+                               - gross_error_sensitivity)
+                        c_q = t_level * p_area
+                        if abs(a_q) < 1e-15:
+                            cand_e = [-c_q / b_q]
+                        else:
+                            disc = math.sqrt(max(
+                                0.0, b_q * b_q
+                                - 4.0 * a_q * c_q))
+                            cand_e = [
+                                (-b_q + disc) / (2.0 * a_q),
+                                (-b_q - disc) / (2.0 * a_q)]
+                        in_range = [
+                            e for e in cand_e
+                            if 0.0 < e < p_area / q_area]
+                        if in_range:
+                            eps_cross.append(min(in_range))
+                        else:
+                            # Strong evidence: roots sit
+                            # at eps ~ 1 and the quadratic
+                            # cancels; eta is monotone on
+                            # (0, p/q), so bisect it.
+                            lo_e = 0.0
+                            hi_e = p_area / q_area
+                            for _ in range(200):
+                                mid_e = (lo_e + hi_e) / 2.0
+                                eta_e = (
+                                    mid_e
+                                    * gross_error_sensitivity
+                                    / ((1.0 + r_area * mid_e)
+                                       * (p_area
+                                          - q_area * mid_e)))
+                                if eta_e < t_level:
+                                    lo_e = mid_e
+                                else:
+                                    hi_e = mid_e
+                            eps_cross.append(
+                                (lo_e + hi_e) / 2.0)
+                    transition_width = math.log(
+                        eps_cross[1] / eps_cross[0])
                 else:
                     maximum_bias_area = 0.0
                 maximum_bias_gap = (
@@ -1983,6 +2061,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                 elasticity_curvature
             overlap_sep_turning_point_curvature[pair] = \
                 turning_point_curvature
+            overlap_sep_transition_width[pair] = \
+                transition_width
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
@@ -2138,6 +2218,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_unit_elastic_point = {}
         prior_overlap_sep_elasticity_curvature = {}
         prior_overlap_sep_turning_point_curvature = {}
+        prior_overlap_sep_transition_width = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -2368,6 +2449,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_turning_point_curvature[s] = (
                 sum(overlap_sep_turning_point_curvature.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_transition_width[s] = (
+                sum(overlap_sep_transition_width.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2917,6 +3004,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_turning_point_curvature"][
                     partner] = \
                     prior_overlap_sep_turning_point_curvature.get(
+                        partner, 0.0)
+                t["overlap_separation_transition_width"][
+                    partner] = \
+                    prior_overlap_sep_transition_width.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -3598,6 +3689,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_turning_point_curvature"]
                                                                                                 .items())}
+                                                                                    if transition_width_certificate:
+                                                                                        cand["overlap_separation_transition_width"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_transition_width"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -3686,6 +3783,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["elasticity_curvature_certificate"] = True
     if turning_point_curvature_certificate:
         report["turning_point_curvature_certificate"] = True
+    if transition_width_certificate:
+        report["transition_width_certificate"] = True
     return report
 
 

@@ -166,6 +166,7 @@ missing and what it would unlock instead of faking a result
 - [137_unit_elastic_point.py](137_unit_elastic_point.py) — unit-elastic point certificate: eps_1=p/(q+√(q·γ)), where eta turns elastic, beside elasticity, pricing unchanged; b=3,c=0 0.3486, b=7,c=0 0.7002, b=2,c=1 0.0976
 - [138_elasticity_curvature.py](138_elasticity_curvature.py) — elasticity curvature certificate: kappa=d ln eta/d ln eps at eps=0.1, how fast fragility accelerates, beside eps_1, pricing unchanged; b=3,c=0 1.2391, b=7,c=0 1.2224, b=2,c=1 1.9524
 - [139_turning_point_curvature.py](139_turning_point_curvature.py) — turning-point curvature certificate: kappa(eps_1), how violently evidence turns elastic once it turns, beside slice kappa, pricing unchanged; b=3,c=0 2.4221, b=7,c=0 5.8209, b=2,c=1 1.9069
+- [140_transition_width.py](140_transition_width.py) — transition-width certificate: W=ln(eps_{eta=2}/eps_{eta=0.5}), sharp cliff vs coarse fade, beside turning kappa, pricing unchanged; b=3,c=0 0.5759, b=7,c=0 0.2424, b=2,c=1 0.7256
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the
