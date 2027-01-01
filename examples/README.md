@@ -170,6 +170,7 @@ missing and what it would unlock instead of faking a result
 - [141_transition_skew.py](141_transition_skew.py) — transition-skew certificate: S=ln(eps_{eta=2}/eps_1)/ln(eps_1/eps_{eta=0.5}), upper vs lower half-width, beside W, pricing unchanged; b=3,c=0 0.7088, b=7,c=0 0.7074, b=2,c=1 0.7097
 - [142_wide_window_skew.py](142_wide_window_skew.py) — wide-window skew certificate: S4=ln(eps_{eta=4}/eps_1)/ln(eps_1/eps_{eta=0.25}), Hinkley/Kelly widening beside S, pricing unchanged; b=3,c=0 0.5093, b=7,c=0 0.5018, b=2,c=1 0.5140
 - [143_transition_kurtosis.py](143_transition_kurtosis.py) — transition-kurtosis certificate: K=[ln(eps_{eta=4}/eps_{eta=2})+ln(eps_{eta=0.5}/eps_{eta=0.25})]/W, Moors octile kurtosis beside S4, pricing unchanged; b=3,c=0 1.0327, b=7,c=0 1.1037, b=2,c=1 0.9906
+- [144_transition_l_kurtosis.py](144_transition_l_kurtosis.py) — transition L-kurtosis certificate: tau4=lambda4/lambda2, Hosking L-kurtosis of log-eps crossings beside K, pricing unchanged; b=3,c=0 -0.4088, b=7,c=0 -0.3678, b=2,c=1 -0.4344
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the

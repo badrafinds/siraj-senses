@@ -163,7 +163,8 @@ class EventJournal:
                     transition_width_certificate=False,
                     transition_skew_certificate=False,
                     wide_window_skew_certificate=False,
-                    transition_kurtosis_certificate=False):
+                    transition_kurtosis_certificate=False,
+                    transition_l_kurtosis_certificate=False):
         """Per-source credibility learned from every journaled
         session plus recorded outcomes (see credibility.py).
         Pass the result straight to fuse(credibility=...)."""
@@ -246,7 +247,9 @@ class EventJournal:
             wide_window_skew_certificate=(
                 wide_window_skew_certificate),
             transition_kurtosis_certificate=(
-                transition_kurtosis_certificate))
+                transition_kurtosis_certificate),
+            transition_l_kurtosis_certificate=(
+                transition_l_kurtosis_certificate))
 
     def record_escalation(self, outcome):
         """Journal one escalation_outcome dict (readback.py):

@@ -809,6 +809,21 @@ b=6,c=1 1.0399; b=20,c=10 1.0067; b=2,c=1 0.9906;
 b=15,c=1 1.1200 -- K separates strong/sharp evidence
 from weak/coarse where S/S4 stay near-constant.
 Off is wide-window skew exactly.
+
+``transition_l_kurtosis_certificate=True`` (needs
+``transition_kurtosis_certificate``): K is a ratio of
+spreads; Hosking (1990) L-moments read shape from
+linear combinations of order statistics, bounded and
+robust where moment ratios are hostage to extremes.
+Treat the four log-eps crossings x_i (eta .25/.5/2/4)
+as order statistics, PWM b_r (n=4), report
+tau4 = lambda4/lambda2 beside K. Report-only,
+pricing unchanged, m >= 3 floor, 0 when w0 = 0.
+b=3,c=0 -0.4088 priced 0.0644; b=7,c=0 -0.3678;
+b=6,c=1 -0.4046; b=20,c=10 -0.4245; b=2,c=1 -0.4344;
+b=15,c=1 -0.3587 -- tau4 rises (less negative) with
+sharpness, mirroring K from the linear side.
+Off is transition kurtosis exactly.
 """
 import math
 import time
@@ -1044,7 +1059,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               transition_width_certificate=False,
                               transition_skew_certificate=False,
                               wide_window_skew_certificate=False,
-                              transition_kurtosis_certificate=False):
+                              transition_kurtosis_certificate=False,
+                              transition_l_kurtosis_certificate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1377,6 +1393,16 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError(
             "transition_kurtosis_certificate needs "
             "wide_window_skew_certificate")
+    if not isinstance(transition_l_kurtosis_certificate,
+                      bool):
+        raise ValueError(
+            "transition_l_kurtosis_certificate "
+            "must be a bool")
+    if transition_l_kurtosis_certificate and \
+            not transition_kurtosis_certificate:
+        raise ValueError(
+            "transition_l_kurtosis_certificate needs "
+            "transition_kurtosis_certificate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1508,6 +1534,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_transition_skew": {},
             "overlap_separation_wide_window_skew": {},
             "overlap_separation_transition_kurtosis": {},
+            "overlap_separation_transition_l_kurtosis": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1704,6 +1731,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_transition_skew = {}
         overlap_sep_wide_window_skew = {}
         overlap_sep_transition_kurtosis = {}
+        overlap_sep_transition_l_kurtosis = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1971,6 +1999,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             transition_skew = 0.0
             wide_window_skew = 0.0
             transition_kurtosis = 0.0
+            transition_l_kurtosis = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -2152,6 +2181,20 @@ def credibility_from_sessions(sessions, outcomes=(),
                              + math.log(eps_cross[1]
                                         / eps_cross[0]))
                             / transition_width)
+                    # Transition L-kurtosis (Hosking):
+                    # crossings as order statistics,
+                    # PWM b_r (n=4), tau4=lambda4/lambda2.
+                    xs = [math.log(e) for e in eps_cross]
+                    b0 = sum(xs) / 4.0
+                    b1 = (xs[1] / 3.0 + 2.0 * xs[2] / 3.0
+                          + xs[3]) / 4.0
+                    b2 = (xs[2] / 3.0 + xs[3]) / 4.0
+                    b3 = xs[3] / 4.0
+                    lam2 = 2.0 * b1 - b0
+                    if lam2 > 0.0:
+                        lam4 = (20.0 * b3 - 30.0 * b2
+                                + 12.0 * b1 - b0)
+                        transition_l_kurtosis = lam4 / lam2
                 else:
                     maximum_bias_area = 0.0
                 maximum_bias_gap = (
@@ -2187,6 +2230,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                 wide_window_skew
             overlap_sep_transition_kurtosis[pair] = \
                 transition_kurtosis
+            overlap_sep_transition_l_kurtosis[pair] = \
+                transition_l_kurtosis
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
@@ -2346,6 +2391,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_transition_skew = {}
         prior_overlap_sep_wide_window_skew = {}
         prior_overlap_sep_transition_kurtosis = {}
+        prior_overlap_sep_transition_l_kurtosis = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -2600,6 +2646,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_transition_kurtosis[s] = (
                 sum(overlap_sep_transition_kurtosis.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_transition_l_kurtosis[s] = (
+                sum(overlap_sep_transition_l_kurtosis.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -3165,6 +3217,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_transition_kurtosis"][
                     partner] = \
                     prior_overlap_sep_transition_kurtosis.get(
+                        partner, 0.0)
+                t["overlap_separation_transition_l_kurtosis"][
+                    partner] = \
+                    prior_overlap_sep_transition_l_kurtosis.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -3870,6 +3926,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_transition_kurtosis"]
                                                                                                 .items())}
+                                                                                    if transition_l_kurtosis_certificate:
+                                                                                        cand["overlap_separation_transition_l_kurtosis"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_transition_l_kurtosis"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -3966,6 +4028,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["wide_window_skew_certificate"] = True
     if transition_kurtosis_certificate:
         report["transition_kurtosis_certificate"] = True
+    if transition_l_kurtosis_certificate:
+        report["transition_l_kurtosis_certificate"] = True
     return report
 
 

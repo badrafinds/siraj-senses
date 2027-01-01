@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **Transition L-kurtosis certificate** (run #144):
+  shape from linear combinations, not ratios?
+  `transition_l_kurtosis_certificate=True` (default
+  off = transition kurtosis exactly, needs it)
+  reports tau4 = lambda4/lambda2, Hosking (1990)
+  L-kurtosis treating the four log-eps crossings
+  (eta .25/.5/2/4) as order statistics, PWM b_r
+  (n=4), where K is a ratio of spreads. Pricing
+  unchanged, m >= 3 floor, 0 when w0 = 0. b=3,c=0
+  -0.4088 priced 0.0644; b=7,c=0 -0.3678; b=6,c=1
+  -0.4046; b=20,c=10 -0.4245; b=2,c=1 -0.4344;
+  b=15,c=1 -0.3587 -- tau4 rises with sharpness,
+  mirroring K from the linear side.
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 144. Tests 1330 -> 1338.
 - **Transition-kurtosis certificate** (run #143):
   how much spread lives in the outer layers?
   `transition_kurtosis_certificate=True` (default off =
