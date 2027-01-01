@@ -929,6 +929,11 @@ def tool_schemas():
          "(needs transition_asymmetric_trim_split_certificate) "
          "also reports tau=lambda2/lambda1, Hosking L-CV "
          "of the five eps crossings; pricing unchanged. "
+         "transition_tau5_certificate=true "
+         "(needs transition_l_cv_certificate) "
+         "also reports tau5=lambda5/lambda2, fifth "
+         "L-moment ratio of the five log-eps crossings; "
+         "pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2225,6 +2230,14 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "transition_l_cv_"
                                         "certificate must be "
                                         "true or false"}
+                    tau5_cert = args.get(
+                        "transition_tau5_certificate",
+                        False)
+                    if not isinstance(tau5_cert, bool):
+                        return {"error": "bad_request",
+                                "hint": "transition_tau5_"
+                                        "certificate must be "
+                                        "true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2306,7 +2319,9 @@ def dispatch(name, args=None, senses=None):
                         transition_asymmetric_trim_split_certificate=(
                             split_cert),
                         transition_l_cv_certificate=(
-                            l_cv_cert))
+                            l_cv_cert),
+                        transition_tau5_certificate=(
+                            tau5_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

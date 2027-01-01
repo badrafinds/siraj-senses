@@ -1,5 +1,25 @@
 # Changelog
 ## Unreleased
+- **Transition tau5 certificate** (run #149): does
+  the fifth L-ratio flip sign with sharpness?
+  `transition_tau5_certificate=True` (default
+  off = transition L-CV exactly, needs it) reports
+  tau5 = lambda5/lambda2, fifth L-moment ratio
+  (Hosking 1990; unnamed, needs >= 5 points) on
+  the five log-eps crossings (eta .25/.5/1/2/4,
+  n=5 PWM, exactly the minimum sample), beside
+  tau. Pricing unchanged, m >= 3 floor, 0 when
+  w0 = 0. b=3,c=0 0.0082 priced 0.0644; b=7,c=0
+  -0.0048; b=6,c=1 0.0069; b=20,c=10 0.0131;
+  b=2,c=1 0.0161; b=15,c=1 -0.0077 -- tau5 flips
+  sign with sharpness: weak evidence positive,
+  sharp evidence negative, a sign certificate no
+  earlier ratio gives.
+  alternating/joint/clean/all-known exact; tau5
+  checked by independent bisection of eta in tests.
+  Wired through journal.credibility +
+  senses_credibility. Example 150. Tests 1378 ->
+  1386.
 - **Transition L-CV certificate** (run #148): how
   wide do the crossings spread relative to their
   mean? `transition_l_cv_certificate=True` (default
