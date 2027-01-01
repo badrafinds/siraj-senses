@@ -13,7 +13,7 @@ you tested.
 
 | Version | Supported |
 | --- | --- |
-| 0.12.x / `main` | Yes |
+| 0.13.x / `main` | Yes |
 | Older | No |
 
 ## Reporting a vulnerability

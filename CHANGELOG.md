@@ -1,5 +1,11 @@
 # Changelog
 ## Unreleased
+- **Maintenance: SECURITY supported-version guard**
+  (2027-01-01): SECURITY.md still listed 0.12.x as
+  the supported line after the 0.13.0 bump; fixed to
+  0.13.x and guarded in test_docs_consistency so the
+  table cannot drift from __version__ again.
+  Tests 1386 -> 1387.
 - **Transition tau5 certificate** (run #149): does
   the fifth L-ratio flip sign with sharpness?
   `transition_tau5_certificate=True` (default

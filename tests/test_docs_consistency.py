@@ -313,6 +313,23 @@ class DocsConsistency(unittest.TestCase):
         self.assertIn("do not open a public issue",
                       support.lower())
 
+    def test_security_supported_version_matches_current(self):
+        # Maintenance 2027-01-01: SECURITY.md still listed
+        # 0.12.x as the supported line after the 0.13.0 bump,
+        # so a reporter on the current release could read
+        # themselves as unsupported. Guard the table against
+        # __version__ like CITATION.cff / server.json.
+        init = (ROOT / "src" / "siraj_senses" / "__init__.py").read_text(
+            encoding="utf-8")
+        version = re.search(r'__version__\s*=\s*"(\d+)\.(\d+)\.',
+                            init)
+        self.assertIsNotNone(version, "__version__ not found")
+        line = f"{version.group(1)}.{version.group(2)}.x"
+        security = (ROOT / "SECURITY.md").read_text(
+            encoding="utf-8")
+        self.assertIn(f"| {line} / `main` | Yes |", security,
+                      "SECURITY.md supported-version table is stale")
+
     def test_tool_names_are_unique(self):
         # A duplicated tool name would silently shadow the
         # earlier schema for MCP clients; fail CI instead.
