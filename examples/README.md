@@ -162,6 +162,7 @@ missing and what it would unlock instead of faking a result
 - [133_maximum_bias_area.py](133_maximum_bias_area.py) — maximum-bias area shadow: mean of w(eps) over eps in [0, 1/2], closed form; b=3,c=0 0.5924 vs eps=0.1 0.7763, b=20,c=10 0.4914 vs 0.7596
 - [134_gross_error_sensitivity.py](134_gross_error_sensitivity.py) — gross-error sensitivity certificate: γ=-w'(0)=2·P_U·K beside area + eps*, pricing unchanged; b=3,c=0 0.9375, b=20,c=10 1.6735 locally fragile
 - [135_evidence_half_life.py](135_evidence_half_life.py) — evidence half-life certificate: eps_half=p/(2q+p·r), contamination halving w, beside the Huber trio, pricing unchanged; b=3,c=0 0.3784, b=7,c=0 0.8414, b=20,c=10 0.2678
+- [136_distrust_elasticity.py](136_distrust_elasticity.py) — distrust elasticity certificate: eta=-eps·w'(eps)/w(eps) at eps=0.1, relative fragility at the priced slice, beside half-life, pricing unchanged; b=3,c=0 0.1338, b=7,c=0 0.0155, b=2,c=1 1.0476 elastic
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the

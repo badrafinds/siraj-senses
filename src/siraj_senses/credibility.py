@@ -676,6 +676,24 @@ w0 = 0. b=3,c=0 0.3784; b=7,c=0 0.8414; b=6,c=1
 0.4204; b=20,c=10 0.2678; b=2,c=1 0.0952 -- under the
 eps=0.1 slice itself, small-m evidence halves inside
 the polite class. Off is gross-error exactly.
+
+``distrust_elasticity_certificate=True`` (needs
+``evidence_half_life_certificate``): gamma is the
+absolute slope at eps=0; report the relative slope at
+the operating slice eps=0.1 instead -- elasticity
+eta = -eps w'(eps)/w(eps) = eps*gamma /
+((1 + r eps)^2 w(eps)), since q + p r = gamma. eta > 1
+is elastic: 1% more distrust at the slice costs more
+than 1% of the remaining evidence, the qualitative-
+robustness question asked relatively, at the point we
+actually price. Dimensionless, so comparable across
+evidence strengths where gamma is not. Report-only
+beside half-life, pricing unchanged, m >= 3 floor, 0
+when w(0.1) = 0. b=3,c=0 0.1338; b=7,c=0 0.0155;
+b=6,c=1 0.1128; b=20,c=10 0.2263; b=2,c=1 1.0476 --
+small-m evidence is elastic at the slice even though
+its half-life (0.0952) sits just under it. Off is
+half-life exactly.
 """
 import math
 import time
@@ -903,7 +921,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                               contamination_breakdown_certificate=False,
                               maximum_bias_area_shadow=False,
                               gross_error_sensitivity_certificate=False,
-                              evidence_half_life_certificate=False):
+                              evidence_half_life_certificate=False,
+                              distrust_elasticity_certificate=False):
     """Learn per-source credibility by replaying journaled sessions.
 
     ``sessions`` is an iterable of event lists (one per journal
@@ -1156,6 +1175,16 @@ def credibility_from_sessions(sessions, outcomes=(),
         raise ValueError(
             "evidence_half_life_certificate needs "
             "gross_error_sensitivity_certificate")
+    if not isinstance(distrust_elasticity_certificate,
+                      bool):
+        raise ValueError(
+            "distrust_elasticity_certificate "
+            "must be a bool")
+    if distrust_elasticity_certificate and \
+            not evidence_half_life_certificate:
+        raise ValueError(
+            "distrust_elasticity_certificate needs "
+            "evidence_half_life_certificate")
     _validate_half_life(half_life_days)
     sessions = [list(s) for s in sessions]
     sessions.sort(key=lambda evs: min((e.ts for e in evs),
@@ -1279,6 +1308,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             "overlap_separation_maximum_bias_gap": {},
             "overlap_separation_gross_error_sensitivity": {},
             "overlap_separation_evidence_half_life": {},
+            "overlap_separation_distrust_elasticity": {},
             "overlap_blend_weight": {},
             "overlap_entropy": {}, "co_overlap": {}})
 
@@ -1467,6 +1497,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         overlap_sep_maximum_bias_gap = {}
         overlap_sep_gross_error_sensitivity = {}
         overlap_sep_evidence_half_life = {}
+        overlap_sep_distrust_elasticity = {}
         for pair, (exposed, ref_a, ref_b) in \
                 pair_stats.items():
             expected = (ref_a * ref_b / exposed
@@ -1726,6 +1757,7 @@ def credibility_from_sessions(sessions, outcomes=(),
             maximum_bias_gap = 0.0
             gross_error_sensitivity = 0.0
             evidence_half_life = 0.0
+            distrust_elasticity = 0.0
             if discordant >= 3:
                 hi = max(solo_a, solo_b)
                 lo = min(solo_a, solo_b)
@@ -1797,6 +1829,15 @@ def credibility_from_sessions(sessions, outcomes=(),
                     evidence_half_life = (
                         p_area / (2.0 * q_area
                                   + p_area * r_area))
+                    # Distrust elasticity at eps=0.1:
+                    # -eps w'(eps)/w(eps), 0 if w=0 there.
+                    w_slice = ((p_area - 0.1 * q_area)
+                               / (1.0 + 0.1 * r_area))
+                    if w_slice > 0.0:
+                        distrust_elasticity = (
+                            0.1 * gross_error_sensitivity
+                            / ((1.0 + 0.1 * r_area) ** 2
+                               * w_slice))
                 else:
                     maximum_bias_area = 0.0
                 maximum_bias_gap = (
@@ -1816,6 +1857,8 @@ def credibility_from_sessions(sessions, outcomes=(),
                 gross_error_sensitivity
             overlap_sep_evidence_half_life[pair] = \
                 evidence_half_life
+            overlap_sep_distrust_elasticity[pair] = \
+                distrust_elasticity
             if discordant_asymmetry_shadow:
                 solo_shadow = (
                     max(solo_a, solo_b) / (u_exp + 2.0)
@@ -1967,6 +2010,7 @@ def credibility_from_sessions(sessions, outcomes=(),
         prior_overlap_sep_maximum_bias_gap = {}
         prior_overlap_sep_gross_error_sensitivity = {}
         prior_overlap_sep_evidence_half_life = {}
+        prior_overlap_sep_distrust_elasticity = {}
         prior_overlap_weight = {}
         for s in seen_sources:
             witnesses_s = list(
@@ -2173,6 +2217,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                 if exp_n else 0.0)
             prior_overlap_sep_evidence_half_life[s] = (
                 sum(overlap_sep_evidence_half_life.get(
+                        pair, 0.0)
+                    * pair_stats.get(pair, [0])[0]
+                    for pair in pairs_s) / exp_n
+                if exp_n else 0.0)
+            prior_overlap_sep_distrust_elasticity[s] = (
+                sum(overlap_sep_distrust_elasticity.get(
                         pair, 0.0)
                     * pair_stats.get(pair, [0])[0]
                     for pair in pairs_s) / exp_n
@@ -2706,6 +2756,10 @@ def credibility_from_sessions(sessions, outcomes=(),
                 t["overlap_separation_evidence_half_life"][
                     partner] = \
                     prior_overlap_sep_evidence_half_life.get(
+                        partner, 0.0)
+                t["overlap_separation_distrust_elasticity"][
+                    partner] = \
+                    prior_overlap_sep_distrust_elasticity.get(
                         partner, 0.0)
                 t["overlap_entropy"][partner] = \
                     prior_soft_entropy.get(partner, 0.0)
@@ -3363,6 +3417,12 @@ def credibility_from_sessions(sessions, outcomes=(),
                                                                                             for p, w in sorted(
                                                                                                 ct["overlap_separation_evidence_half_life"]
                                                                                                 .items())}
+                                                                                    if distrust_elasticity_certificate:
+                                                                                        cand["overlap_separation_distrust_elasticity"] = {
+                                                                                            p: round(w, 4)
+                                                                                            for p, w in sorted(
+                                                                                                ct["overlap_separation_distrust_elasticity"]
+                                                                                                .items())}
                 cand["standing"] = (
                     "inheritance_forgiven" if best[4] >= 1.0
                     else "inherited_discount"
@@ -3443,6 +3503,8 @@ def credibility_from_sessions(sessions, outcomes=(),
         report["gross_error_sensitivity_certificate"] = True
     if evidence_half_life_certificate:
         report["evidence_half_life_certificate"] = True
+    if distrust_elasticity_certificate:
+        report["distrust_elasticity_certificate"] = True
     return report
 
 

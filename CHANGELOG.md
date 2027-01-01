@@ -1,5 +1,18 @@
 # Changelog
 ## Unreleased
+- **Distrust elasticity certificate** (run #136):
+  relative fragility at the priced slice.
+  `distrust_elasticity_certificate=True` (default off
+  = evidence half-life exactly, needs it) reports
+  eta = -eps w'(eps)/w(eps) at eps=0.1, the % of
+  remaining evidence lost per 1% more prior distrust,
+  pricing unchanged, m >= 3 floor, 0 when w(0.1)=0.
+  b=3,c=0 0.1338 priced 0.0644; b=7,c=0 0.0155;
+  b=6,c=1 0.1128; b=20,c=10 0.2263 -- same posterior,
+  twice as elastic; b=2,c=1 1.0476, elastic;
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 136. Tests 1266 -> 1274.
 - **Evidence half-life certificate** (run #135):
   the plain-language member of the family.
   `evidence_half_life_certificate=True` (default off
