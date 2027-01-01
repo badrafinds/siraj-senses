@@ -28,8 +28,17 @@ class DocsConsistency(unittest.TestCase):
                          f"examples not linked from README: {missing}")
 
     def test_internal_markdown_links_resolve(self):
+        # Maintenance 2027-01-01: the link guard covered only
+        # README + docs/, so a broken link in CONTRIBUTING,
+        # SECURITY, SUPPORT, ROADMAP, CHANGELOG or the examples
+        # index would ship unnoticed -- exactly the files a
+        # first-time contributor or reporter follows. Cover
+        # every markdown file a stranger can land on.
         broken = []
-        for md in [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]:
+        markdown = [*sorted(ROOT.glob("*.md")),
+                    *sorted((ROOT / "docs").glob("*.md")),
+                    ROOT / "examples" / "README.md"]
+        for md in markdown:
             for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)",
                                      md.read_text(encoding="utf-8")):
                 if target.startswith(("http://", "https://", "mailto:")):

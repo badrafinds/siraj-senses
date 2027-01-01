@@ -1,5 +1,11 @@
 # Changelog
 ## Unreleased
+- **Maintenance 2027-01-01**: internal-link guard now covers
+  every root markdown file (CONTRIBUTING, SECURITY, SUPPORT,
+  ROADMAP, CHANGELOG, CODE_OF_CONDUCT) and the examples index,
+  not just README + docs/ -- a broken link in the files a
+  first-time contributor or reporter follows now fails CI.
+  No broken links found; test count unchanged (1282).
 - **Unit-elastic point certificate** (run #137):
   where evidence turns elastic.
   `unit_elastic_point_certificate=True` (default off
