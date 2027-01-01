@@ -857,6 +857,11 @@ def tool_schemas():
          "gamma=-w'(0)=2*P_U*K, how fast the first drop "
          "of prior distrust eats the evidence; pricing "
          "unchanged. "
+         "evidence_half_life_certificate=true (needs "
+         "gross_error_sensitivity_certificate) also "
+         "reports eps_half=p/(2q+p*r), the prior "
+         "contamination at which the evidence halves; "
+         "pricing unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2009,6 +2014,15 @@ def dispatch(name, args=None, senses=None):
                                         "sensitivity_"
                                         "certificate must be "
                                         "true or false"}
+                    half_life_cert = args.get(
+                        "evidence_half_life_"
+                        "certificate", False)
+                    if not isinstance(half_life_cert, bool):
+                        return {"error": "bad_request",
+                                "hint": "evidence_half_"
+                                        "life_certificate "
+                                        "must be true or "
+                                        "false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2060,7 +2074,9 @@ def dispatch(name, args=None, senses=None):
                             breakdown),
                         maximum_bias_area_shadow=max_bias,
                         gross_error_sensitivity_certificate=(
-                            gross_err))
+                            gross_err),
+                        evidence_half_life_certificate=(
+                            half_life_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

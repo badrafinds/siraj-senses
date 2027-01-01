@@ -161,6 +161,7 @@ missing and what it would unlock instead of faking a result
 - [132_contamination_breakdown.py](132_contamination_breakdown.py) — contamination breakdown certificate: eps* smallest prior contamination pushing w to 0.5, closed form, pricing unchanged; b=3,c=0 eps* 0.3333, b=7,c=0 eps* 0.84, b=20,c=10 eps* 0.2481 vs b=6,c=1 0.3957
 - [133_maximum_bias_area.py](133_maximum_bias_area.py) — maximum-bias area shadow: mean of w(eps) over eps in [0, 1/2], closed form; b=3,c=0 0.5924 vs eps=0.1 0.7763, b=20,c=10 0.4914 vs 0.7596
 - [134_gross_error_sensitivity.py](134_gross_error_sensitivity.py) — gross-error sensitivity certificate: γ=-w'(0)=2·P_U·K beside area + eps*, pricing unchanged; b=3,c=0 0.9375, b=20,c=10 1.6735 locally fragile
+- [135_evidence_half_life.py](135_evidence_half_life.py) — evidence half-life certificate: eps_half=p/(2q+p·r), contamination halving w, beside the Huber trio, pricing unchanged; b=3,c=0 0.3784, b=7,c=0 0.8414, b=20,c=10 0.2678
 - [126_share_check_tree.py](126_share_check_tree.py) — share-check a whole folder: one tree verdict, symlinks never followed, hidden files flagged, truncation never clean
 
 The same list with longer descriptions lives in the

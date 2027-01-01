@@ -1,5 +1,18 @@
 # Changelog
 ## Unreleased
+- **Evidence half-life certificate** (run #135):
+  the plain-language member of the family.
+  `evidence_half_life_certificate=True` (default off
+  = gross-error sensitivity exactly, needs it) reports
+  eps_half = p/(2q + p r), the prior contamination at
+  which w(eps) falls to half its uncontaminated value,
+  pricing unchanged, m >= 3 floor. b=3,c=0 0.3784
+  priced 0.0644; b=7,c=0 0.8414 -- even a half-
+  distrusted prior does not halve it; b=6,c=1 0.4204;
+  b=20,c=10 0.2678; b=2,c=1 0.0952, halves inside the
+  eps=0.1 slice; alternating/joint/clean/all-known
+  exact. Wired through journal.credibility +
+  senses_credibility. Example 135. Tests 1258 -> 1266.
 - **Gross-error sensitivity certificate** (run #134):
   complete the Huber trio -- local slope, whole curve,
   breakdown. `gross_error_sensitivity_certificate=True`
