@@ -944,6 +944,11 @@ def tool_schemas():
          "also reports W, Shapiro-Wilk statistic of "
          "the five log-eps crossings; pricing "
          "unchanged. "
+         "transition_shapiro_francia_certificate=true "
+         "(needs transition_shapiro_wilk_certificate) "
+         "also reports W', Shapiro-Francia statistic "
+         "of the five log-eps crossings; pricing "
+         "unchanged. "
          "Pass discounts to senses_fuse credibility.",
          "inputSchema": {"type": "object",
           "properties": {"journal_path": {"type": "string"},
@@ -2264,6 +2269,14 @@ def dispatch(name, args=None, senses=None):
                                 "hint": "transition_shapiro_"
                                         "wilk_certificate must "
                                         "be true or false"}
+                    sf_cert = args.get(
+                        "transition_shapiro_francia_certificate",
+                        False)
+                    if not isinstance(sf_cert, bool):
+                        return {"error": "bad_request",
+                                "hint": "transition_shapiro_"
+                                        "francia_certificate must "
+                                        "be true or false"}
                     return j.credibility(
                         half_life_days=None if half is None
                         else float(half), unique_proof=unique,
@@ -2351,7 +2364,9 @@ def dispatch(name, args=None, senses=None):
                         transition_filliben_ppcc_certificate=(
                             ppcc_cert),
                         transition_shapiro_wilk_certificate=(
-                            sw_cert))
+                            sw_cert),
+                        transition_shapiro_francia_certificate=(
+                            sf_cert))
                 if not isinstance(args["verified"], bool):
                     return {"error": "bad_request",
                             "hint": "verified must be true or false"}

@@ -1,5 +1,26 @@
 # Changelog
 ## Unreleased
+- **Transition Shapiro-Francia certificate**
+  (run #152): do the correlation lenses agree
+  against Wilk? `transition_shapiro_francia_certificate=True`
+  (default off = transition Shapiro-Wilk exactly,
+  needs it) reports W', Shapiro-Francia (1972)
+  statistic on the five log-eps crossings (eta
+  .25/.5/1/2/4) with Blom scores
+  m = (-1.1798, -0.4972, 0, 0.4972, 1.1798),
+  beside W. Pricing unchanged, m >= 3 floor, 0
+  when w0 = 0. b=3,c=0 0.9611 priced 0.0644;
+  b=7,c=0 0.9601; b=6,c=1 0.9610; b=20,c=10
+  0.9614; b=2,c=1 0.9616; b=15,c=1 0.9598 --
+  W' between r^2 (~0.962) and W (~0.953), and
+  1-W' rises with sharpness like PPCC's 1-r, not
+  falls like Wilk's 1-W: correlation lenses
+  agree, GLS lens is the outlier.
+  alternating/joint/clean/all-known exact; W'
+  checked by independent bisection of eta in
+  tests. Wired through journal.credibility +
+  senses_credibility. Example 153. Tests 1403 ->
+  1411.
 - **Transition Shapiro-Wilk certificate**
   (run #151): do the two normality lenses
   disagree? `transition_shapiro_wilk_certificate=True`
