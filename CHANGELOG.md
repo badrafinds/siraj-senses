@@ -1,5 +1,19 @@
 # Changelog
 ## Unreleased
+- **Elasticity curvature certificate** (run #138):
+  how fast fragility itself accelerates.
+  `elasticity_curvature_certificate=True` (default off
+  = unit-elastic point exactly, needs it) reports
+  kappa = d ln eta / d ln eps at eps=0.1 =
+  1 - eps*r/(1 + r eps) + eps*q/(p - q eps). kappa > 1
+  means eta is convex in log-log, so slice eta
+  understates nearby fragility growth. Pricing
+  unchanged, m >= 3 floor, 0 when w(0.1) = 0.
+  b=3,c=0 1.2391 priced 0.0644; b=7,c=0 1.2224;
+  b=6,c=1 1.232; b=20,c=10 1.2531; b=2,c=1 1.9524;
+  alternating/joint/clean/all-known exact. Wired
+  through journal.credibility + senses_credibility.
+  Example 138. Tests 1282 -> 1290.
 - **Maintenance 2027-01-01**: internal-link guard now covers
   every root markdown file (CONTRIBUTING, SECURITY, SUPPORT,
   ROADMAP, CHANGELOG, CODE_OF_CONDUCT) and the examples index,
