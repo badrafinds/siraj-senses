@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1429 tests, 48 MCP tools, 154 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1435 tests, 50 MCP tools, 155 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -62,7 +62,7 @@ the official MCP Registry as
 `io.github.badrafinds/siraj-senses`:
 
 ```bash
-docker run --rm -i ghcr.io/badrafinds/siraj-senses:0.13.0
+docker run --rm -i ghcr.io/badrafinds/siraj-senses:0.14.0
 ```
 
 ## Add a sense when you're ready
@@ -95,6 +95,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli pe app.exe       # zero-model PE: bui
 PYTHONPATH=src python3 -m siraj_senses.cli macho ./app       # zero-model Mach-O: load-command witness census + share_gate (LC_UUID dSYM join, rpath classes, signature team/entitlements, fat-slice divergence, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli elf ./prog        # zero-model ELF: builder-identity census + share_gate (DWARF home paths, .comment compiler, build-id, RPATH, Go buildinfo, overlay, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli deb mypkg.deb       # zero-model .deb: three-inventory witness census + share_gate (ar stamps, maintainer identity, script home paths/fetches, changelog authors, md5sums/conffiles/data divergence, presence-only)
+PYTHONPATH=src python3 -m siraj_senses.cli rpm mypkg.rpm       # zero-model .rpm: header-vs-payload witness census + share_gate (build host, packager, cookie, changelog authors, scriptlet home paths/fetches, file owners, header/cpio/digest divergence, presence-only)
 PYTHONPATH=src python3 -m siraj_senses.cli share-check --brief dist/*  # one gate, any file: sniff magic, route to the right census, one verdict; exit 1 if anything is not clean
 PYTHONPATH=src python3 -m siraj_senses.cli document contract.pdf  # container facts + parse-ready verdict before any parser
 PYTHONPATH=src python3 -m siraj_senses.cli vad call.wav       # voice windows (Silero ONNX, else stdlib energy VAD)
@@ -207,7 +208,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/92_escrow_content_gate.py](examples/92_escrow_content_gate.py) — escrow content gate: the trivial turn's own text prices its escrow by lookup only — pure continuers (mm-hmm, uh-huh) escrow in full and cross at 0.252, corrections (uh-uh, nuh-uh, mm-mm, no) drain permanently and stall at 0.216, hesitation fillers (uh, um) escrow at half, ambiguous yeah/okay/right and anything unrecognised escrow in full as unknown; gate reported per draining turn, off is escrow exactly
 - [examples/93_partner_standing.py](examples/93_partner_standing.py) — partner standing: novelty is not independence — rotating fresh sockpuppet partners each corroborate at 1/3 rate (bank 0.4105 vs diversity 1.2314, stalls), established partners with independent prior journal history approach full rate and clear it (1.1244); standing is read as-of the session, co-presence beside the candidate and future history earn none, off is diversity exactly
 - [examples/94_correction_charge.py](examples/94_correction_charge.py) — correction charge: a correction (uh-uh) during an open probe is other-initiated repair, positive evidence the probed tail is wrong, not silence — it adds 0.0625 (a quarter of the 0.25 cap) to the probe component of the flap score on top of losing its escrow, repeated corrections stack to the cap (actual added reported per turn), continuers/fillers/unknown and corrections outside an open probe charge nothing, genuine turns after a correction still earn credit; off is the escrow content gate exactly
-- [examples/95_share_check.py](examples/95_share_check.py) — share check: one gate for any file — magic bytes route to the matching census (image/audio/video/ZIP/TAR/SQLite/font/7z/RAR/ISO/ELF/PE/Mach-O/Debian/document), every share_gate normalised to one verdict, a lying extension (ELF named .jpg) escalates, unknown is never clean, text is share-with-note; `share-check --brief dist/*` exits 1 when anything is not clean
+- [examples/95_share_check.py](examples/95_share_check.py) — share check: one gate for any file — magic bytes route to the matching census (image/audio/video/ZIP/TAR/SQLite/font/7z/RAR/ISO/ELF/PE/Mach-O/Debian/RPM/document), every share_gate normalised to one verdict, a lying extension (ELF named .jpg) escalates, unknown is never clean, text is share-with-note; `share-check --brief dist/*` exits 1 when anything is not clean
 - [examples/96_seeded_standing.py](examples/96_seeded_standing.py) — seeded standing: presence is not substance — a partner pre-seeded with 20 solo appearances reads "established" (0.913) under partner standing and clears probation (1.0987); substance-weighted (distinct-modality corroboration 1.0, contradicted 0.5, solo/untested 0.25) it weighs 0.75, banks 0.9025 and stalls, seeding the same weight costs 4x the sessions, corroborated history pays in full, the 1/3 floor stays; off is partner standing exactly
 - [examples/97_repair_grading.py](examples/97_repair_grading.py) — repair grading: huh? is not who? is not uh-uh — repair initiators graded by specificity (Dingemanse et al. open/restricted/correction, ~92% of initiations cross-linguistically); during an open probe open-class charges a third of the correction charge (0.021, escrow half, stalls 0.234), category-specific two thirds (0.042), correction full (0.062, stalls 0.216), continuers and ambiguous yeah/okay charge nothing and cross at 0.252; lookup only, off is the correction charge exactly
 - [examples/98_witness_diversity.py](examples/98_witness_diversity.py) — witness diversity: one witness repeated is not many — corroborated substance split across distinct-modality witnesses and decayed by witness repeat (first x1, second x0.5, floored at the solo rate x0.25 so a genuine two-sense rig still progresses); a sockpuppet pair corroborating each other 20x weighs 0.7778, banks 0.9359 and stalls instead of clearing at 1.0987, varied witnesses pay full (0.913), 20 same-witness sessions buy the weight of 6 varied ones; off is seeded standing exactly
@@ -267,6 +268,7 @@ PYTHONPATH=src python3 -m siraj_senses.cli serve              # localhost-only H
 - [examples/152_transition_shapiro_wilk.py](examples/152_transition_shapiro_wilk.py) — transition Shapiro-Wilk certificate: do the two normality lenses disagree — `transition_shapiro_wilk_certificate=True` (needs transition Filliben PPCC) reports W, Shapiro-Wilk statistic of the five log-eps crossings with n=5 coefficients, beside r, pricing unchanged, m≥3 floor: b=3,c=0 0.9529 priced 0.0644, b=7,c=0 0.9531, b=2,c=1 0.9525, b=15,c=1 0.9531, W near-constant and 1-W falls slightly with sharpness, opposite sign to PPCC's 1-r, alternating/joint/clean/all-known exact; off is transition Filliben PPCC exactly
 - [examples/153_transition_shapiro_francia.py](examples/153_transition_shapiro_francia.py) — transition Shapiro-Francia certificate: do the correlation lenses agree against Wilk — `transition_shapiro_francia_certificate=True` (needs transition Shapiro-Wilk) reports W', Shapiro-Francia statistic of the five log-eps crossings with Blom scores, beside W, pricing unchanged, m≥3 floor: b=3,c=0 0.9611 priced 0.0644, b=7,c=0 0.9601, b=2,c=1 0.9616, b=15,c=1 0.9598, W' between r^2 and W and 1-W' rises with sharpness like PPCC, alternating/joint/clean/all-known exact; off is transition Shapiro-Wilk exactly
 - [examples/154_transition_anderson_darling.py](examples/154_transition_anderson_darling.py) — transition Anderson-Darling certificate: does the tail-weighted lens side with correlation or Wilk — `transition_anderson_darling_certificate=True` (needs transition Shapiro-Francia) reports A^2, Anderson-Darling statistic of the five log-eps crossings standardized by mean/sample sd, beside W', pricing unchanged, m≥3 floor: b=3,c=0 0.2059 priced 0.0644, b=7,c=0 0.2066, b=2,c=1 0.2060, b=15,c=1 0.2069, A^2 rises with sharpness like correlation lenses, alternating/joint/clean/all-known exact; off is transition Shapiro-Francia exactly
+- [examples/155_rpm_mirror.py](examples/155_rpm_mirror.py) — RPM package mirror: three nested witnesses (signature-header signer tags, main-header build host/packager/cookie/changelog authors, scriptlet home paths and network fetches, file owner names, cpio uid/gid/mtimes) plus the header-vs-payload divergence census — header inventory vs cpio entries vs FILEDIGESTS, a mismatch means the package was edited after building; rebuild strip placeholders identity, zeroes times/owners, blanks scriptlet strings, recomputes signature-header hashes so inventories agree again, payload SHA-256 proof, signed/zstd refused; share-check routes RPM by magic
 - [examples/126_share_check_tree.py](examples/126_share_check_tree.py) — share-check a whole folder: one verdict for a directory tree, every file magic-sniffed, symlinks named never followed, hidden files included and flagged, `max_files` truncation escalates and never leaves the folder clean; `senses_share_check` with `recursive=true`
 
 CPU latency, measured on real fixtures: [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
@@ -399,7 +401,7 @@ flowchart LR
 
 ## Status
 
-v0.13.0 — credibility-certificate line (transition width/skew/kurtosis + Hosking L-kurtosis/L-skewness of the elasticity crossing, report-only beside priced evidence) on top of v0.12.0's one share gate for any file (`share-check`: magic-byte routing to every container census, lying extensions escalate, unknown is never clean), plus zero-model eyes, ears and documents: image/audio/document facts before any model runs, honest degradation on every sense (stdlib image facts: EXIF display dimensions, animation frames, progressive JPEG; look() degrades per-sense with named install hints), and streaming ears (live PCM -> utterances as they close,
+v0.14.0 — RPM package mirror (header-vs-payload-vs-digest divergence census + rebuild strip, the .deb sibling for Fedora/RHEL; share-check routes RPM by magic) on top of v0.13.0's credibility-certificate line (transition width/skew/kurtosis + Hosking L-kurtosis/L-skewness of the elasticity crossing, report-only beside priced evidence) on top of v0.12.0's one share gate for any file (`share-check`: magic-byte routing to every container census, lying extensions escalate, unknown is never clean), plus zero-model eyes, ears and documents: image/audio/document facts before any model runs, honest degradation on every sense (stdlib image facts: EXIF display dimensions, animation frames, progressive JPEG; look() degrades per-sense with named install hints), and streaming ears (live PCM -> utterances as they close,
 Whisper per utterance, chunk-size independent), corroboration + conflict
 fusion, fusion core, registry, safety gates, CLI, localhost API,
 SQLite event journal + replay, MCP tool schema/dispatch served over a
@@ -441,7 +443,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1429 tests, 48 MCP tools, 154 examples.
+1435 tests, 50 MCP tools, 155 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

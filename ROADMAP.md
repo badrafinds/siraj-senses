@@ -26,8 +26,11 @@
 - [x] Unified share gate: share-check sniffs magic, routes to
       every container census, one verdict, lying extension
       escalates, unknown never clean (2026-12-30, v0.12.0)
-- [ ] RPM package mirror (build host/packager/changelog census,
-      the .deb sibling for Fedora/RHEL)
+- [x] RPM package mirror (2027-01-02, v0.14.0: build
+      host/packager/cookie/changelog census, scriptlet
+      home paths/fetches, header-vs-cpio-vs-FILEDIGESTS
+      divergence, rebuild strip with recomputed hashes,
+      signed/zstd refused; share-check routes by magic)
 - [x] MCP Registry listing via OCI/GHCR image
       (`io.github.badrafinds/siraj-senses` v0.13.0, published
       2027-01-02, verified Active in the registry; package

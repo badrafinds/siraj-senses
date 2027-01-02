@@ -28,7 +28,7 @@ fusion layer that says what it does not know instead of guessing.
 ## Honest limits
 
 - No PyPI release yet; install from source, or run the MCP server from
-  the public container image `ghcr.io/badrafinds/siraj-senses:0.13.0`
+  the public container image `ghcr.io/badrafinds/siraj-senses:0.14.0`
   (listed in the official MCP Registry as
   `io.github.badrafinds/siraj-senses`). The PyPI pending-publisher
   setup is tracked in issue #1.

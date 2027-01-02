@@ -84,6 +84,8 @@ def main(argv=None):
     mo.add_argument("file")
     db = sub.add_parser("deb", help="zero-model Debian package: three-inventory witness census + share_gate (ar stamps, control maintainer identity, script home paths/fetches, data-tar owners, changelog authors, md5sums/conffiles/data divergence, presence-only)")
     db.add_argument("file")
+    rp = sub.add_parser("rpm", help="zero-model RPM package: header-vs-payload witness census + share_gate (build host, packager, cookie, changelog authors, scriptlet home paths/fetches, file owners, header/cpio/digest divergence, presence-only)")
+    rp.add_argument("file")
     dc = sub.add_parser("document", help="zero-model documents: container facts + parse-ready verdict before any parser (encryption, macros, zip-bomb shape, lying extension)")
     dc.add_argument("file")
     sc = sub.add_parser("share-check", help="one share gate for any file: sniff magic (never extension), route to the matching census, one verdict; exit 0 only when every file is clean/share-with-note")
@@ -288,6 +290,11 @@ def main(argv=None):
     if a.cmd == "deb":
         from .tools import dispatch
         out = dispatch("senses_deb_facts", {"package_path": a.file})
+        _print(out)
+        return 0 if "error" not in out else 1
+    if a.cmd == "rpm":
+        from .tools import dispatch
+        out = dispatch("senses_rpm_facts", {"package_path": a.file})
         _print(out)
         return 0 if "error" not in out else 1
     if a.cmd == "document":

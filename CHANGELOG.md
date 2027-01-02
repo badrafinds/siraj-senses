@@ -1,4 +1,26 @@
 # Changelog
+## 0.14.0 - 2027-01-02
+- **RPM package mirror** (daily evolution): the .deb
+  sibling for Fedora/RHEL, closing the roadmap item.
+  `rpm_facts()` censuses the three nested witnesses
+  presence-only -- signature-header signer tags, main-header
+  build host / packager identity / build cookie / changelog
+  authors, scriptlet home paths and network fetches, file
+  owner names, setuid/device nodes, home-pointing symlinks,
+  and the cpio payload's uid/gid/mtimes -- plus the
+  header-vs-payload divergence census: header file
+  inventory (BASENAMES x DIRNAMES x DIRINDEXES) vs cpio
+  entries vs FILEDIGESTS, so a package edited after
+  building names itself. `strip_rpm_metadata()` rebuilds
+  scrubbed (identity placeholdered, times/owners zeroed,
+  scriptlet strings blanked same-length, signature-header
+  size/MD5/SHA-256 recomputed), payload contents SHA-256
+  proven identical; signed packages and zstd payloads
+  refused, zstd named not-censused. Wired through
+  `senses_rpm_facts` / `senses_strip_rpm` (50 MCP tools),
+  the `rpm` CLI command, public exports, and share-check
+  magic routing (an RPM named .jpg escalates). Example
+  155. Tests 1429 -> 1435.
 ## Unreleased
 - **Registry listing verified live** (maintenance 2027-01-02):
   the `mcp-registry` workflow published

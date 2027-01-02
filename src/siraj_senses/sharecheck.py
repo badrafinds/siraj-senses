@@ -9,7 +9,7 @@ the files that bite are the ones whose name lies about their contents.
 ``share_check(path)`` reads the magic bytes (never the extension),
 routes to the matching zero-model census (image / audio / video /
 ZIP / TAR / SQLite / font / 7z / RAR / ISO / ELF / PE / Mach-O /
-Debian / document), and normalises every mirror's ``share_gate``
+Debian / RPM / document), and normalises every mirror's ``share_gate``
 into one verdict vocabulary:
 
 - ``clean_to_share``        census found nothing to flag
@@ -64,6 +64,7 @@ for _fam, _exts in {
     "pe": "exe dll sys ocx scr com",
     "macho": "dylib bundle",
     "deb": "deb",
+    "rpm": "rpm",
     "document": ("pdf doc docx xls xlsx ppt pptx odt ods odp epub "
                  "rtf txt md csv json html htm xml"),
 }.items():
@@ -109,6 +110,8 @@ def _sniff(path, head, size):
         return "iso9660", "iso"
     if head.startswith(b"!<arch>\n"):
         return "ar", "deb"
+    if head.startswith(b"\xed\xab\xee\xdb"):
+        return "rpm", "rpm"
     if head.startswith(b"\x7fELF"):
         return "elf", "elf"
     if head[:4] in (b"\xfe\xed\xfa\xce", b"\xce\xfa\xed\xfe",
@@ -234,6 +237,9 @@ def _route(family, path):
     if family == "deb":
         from .deb import deb_facts
         return "senses_deb_facts", deb_facts(path)
+    if family == "rpm":
+        from .rpm import rpm_facts
+        return "senses_rpm_facts", rpm_facts(path)
     from .docfacts import document_facts
     return "senses_document_facts", document_facts(path)
 

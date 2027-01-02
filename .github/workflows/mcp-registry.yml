@@ -17,7 +17,7 @@ on:
       version:
         description: "Image/server version (must match server.json)"
         required: true
-        default: "0.13.0"
+        default: "0.14.0"
 permissions:
   contents: read
   packages: write

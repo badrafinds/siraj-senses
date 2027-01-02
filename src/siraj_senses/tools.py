@@ -422,11 +422,43 @@ def tool_schemas():
           "required": ["package_path", "output_path"],
           "properties": {"package_path": {"type": "string"},
                          "output_path": {"type": "string"}}}},
+        {"name": "senses_rpm_facts", "description":
+         "RPM package (.rpm) facts with zero models, "
+         "presence-only, nothing installed or executed: "
+         "three nested witnesses -- signature-header signer "
+         "tags, main-header build host / packager identity / "
+         "build cookie / changelog authors, scriptlet home "
+         "paths and network fetches, file owner names, "
+         "setuid/device nodes, home-pointing symlinks, and "
+         "the cpio payload's uid/gid/mtimes. Header-vs-"
+         "payload divergence census: header file inventory "
+         "vs cpio entries vs FILEDIGESTS -- a mismatch "
+         "means the package was edited after building. "
+         "zstd payloads named not-censused. share_gate "
+         "verdict.",
+         "inputSchema": {"type": "object", "required": ["package_path"],
+          "properties": {"package_path": {"type": "string"}}}},
+        {"name": "senses_strip_rpm", "description":
+         "Rebuild an .rpm before sharing: build host / "
+         "packager / cookie / changelog authors "
+         "placeholdered, build time and file mtimes zeroed, "
+         "file owners reset to root, scriptlet home-path/"
+         "email strings blanked same-length, cpio uid/gid/"
+         "mtimes zeroed, signature-header size/MD5/SHA-256 "
+         "recomputed for the rebuilt bytes; payload "
+         "contents SHA-256 proven identical, rpm_facts "
+         "re-run on output. Signed packages and zstd "
+         "payloads refused; sensitive payload, setuid bits "
+         "and scriptlet network fetches kept as warnings.",
+         "inputSchema": {"type": "object",
+          "required": ["package_path", "output_path"],
+          "properties": {"package_path": {"type": "string"},
+                         "output_path": {"type": "string"}}}},
         {"name": "senses_share_check", "description":
          "One share gate for ANY file: sniff the magic bytes "
          "(never the extension), route to the matching zero-model "
          "census (image/audio/video/ZIP/TAR/SQLite/font/7z/RAR/"
-         "ISO/ELF/PE/Mach-O/Debian/document), and normalise its "
+         "ISO/ELF/PE/Mach-O/Debian/RPM/document), and normalise its "
          "share_gate into one verdict: clean_to_share, "
          "share_with_note, inspect_before_sharing, "
          "do_not_share_as_is, or unknown_inspect_first (unknown "
@@ -1681,6 +1713,21 @@ def dispatch(name, args=None, senses=None):
             from .deb import strip_deb_metadata
             try:
                 return strip_deb_metadata(
+                    args["package_path"], args["output_path"])
+            except FileNotFoundError as e:
+                return {"error": "package_not_found", "hint": str(e)}
+            except ValueError as e:
+                return {"error": "cannot_strip", "hint": str(e)}
+        if name == "senses_rpm_facts":
+            from .rpm import rpm_facts
+            try:
+                return rpm_facts(args["package_path"])
+            except FileNotFoundError as e:
+                return {"error": "package_not_found", "hint": str(e)}
+        if name == "senses_strip_rpm":
+            from .rpm import strip_rpm_metadata
+            try:
+                return strip_rpm_metadata(
                     args["package_path"], args["output_path"])
             except FileNotFoundError as e:
                 return {"error": "package_not_found", "hint": str(e)}
