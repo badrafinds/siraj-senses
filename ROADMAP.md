@@ -28,6 +28,10 @@
       escalates, unknown never clean (2026-12-30, v0.12.0)
 - [ ] RPM package mirror (build host/packager/changelog census,
       the .deb sibling for Fedora/RHEL)
+- [x] MCP Registry listing via OCI/GHCR image
+      (`io.github.badrafinds/siraj-senses` v0.13.0, published
+      2027-01-02, verified Active in the registry; package
+      labelled Public)
 - [ ] PyPI publish (pip install siraj-senses)
 - [x] Zero-model eyes: stdlib image facts (EXIF display size,
       animation, progressive) + per-sense look() degradation

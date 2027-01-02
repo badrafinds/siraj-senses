@@ -68,6 +68,26 @@ class OciRegistryPack(unittest.TestCase):
                                  self.workflow))
         self.assertEqual(secrets, {"GITHUB_TOKEN"})
 
+    def test_docs_name_the_published_install_routes(self):
+        # Maintenance 2027-01-02: the registry listing went
+        # live but README/SUPPORT still said source-only.
+        # The docs must name the exact OCI identifier and
+        # registry name from server.json, not a stale copy.
+        oci = [p for p in self.server["packages"]
+               if p.get("registryType") == "oci"][0]
+        for doc in ("README.md", "SUPPORT.md"):
+            text = (ROOT / doc).read_text()
+            self.assertIn(oci["identifier"], text, doc)
+            self.assertIn(self.server["name"], text, doc)
+
+    def test_roadmap_registry_done_pypi_still_open(self):
+        # Registry done via OCI does not make PyPI done;
+        # claiming pip install before it serves is the
+        # exact fake this repo refuses.
+        roadmap = (ROOT / "ROADMAP.md").read_text()
+        self.assertIn("- [x] MCP Registry listing", roadmap)
+        self.assertIn("- [ ] PyPI publish", roadmap)
+
     def test_workflow_image_matches_server_json(self):
         oci = [p for p in self.server["packages"]
                if p.get("registryType") == "oci"][0]

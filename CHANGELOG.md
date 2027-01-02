@@ -1,5 +1,15 @@
 # Changelog
 ## Unreleased
+- **Registry listing verified live** (maintenance 2027-01-02):
+  the `mcp-registry` workflow published
+  `io.github.badrafinds/siraj-senses` v0.13.0 and the official
+  MCP Registry shows it Active with the OCI package
+  `ghcr.io/badrafinds/siraj-senses:0.13.0`; the GHCR package is
+  labelled Public. README/SUPPORT/ROADMAP still said
+  source-only / had no registry item -- fixed, and pinned by
+  drift tests so the install routes cannot silently diverge
+  from `server.json` again. PyPI remains unpublished.
+  Tests 1427 -> 1429.
 - **OCI / MCP Registry pack** (run #158): the registry
   gate no longer waits on a PyPI account. `Dockerfile`
   (python:3.12-slim, zero dependencies, non-root) carries

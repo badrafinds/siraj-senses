@@ -27,8 +27,11 @@ fusion layer that says what it does not know instead of guessing.
 
 ## Honest limits
 
-- No PyPI release yet; install from source. The pending-publisher setup is
-  tracked in issue #1.
+- No PyPI release yet; install from source, or run the MCP server from
+  the public container image `ghcr.io/badrafinds/siraj-senses:0.13.0`
+  (listed in the official MCP Registry as
+  `io.github.badrafinds/siraj-senses`). The PyPI pending-publisher
+  setup is tracked in issue #1.
 - No support SLA, no paid support, no hosted service. Fixes land when a
   reproduction proves the bug — that rule is the point of this project.
 - Never paste credentials, tokens, or private documents into an issue.
