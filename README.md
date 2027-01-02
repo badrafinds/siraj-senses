@@ -20,7 +20,7 @@ audit trail for every upstream before it is trusted.
 
 | Claim | Where to check |
 |---|---|
-| 1419 tests, 48 MCP tools, 154 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
+| 1427 tests, 48 MCP tools, 154 examples. | `python3 -m unittest discover -s tests`, `PYTHONPATH=src python3 -m siraj_senses.cli tools`, [examples/](examples/) |
 | The core runs with zero dependencies and no models. | `PYTHONPATH=src python3 -m siraj_senses.cli demo` on a fresh clone |
 | A missing model returns an install hint. It never invents a result. | `PYTHONPATH=src python3 -m siraj_senses.cli doctor`, then any sense command without its extra installed |
 | Fusion of 300 events takes about 4.6 ms median on the measured machine. | [docs/BENCHMARKS.md](docs/BENCHMARKS.md), with the method |
@@ -54,6 +54,15 @@ dispatch("senses_fuse", {"events": [...]})  # grounded timeline, no models
 
 ```bash
 PYTHONPATH=src python3 -m siraj_senses.cli mcp   # MCP stdio server (JSON-RPC 2.0)
+```
+
+Or run the MCP server from the container image (zero
+dependencies, non-root), published to GHCR and listed in
+the official MCP Registry as
+`io.github.badrafinds/siraj-senses`:
+
+```bash
+docker run --rm -i ghcr.io/badrafinds/siraj-senses:0.13.0
 ```
 
 ## Add a sense when you're ready
@@ -432,7 +441,7 @@ proof, C2PA kept by default), the FLAC/Ogg container mirror
 (block/page census, chained-link detection, re-page strip) and
 the video container mirror (MP4/MOV + WebM/MKV census, MP4 strip
 with chunk-offset rewrite) and the timed-telemetry-track census (gpmd/djmd/camm GPS tracks that tag/box stripping leaves behind) —
-1419 tests, 48 MCP tools, 154 examples.
+1427 tests, 48 MCP tools, 154 examples.
 
 If this is useful to your agent, a star helps other builders find it.
 

@@ -1,9 +1,10 @@
 """Registry handshake rehearsal: prove the listing before it exists.
 
 The official MCP Registry is a metaregistry: it stores a
-``server.json`` pointer at a package on PyPI/npm, verifies the
+``server.json`` pointer at a package on PyPI/npm/OCI, verifies the
 namespace (``io.github.<user>/...`` via GitHub auth) and package
-ownership (for PyPI, an ``mcp-name:`` marker in the package README),
+ownership (for PyPI, an ``mcp-name:`` marker in the package README;
+for OCI, the ``io.modelcontextprotocol.server.name`` image label),
 and indexers then handshake the installed server with
 ``initialize`` + ``tools/list``. Every one of those steps can fail
 on publish day for a reason that was knowable months earlier:
@@ -12,10 +13,12 @@ version drifted from ``pyproject.toml``, missing ownership marker,
 a tool with no description or a malformed ``inputSchema``.
 
 This module rehearses all of it locally, stdlib only, while the
-PyPI gate is still shut: ``validate_server_json`` locks the draft
+package gate is still shut: ``validate_server_json`` locks the
 manifest to the package (name shape, description ceiling, version
-in three places, pypi/stdio/uvx package entry, ``mcp`` positional
-argument, README marker), and ``rehearse_registry_handshake``
+in three places, and either the oci/stdio GHCR entry with its
+Dockerfile ownership label or the pypi/stdio/uvx entry with its
+``mcp`` positional argument and README marker), and
+``rehearse_registry_handshake``
 spawns the real stdio server exactly as an indexer would and
 asserts the replies. Nothing here publishes anything; it makes
 publish day a formality instead of a first attempt.
@@ -84,28 +87,46 @@ def validate_server_json(root):
         errors.append(f"expected 1 package entry, got {len(packages)}")
     else:
         pkg = packages[0]
-        if pkg.get("registryType") != "pypi":
-            errors.append("registryType must be 'pypi'")
-        if pkg.get("identifier") != "siraj-senses":
-            errors.append("identifier must be 'siraj-senses'")
-        if pkg.get("version") != package_version:
-            errors.append("package version drifted from pyproject")
         if (pkg.get("transport") or {}).get("type") != "stdio":
             errors.append("transport.type must be 'stdio'")
-        if pkg.get("runtimeHint") != "uvx":
-            errors.append("runtimeHint must be 'uvx' for PyPI")
-        args = pkg.get("packageArguments") or []
-        if not any(a.get("type") == "positional"
-                   and a.get("value") == "mcp" for a in args):
-            errors.append("packageArguments must pass positional 'mcp' "
-                          "(uvx siraj-senses mcp starts the server)")
-    try:
-        readme = (root / "README.md").read_text(encoding="utf-8")
-    except OSError:
-        readme = ""
-    if f"mcp-name: {SERVER_NAME}" not in readme:
-        errors.append("README lacks the PyPI ownership marker "
-                      f"'mcp-name: {SERVER_NAME}'")
+        if pkg.get("registryType") == "oci":
+            want = ("ghcr.io/badrafinds/siraj-senses:"
+                    + str(package_version))
+            if pkg.get("identifier") != want:
+                errors.append(f"identifier must be {want!r}")
+            try:
+                dockerfile = (root / "Dockerfile").read_text(
+                    encoding="utf-8")
+            except OSError:
+                dockerfile = ""
+            label = ("io.modelcontextprotocol.server.name="
+                     f'"{SERVER_NAME}"')
+            if label not in dockerfile:
+                errors.append("Dockerfile lacks the OCI ownership "
+                              f"label {label!r}")
+        elif pkg.get("registryType") == "pypi":
+            if pkg.get("identifier") != "siraj-senses":
+                errors.append("identifier must be 'siraj-senses'")
+            if pkg.get("version") != package_version:
+                errors.append("package version drifted from pyproject")
+            if pkg.get("runtimeHint") != "uvx":
+                errors.append("runtimeHint must be 'uvx' for PyPI")
+            args = pkg.get("packageArguments") or []
+            if not any(a.get("type") == "positional"
+                       and a.get("value") == "mcp" for a in args):
+                errors.append("packageArguments must pass positional "
+                              "'mcp' (uvx siraj-senses mcp starts "
+                              "the server)")
+            try:
+                readme = (root / "README.md").read_text(
+                    encoding="utf-8")
+            except OSError:
+                readme = ""
+            if f"mcp-name: {SERVER_NAME}" not in readme:
+                errors.append("README lacks the PyPI ownership "
+                              f"marker 'mcp-name: {SERVER_NAME}'")
+        else:
+            errors.append("registryType must be 'oci' or 'pypi'")
     return {"ok": not errors, "published": False, "errors": errors,
             "name": name, "version": manifest.get("version")}
 

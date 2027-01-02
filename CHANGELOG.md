@@ -1,5 +1,21 @@
 # Changelog
 ## Unreleased
+- **OCI / MCP Registry pack** (run #158): the registry
+  gate no longer waits on a PyPI account. `Dockerfile`
+  (python:3.12-slim, zero dependencies, non-root) carries
+  the `io.modelcontextprotocol.server.name` ownership
+  label matching `server.json`, which now lists the OCI
+  package `ghcr.io/badrafinds/siraj-senses:0.13.0`
+  (stdio) instead of the not-yet-published PyPI package
+  the registry would reject on live validation.
+  `.github/workflows/mcp-registry.yml` builds and pushes
+  the image to GHCR and publishes with `mcp-publisher`
+  over GitHub Actions OIDC -- zero stored secrets, on a
+  published release or manual dispatch. After the first
+  push the GHCR package visibility is set Public once,
+  then the registry listing resolves signed-out. Drift
+  between label, server.json, version and workflow is
+  pinned by tests. Tests 1419 -> 1427.
 - **Transition Anderson-Darling certificate**
   (run #153): does the tail-weighted lens side
   with correlation or Wilk?

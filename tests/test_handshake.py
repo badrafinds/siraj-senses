@@ -22,7 +22,8 @@ class ValidateServerJson(unittest.TestCase):
     def _mutated(self, mutate):
         tmp = pathlib.Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp)
-        for name in ("server.json", "pyproject.toml", "README.md"):
+        for name in ("server.json", "pyproject.toml", "README.md",
+                     "Dockerfile"):
             shutil.copy(ROOT / name, tmp / name)
         manifest = json.loads((tmp / "server.json").read_text())
         mutate(manifest, tmp)
@@ -41,8 +42,19 @@ class ValidateServerJson(unittest.TestCase):
         self.assertFalse(report["ok"])
         self.assertTrue(any("100" in e for e in report["errors"]))
 
+    def _as_pypi(self, m):
+        # The shipped manifest is OCI (PyPI not published yet);
+        # the pypi branch stays rehearsed for publish day.
+        m["packages"] = [{
+            "registryType": "pypi", "identifier": "siraj-senses",
+            "version": m["version"], "runtimeHint": "uvx",
+            "transport": {"type": "stdio"},
+            "packageArguments": [{"type": "positional",
+                                  "value": "mcp"}]}]
+
     def test_missing_mcp_argument_fails(self):
         def drop(m, tmp):
+            self._as_pypi(m)
             m["packages"][0]["packageArguments"] = []
         report = self._mutated(drop)
         self.assertFalse(report["ok"])
@@ -50,12 +62,23 @@ class ValidateServerJson(unittest.TestCase):
 
     def test_missing_readme_marker_fails(self):
         def strip(m, tmp):
+            self._as_pypi(m)
             readme = (tmp / "README.md").read_text()
             (tmp / "README.md").write_text(
                 readme.replace("mcp-name:", "mcp_name:"))
         report = self._mutated(strip)
         self.assertFalse(report["ok"])
         self.assertTrue(any("marker" in e for e in report["errors"]))
+
+    def test_missing_oci_label_fails(self):
+        def strip(m, tmp):
+            dockerfile = (tmp / "Dockerfile").read_text()
+            (tmp / "Dockerfile").write_text(dockerfile.replace(
+                "io.modelcontextprotocol.server.name",
+                "io.modelcontextprotocol.server_name"))
+        report = self._mutated(strip)
+        self.assertFalse(report["ok"])
+        self.assertTrue(any("label" in e for e in report["errors"]))
 
     def test_missing_manifest_reported_not_raised(self):
         report = validate_server_json(

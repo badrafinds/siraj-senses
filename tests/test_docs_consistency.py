@@ -113,8 +113,14 @@ class DocsConsistency(unittest.TestCase):
         self.assertEqual(version, server["version"],
                          "server.json version is stale")
         self.assertEqual(1, len(server["packages"]))
-        self.assertEqual(version, server["packages"][0]["version"],
-                         "server.json package version is stale")
+        pkg = server["packages"][0]
+        if pkg.get("registryType") == "oci":
+            self.assertTrue(
+                pkg["identifier"].endswith(":" + version),
+                "server.json OCI tag is stale")
+        else:
+            self.assertEqual(version, pkg["version"],
+                             "server.json package version is stale")
         self.assertEqual("io.github.badrafinds/siraj-senses",
                          server["name"])
         self.assertEqual(

@@ -1,1 +1,21 @@
-{"$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json", "description": "Local-first eyes, ears, mouth and document senses for AI agents, with cross-modal fusion.", "name": "io.github.badrafinds/siraj-senses", "packages": [{"identifier": "siraj-senses", "packageArguments": [{"description": "Start the MCP stdio server.", "type": "positional", "value": "mcp"}], "registryBaseUrl": "https://pypi.org", "registryType": "pypi", "runtimeHint": "uvx", "transport": {"type": "stdio"}, "version": "0.13.0"}], "repository": {"source": "github", "url": "https://github.com/badrafinds/siraj-senses"}, "title": "Siraj Senses", "version": "0.13.0", "websiteUrl": "https://github.com/badrafinds/siraj-senses"}
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "description": "Local-first eyes, ears, mouth and document senses for AI agents, with cross-modal fusion.",
+  "name": "io.github.badrafinds/siraj-senses",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/badrafinds/siraj-senses:0.13.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ],
+  "repository": {
+    "source": "github",
+    "url": "https://github.com/badrafinds/siraj-senses"
+  },
+  "title": "Siraj Senses",
+  "version": "0.13.0",
+  "websiteUrl": "https://github.com/badrafinds/siraj-senses"
+}
